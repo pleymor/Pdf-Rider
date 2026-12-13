@@ -1,7 +1,7 @@
-use lopdf::Document;
 use serde::Serialize;
 
 use crate::pdf::compress::{self, CompressionLevel};
+use crate::pdf::load::load_document;
 
 /// Returned to the frontend after a successful compression.
 #[derive(Serialize)]
@@ -28,7 +28,7 @@ pub fn compress_pdf(
         .map_err(|e| e.to_string())?
         .len();
 
-    let mut doc = Document::load(&input_path).map_err(|e| e.to_string())?;
+    let mut doc = load_document(&input_path).map_err(|e| e.to_string())?;
 
     compress::flatten_forms(&mut doc);
     compress::compress_images(&mut doc, compression_level);
