@@ -68,10 +68,13 @@
               <uap:FileType>.pdf</uap:FileType>
             </uap:SupportedFileTypes>
             <uap:DisplayName>PDF Document</uap:DisplayName>
-            <!-- Explorer "Print", also on a multiple selection (Player: no 15-file
-                 limit, one launch per file, merged into one print session). -->
+            <!-- Explorer "Print", also on a multiple selection. Document: one
+                 launch per selected file, merged into one print session by the
+                 single-instance print queue (print_queue.rs). Not "Player": for a
+                 packaged app it activates the app once with only the first file
+                 as %1 and the other selected files are lost. -->
             <uap2:SupportedVerbs>
-              <uap3:Verb Id="print" Parameters="--print &quot;%1&quot;" MultiSelectModel="Player">Print</uap3:Verb>
+              <uap3:Verb Id="print" Parameters="--print &quot;%1&quot;" MultiSelectModel="Document">Print</uap3:Verb>
             </uap2:SupportedVerbs>
           </uap:FileTypeAssociation>
         </uap:Extension>
