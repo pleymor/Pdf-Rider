@@ -49,9 +49,10 @@ export class PdfPageView {
   readonly overlay: CanvasOverlay;
   rendered = false;
   rendering = false;
-  /** Scale and rotation of the last completed render (NaN before any). */
+  /** Scale, rotation and device pixel ratio of the last completed render (NaN before any). */
   renderedScale = NaN;
   renderedRotation = NaN;
+  renderedDpr = NaN;
 
   private canvas: HTMLCanvasElement;
   private textLayer: HTMLElement;
@@ -156,6 +157,7 @@ export class PdfPageView {
 
       this.renderedScale    = scale;
       this.renderedRotation = rotation;
+      this.renderedDpr      = dpr;
       this.rendered = true;
     } finally {
       this.rendering = false;
@@ -794,12 +796,14 @@ export class PdfViewer {
                 newH !== (parseInt(view.wrapper.style.height) || 0)) anySizeChanged = true;
             view.setPlaceholderSize(newW, newH);
           }
-          // Re-render only pages drawn at another scale or rotation. A resize
+          // Re-render only pages drawn at another scale, rotation or pixel
+          // ratio (window moved to a screen with other scaling). A resize
           // that changes no page size (window height, toolbar toggle, a
           // scrollbar showing up) keeps what is on screen: re-rendering would
           // empty the text layers for a moment, which can itself change the
           // scroller's size and feed the ResizeObserver again.
-          if (view.renderedScale !== this._scale || view.renderedRotation !== this._rotation) {
+          if (view.renderedScale !== this._scale || view.renderedRotation !== this._rotation ||
+              view.renderedDpr !== (window.devicePixelRatio || 1)) {
             view.rendered = false;
           }
         }

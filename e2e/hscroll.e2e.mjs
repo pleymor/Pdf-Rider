@@ -78,6 +78,16 @@ try {
   const rerenders = (await page.evaluate(() => window.renders)) - before;
   if (rerenders > 0) failed = true;
   console.log(`${rerenders === 0 ? "PASS" : "FAIL"} height-only resize: ${rerenders} page re-renders`);
+
+  // ...but a window moved to a screen with other scaling must still re-render
+  // the pages at the new pixel ratio, or they stay blurry.
+  const cdp = await page.context().newCDPSession(page);
+  const before2 = await page.evaluate(() => window.renders);
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1100, height: 870, deviceScaleFactor: 2, mobile: false });
+  await page.waitForTimeout(800);
+  const dprRenders = (await page.evaluate(() => window.renders)) - before2;
+  if (dprRenders === 0) failed = true;
+  console.log(`${dprRenders > 0 ? "PASS" : "FAIL"} pixel-ratio change: ${dprRenders} page re-renders`);
 } finally {
   await browser.close();
   await server.close();

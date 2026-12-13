@@ -205,7 +205,7 @@ npx playwright-core install chromium   # once, or point CHROMIUM at a Chromium b
 npm run e2e:signature
 ```
 
-After changing the viewer's layout (page sizes, text or link layers, reflow), run the scrollbar check. It opens the real viewer in Chromium on a synthetic PDF whose text items run past the page edge, scrolls through it and fails if a horizontal scrollbar shows up at the default zoom, or if a resize that changes only the height re-renders the pages (`PDF=path/to/file.pdf` checks a local file instead):
+After changing the viewer's layout (page sizes, text or link layers, reflow), run the scrollbar check. It opens the real viewer in Chromium on a synthetic PDF whose text items run past the page edge, scrolls through it and fails if a horizontal scrollbar shows up at the default zoom, if a resize that changes only the height re-renders the pages, or if a pixel-ratio change does not (`PDF=path/to/file.pdf` checks a local file instead):
 
 ```bash
 npm run e2e:hscroll
