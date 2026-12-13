@@ -1,7 +1,8 @@
 //! Command line parsing and the queue behind batch printing from Explorer.
 //!
-//! Explorer's "Print" verb (`--print "%1"`, MultiSelectModel=Player) starts
-//! one process per selected file. In `--print` mode the single-instance plugin
+//! Explorer's "Print" verb (`--print "%1"`; MultiSelectModel=Document in the
+//! MSIX manifest, Player in the registry of the portable/installer build)
+//! starts one process per selected file. In `--print` mode the single-instance plugin
 //! forwards the files of every later process to the first one, which prints
 //! them one after another, then closes the queue and exits.
 

@@ -280,6 +280,21 @@ mod tests {
         assert_eq!(cmd, r#""C:\x\pdf-rider-portable.exe" --print "%1""#);
     }
 
+    /// The Store (MSIX) package declares its Print verb in AppxManifest.xml.
+    /// For a packaged app, "Player" activates the app once with only the first
+    /// selected file as `%1` (the others are dropped by Windows): it must be
+    /// "Document", one launch per file, merged by the print queue.
+    #[test]
+    fn packaged_print_verb_launches_once_per_selected_file() {
+        let manifest = include_str!("../../AppxManifest.xml");
+        let verb = manifest
+            .lines()
+            .find(|l| l.contains("<uap3:Verb") && l.contains(r#"Id="print""#))
+            .expect("print verb in AppxManifest.xml");
+        assert!(verb.contains(r#"MultiSelectModel="Document""#), "{verb}");
+        assert!(verb.contains(r#"Parameters="--print &quot;%1&quot;""#), "{verb}");
+    }
+
     #[cfg(target_os = "windows")]
     #[test]
     fn test_binary_is_not_packaged() {
