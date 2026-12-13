@@ -173,7 +173,7 @@ pdf-rider/
 │   └── Cargo.toml
 ├── store/listing/              # Microsoft Store listing as code (texts and media, 20 languages)
 ├── scripts/store/              # Store submission through the submission API (run by CI)
-├── e2e/                        # Browser end-to-end checks (signature pad)
+├── e2e/                        # Browser end-to-end checks (signature pad, viewer scrollbars)
 ├── specs/                      # Feature specifications (one folder per feature)
 └── index.html                  # Single-page app shell
 ```
@@ -203,6 +203,12 @@ After changing the signature pad, also run its end-to-end check. It draws loops,
 ```bash
 npx playwright-core install chromium   # once, or point CHROMIUM at a Chromium binary
 npm run e2e:signature
+```
+
+After changing the viewer's layout (page sizes, text or link layers, reflow), run the scrollbar check. It opens the real viewer in Chromium on a synthetic PDF whose text items run past the page edge, scrolls through it and fails if a horizontal scrollbar shows up at the default zoom, or if a resize that changes only the height re-renders the pages (`PDF=path/to/file.pdf` checks a local file instead):
+
+```bash
+npm run e2e:hscroll
 ```
 
 ### Releasing

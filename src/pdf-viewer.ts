@@ -49,6 +49,9 @@ export class PdfPageView {
   readonly overlay: CanvasOverlay;
   rendered = false;
   rendering = false;
+  /** Scale and rotation of the last completed render (NaN before any). */
+  renderedScale = NaN;
+  renderedRotation = NaN;
 
   private canvas: HTMLCanvasElement;
   private textLayer: HTMLElement;
@@ -151,6 +154,8 @@ export class PdfPageView {
         viewport
       );
 
+      this.renderedScale    = scale;
+      this.renderedRotation = rotation;
       this.rendered = true;
     } finally {
       this.rendering = false;
@@ -227,6 +232,8 @@ export class PdfPageView {
 
   private async buildLinkLayer(page: PDFPageProxy, viewport: PageViewport): Promise<void> {
     this.linkLayer.innerHTML = "";
+    this.linkLayer.style.width  = `${viewport.width}px`;
+    this.linkLayer.style.height = `${viewport.height}px`;
 
     // Collect text span positions for URL detection
     const mc = document.createElement("canvas").getContext("2d")!;
@@ -787,7 +794,14 @@ export class PdfViewer {
                 newH !== (parseInt(view.wrapper.style.height) || 0)) anySizeChanged = true;
             view.setPlaceholderSize(newW, newH);
           }
-          view.rendered = false;
+          // Re-render only pages drawn at another scale or rotation. A resize
+          // that changes no page size (window height, toolbar toggle, a
+          // scrollbar showing up) keeps what is on screen: re-rendering would
+          // empty the text layers for a moment, which can itself change the
+          // scroller's size and feed the ResizeObserver again.
+          if (view.renderedScale !== this._scale || view.renderedRotation !== this._rotation) {
+            view.rendered = false;
+          }
         }
         this.onLayoutChangedCb?.(this.pageViews);
         // Only scroll to the page when sizes actually changed (zoom/rotate).
@@ -801,7 +815,7 @@ export class PdfViewer {
         const scrollRect = this.scrollEl.getBoundingClientRect();
         for (const view of this.pageViews) {
           const r = view.wrapper.getBoundingClientRect();
-          if (r.bottom > scrollRect.top - 200 && r.top < scrollRect.bottom + 200) {
+          if (!view.rendered && r.bottom > scrollRect.top - 200 && r.top < scrollRect.bottom + 200) {
             void this._renderPage(view);
           }
         }
