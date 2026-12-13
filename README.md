@@ -173,7 +173,7 @@ pdf-rider/
 │   └── Cargo.toml
 ├── store/listing/              # Microsoft Store listing as code (texts and media, 20 languages)
 ├── scripts/store/              # Store submission through the submission API (run by CI)
-├── e2e/                        # Browser end-to-end checks (signature pad, viewer scrollbars)
+├── e2e/                        # Browser end-to-end checks (signature pad, viewer scrollbars, printed annotations)
 ├── specs/                      # Feature specifications (one folder per feature)
 └── index.html                  # Single-page app shell
 ```
@@ -209,6 +209,12 @@ After changing the viewer's layout (page sizes, text or link layers, reflow), ru
 
 ```bash
 npm run e2e:hscroll
+```
+
+After changing printing, annotation drawing or form fields, run the print check. It opens the real viewer in Chromium on a synthetic PDF carrying a highlight and an ink drawing from another tool, a text field and a checkbox filled in the app, and PDF Rider's rectangle, circle, text and image and drawn signatures, then fails if any of them is missing from the print preview or from the page image sent to the printer:
+
+```bash
+npm run e2e:print-annotations
 ```
 
 ### Releasing

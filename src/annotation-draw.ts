@@ -1,0 +1,129 @@
+// Drawing of PDF Rider's annotations on a 2D canvas: the overlay on screen
+// (CanvasOverlay) and the pages rendered for printing and for the print
+// preview (PdfViewer) go through the same code, so the printout shows what
+// the screen shows.
+import { rgbToCss, type Annotation } from "./models";
+import { drawSignatureVector } from "./signature-ink";
+
+/** Where the page is on the canvas. */
+export interface AnnotationGeometry {
+  /** PDF user-space point → canvas pixels (rotation included). */
+  toCanvas(pdfX: number, pdfY: number): [number, number];
+  /** Canvas pixels per PDF point. */
+  scale: number;
+  /** Page rotation on the canvas, in degrees. */
+  rotation: number;
+  /**
+   * Canvas pixels per unit of line width. The overlay keeps strokes at their
+   * screen width at any zoom (1); a page rendered for printing passes `scale`,
+   * so a stroke is as thick on paper as in the saved file (in points).
+   */
+  lineScale: number;
+}
+
+export function textFont(ann: { italic: boolean; bold: boolean; fontSize: number }, scale: number): string {
+  return `${ann.italic ? "italic" : "normal"} ${ann.bold ? "bold" : "300"} ${ann.fontSize * scale}px Segoe UI, Helvetica, Arial, sans-serif`;
+}
+
+/** Split text on explicit newlines then word-wrap each paragraph to maxWidth. */
+export function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const result: string[] = [];
+  for (const para of text.split("\n")) {
+    if (!para) { result.push(""); continue; }
+    const words = para.split(" ");
+    let line = "";
+    for (const word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(candidate).width > maxWidth) {
+        result.push(line);
+        line = word;
+      } else {
+        line = candidate;
+      }
+    }
+    result.push(line);
+  }
+  return result;
+}
+
+/** The decoded image of an image signature (not needed for a vector one). */
+export function loadSignatureImage(imageData: string): Promise<HTMLImageElement> {
+  const img = new Image();
+  img.src = `data:image/png;base64,${imageData}`;
+  return img.decode().then(() => img);
+}
+
+/**
+ * Draw `ann`. An image signature is drawn only when its decoded `image` is
+ * given (see loadSignatureImage).
+ */
+export function drawAnnotation(ctx: CanvasRenderingContext2D, ann: Annotation, geo: AnnotationGeometry, image?: CanvasImageSource): void {
+  const { scale, lineScale } = geo;
+  const rotRad = (geo.rotation * Math.PI) / 180;
+
+  if (ann.kind === "rect") {
+    const [x1, y1] = geo.toCanvas(ann.x, ann.y + ann.height); // PDF top-left
+    const [x2, y2] = geo.toCanvas(ann.x + ann.width, ann.y);  // PDF bottom-right
+    ctx.strokeStyle = rgbToCss(ann.color);
+    ctx.lineWidth   = ann.strokeWidth * lineScale;
+    ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+
+  } else if (ann.kind === "circle") {
+    const [x1, y1] = geo.toCanvas(ann.x, ann.y + ann.height);
+    const [x2, y2] = geo.toCanvas(ann.x + ann.width, ann.y);
+    ctx.strokeStyle = rgbToCss(ann.color);
+    ctx.lineWidth   = ann.strokeWidth * lineScale;
+    ctx.beginPath();
+    ctx.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+  } else if (ann.kind === "text") {
+    const [x, y] = geo.toCanvas(ann.x, ann.y);
+    ctx.save();
+    ctx.translate(x, y);
+    if (rotRad !== 0) ctx.rotate(rotRad);
+    ctx.fillStyle = rgbToCss(ann.color);
+    ctx.font      = textFont(ann, scale);
+    ctx.textAlign = ann.alignment as CanvasTextAlign;
+    const lineH   = ann.fontSize * scale * 1.2;
+    const maxW    = ann.width * scale;
+    const tx      = ann.alignment === "left" ? 0 : ann.alignment === "right" ? maxW : maxW / 2;
+    const lines   = wrapLines(ctx, ann.content, maxW);
+    lines.forEach((line, i) => {
+      const ly = i * lineH;
+      ctx.fillText(line, tx, ly);
+      if (ann.underline) {
+        const w      = ctx.measureText(line).width;
+        const ulY    = ly + ann.fontSize * scale * 0.12;
+        const startX = ann.alignment === "left" ? 0 : ann.alignment === "right" ? tx - w : tx - w / 2;
+        ctx.strokeStyle = rgbToCss(ann.color);
+        ctx.lineWidth   = lineScale;
+        ctx.beginPath();
+        ctx.moveTo(startX, ulY);
+        ctx.lineTo(startX + w, ulY);
+        ctx.stroke();
+      }
+    });
+    ctx.restore();
+
+  } else if (ann.kind === "signature") {
+    const [x, y] = geo.toCanvas(ann.x, ann.y + ann.height); // PDF top-left → canvas anchor
+    const w = ann.width * scale;
+    const h = ann.height * scale;
+    if (!ann.vector && !image) return;
+    ctx.save();
+    ctx.translate(x, y);
+    if (rotRad !== 0) ctx.rotate(rotRad);
+    // Vector signature: paths, sharp at any zoom.
+    if (ann.vector) drawSignatureVector(ctx, ann.vector, 0, 0, w);
+    else ctx.drawImage(image!, 0, 0, w, h);
+    ctx.restore();
+  }
+}
+
+/** Draw every annotation of a page, waiting for image signatures to decode (printing). */
+export async function drawAnnotations(ctx: CanvasRenderingContext2D, anns: Annotation[], geo: AnnotationGeometry): Promise<void> {
+  const images = await Promise.all(anns.map(a =>
+    a.kind === "signature" && !a.vector && a.imageData ? loadSignatureImage(a.imageData).catch(() => undefined) : undefined));
+  anns.forEach((a, i) => drawAnnotation(ctx, a, geo, images[i]));
+}
