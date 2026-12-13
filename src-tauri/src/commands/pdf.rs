@@ -3,7 +3,12 @@ use std::collections::{HashMap, HashSet};
 use lopdf::{Document, IncrementalDocument, Object, ObjectId};
 use serde::{Deserialize, Serialize};
 
-use crate::pdf::{models::Annotation, writer, writer::FormFieldValue};
+use crate::pdf::{
+    load::{load_document, load_incremental},
+    models::Annotation,
+    writer,
+    writer::FormFieldValue,
+};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -16,7 +21,7 @@ pub struct PageOperation {
 /// Returns the total number of pages in the given PDF file.
 #[tauri::command]
 pub fn get_page_count(file_path: String) -> Result<u32, String> {
-    let doc = Document::load(&file_path).map_err(|e| e.to_string())?;
+    let doc = load_document(&file_path).map_err(|e| e.to_string())?;
     Ok(doc.get_pages().len() as u32)
 }
 
@@ -35,7 +40,7 @@ pub fn save_annotated_pdf(
 ) -> Result<(), String> {
     // Fast-path: nothing to apply → byte-perfect copy. Avoids any PDF rewrite.
     if annotations.is_empty() && rotation_delta == 0 && form_fields.is_empty() {
-        let prev_meta_empty = Document::load(&input_path)
+        let prev_meta_empty = load_document(&input_path)
             .map(|d| {
                 let m = writer::load_meta(&d);
                 m.annotations.is_empty() && m.stream_ids.is_empty()
@@ -53,7 +58,7 @@ pub fn save_annotated_pdf(
     // / Acrobat output), producing files whose content streams render as
     // garbage. The incremental path preserves the input bytes verbatim and
     // only appends our modifications.
-    let mut inc = IncrementalDocument::load(&input_path).map_err(|e| e.to_string())?;
+    let mut inc = load_incremental(&input_path).map_err(|e| e.to_string())?;
 
     // Apply rotation to every page's Rotate entry before burning annotations.
     if rotation_delta != 0 {
@@ -168,7 +173,7 @@ pub fn flatten_pdf(
     rotation_delta: i64,
     form_fields: Vec<FormFieldValue>,
 ) -> Result<(), String> {
-    let mut doc = Document::load(&input_path).map_err(|e| e.to_string())?;
+    let mut doc = load_document(&input_path).map_err(|e| e.to_string())?;
     let originals = page_contents_to_keep(&doc);
 
     crate::pdf::flatten::flatten_document(&mut doc, &annotations, rotation_delta, &form_fields)?;
@@ -369,7 +374,7 @@ pub fn strip_annotation_streams(
     input_path: String,
     output_path: String,
 ) -> Result<bool, String> {
-    let meta_empty = Document::load(&input_path)
+    let meta_empty = load_document(&input_path)
         .map(|d| writer::load_meta(&d).stream_ids.is_empty())
         .unwrap_or(true);
     if meta_empty {
@@ -379,7 +384,7 @@ pub fn strip_annotation_streams(
         return Ok(false);
     }
 
-    let mut inc = IncrementalDocument::load(&input_path).map_err(|e| e.to_string())?;
+    let mut inc = load_incremental(&input_path).map_err(|e| e.to_string())?;
     let meta = writer::load_meta(inc.get_prev_documents());
     for arr in meta.stream_ids.values() {
         let sid = (arr[0], arr[1] as u16);
@@ -397,7 +402,7 @@ pub fn strip_annotation_streams(
 /// Returns an empty array if the file has no stored annotations.
 #[tauri::command]
 pub fn read_annotations(file_path: String) -> Result<Vec<Annotation>, String> {
-    let doc = Document::load(&file_path).map_err(|e| e.to_string())?;
+    let doc = load_document(&file_path).map_err(|e| e.to_string())?;
     Ok(writer::load_meta(&doc).annotations)
 }
 
@@ -427,7 +432,7 @@ pub fn modify_pages(
     output_path: String,
     operations: Vec<PageOperation>,
 ) -> Result<(), String> {
-    let mut inc = IncrementalDocument::load(&input_path).map_err(|e| e.to_string())?;
+    let mut inc = load_incremental(&input_path).map_err(|e| e.to_string())?;
 
     let rotation_map: HashMap<u32, i64> = operations
         .iter()
@@ -562,6 +567,75 @@ pub fn modify_pages(
 mod tests {
     use super::*;
     use lopdf::{dictionary, ObjectId};
+
+    /// A generic web-server error page, longer than the 512 bytes lopdf scans
+    /// for `%%EOF`. Some servers append one to a PDF download that failed
+    /// after the file was sent (seen on a CERFA form).
+    const TRAILING_ERROR_PAGE: &str = r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="robots" content="noindex,nofollow,noarchive" />
+    <title>An Error Occurred: Internal Server Error</title>
+    <style>body { background-color: #fff; color: #222; font: 16px/1.5 sans-serif; margin: 0; }
+.container { margin: 30px; max-width: 600px; }
+h1 { color: #dc3545; font-size: 24px; }
+h2 { font-size: 18px; }</style>
+</head>
+<body>
+<div class="container">
+    <h1>Oops! An Error Occurred</h1>
+    <h2>The server returned a "500 Internal Server Error".</h2>
+    <p>Something is broken. Please let us know what you were doing when this error occurred.</p>
+</div>
+</body>
+</html>
+"#;
+
+    /// A two-page PDF downloaded with a server error page stuck after `%%EOF`.
+    fn pdf_followed_by_an_error_page(tag: &str) -> std::path::PathBuf {
+        let (mut doc, _) = build_nested_pdf(2, 1);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        bytes.extend_from_slice(TRAILING_ERROR_PAGE.as_bytes());
+        let path = std::env::temp_dir().join(format!("pdf-rider-test-{tag}-trailing-html.pdf"));
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_pdf_followed_by_a_server_error_page_opens() {
+        assert!(TRAILING_ERROR_PAGE.len() > 512, "the junk must defeat lopdf's %%EOF scan");
+        let path = pdf_followed_by_an_error_page("open");
+        let before = std::fs::read(&path).unwrap();
+        let p = path.to_string_lossy().into_owned();
+
+        // What the viewer calls first when it opens a file (loadPdf in main.ts).
+        assert_eq!(read_annotations(p.clone()).unwrap().len(), 0);
+        assert_eq!(get_page_count(p.clone()).unwrap(), 2);
+        assert_eq!(std::fs::read(&path).unwrap(), before, "the file is only read");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_pdf_followed_by_a_server_error_page_can_be_annotated_and_saved() {
+        use crate::pdf::models::{RectAnnotation, RgbColor};
+        let path = pdf_followed_by_an_error_page("save");
+        let out = std::env::temp_dir().join("pdf-rider-test-save-trailing-html-out.pdf");
+        let ann = Annotation::Rect(RectAnnotation {
+            page: 2, x: 10.0, y: 10.0, width: 20.0, height: 20.0,
+            color: RgbColor { r: 0, g: 0, b: 0 }, stroke_width: 1.0,
+        });
+        save_annotated_pdf(path.to_string_lossy().into_owned(), out.to_string_lossy().into_owned(), vec![ann], 0, vec![]).unwrap();
+
+        let saved_bytes = std::fs::read(&out).unwrap();
+        assert!(!String::from_utf8_lossy(&saved_bytes).contains("<!DOCTYPE"), "the error page is not carried over");
+        let saved = Document::load(&out).expect("the saved copy is a well-formed PDF");
+        assert_eq!(saved.get_pages().len(), 2);
+        assert_eq!(writer::load_meta(&saved).annotations.len(), 1);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&out);
+    }
 
     #[test]
     fn flatten_pdf_writes_a_flat_copy_and_leaves_the_source_alone() {
@@ -924,7 +998,7 @@ fn extract_pages_via_incremental(
     output_path: &str,
     keep: &HashSet<u32>,
 ) -> Result<(), String> {
-    let mut inc = IncrementalDocument::load(input_path).map_err(|e| e.to_string())?;
+    let mut inc = load_incremental(input_path).map_err(|e| e.to_string())?;
     let total = inc.get_prev_documents().get_pages().len() as u32;
 
     let keeping_all = total > 0
@@ -1071,7 +1145,7 @@ pub fn split_pdf(
         return Err("No ranges to split".to_string());
     }
 
-    let total = Document::load(&input_path)
+    let total = load_document(&input_path)
         .map_err(|e| e.to_string())?
         .get_pages()
         .len() as u32;

@@ -99,7 +99,7 @@ fn encrypted_error(name: &str) -> String {
 
 fn load_input(path: &str) -> Result<MergeInput, String> {
     let name = display_name(path);
-    let bytes = std::fs::read(path).map_err(|e| format!("{name} could not be read: {e}."))?;
+    let bytes = crate::pdf::load::read_pdf_bytes(path).map_err(|e| format!("{name} could not be read: {e}."))?;
     let doc = match Document::load_mem(&bytes) {
         Ok(doc) => doc,
         Err(lopdf::Error::InvalidPassword | lopdf::Error::Decryption(_)) => {
