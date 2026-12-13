@@ -64,7 +64,9 @@ pub fn load_meta(doc: &Document) -> AnnotationMeta {
     };
     let Ok(obj) = doc.get_object(*meta_ref) else { return AnnotationMeta::default() };
     let Object::Stream(stream) = obj else { return AnnotationMeta::default() };
-    let Ok(json) = String::from_utf8(stream.content.clone()) else {
+    // Compression (Compress PDF, or another tool) may have Flate-encoded it.
+    let bytes = stream.decompressed_content().unwrap_or_else(|_| stream.content.clone());
+    let Ok(json) = String::from_utf8(bytes) else {
         return AnnotationMeta::default();
     };
     serde_json::from_str(&json).unwrap_or_default()

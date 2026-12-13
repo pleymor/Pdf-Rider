@@ -8,6 +8,7 @@ import { Sheet } from "./sheet";
 import { Toaster, runOrReport, type ToastOptions } from "./toast";
 import { shortcutFor, globalShortcutFor, isTyping, type ShortcutAction } from "./shortcuts";
 import { CompressModal } from "./compress-modal";
+import { runCompress, formatBytes } from "./compress-flow";
 import { PrintModal } from "./print-modal";
 import { SignatureModal } from "./signature-modal";
 import { isPdfPrinter } from "./print-preview";
@@ -42,7 +43,7 @@ import {
   saveAnnotatedPdf,
   flattenPdf,
   stripAnnotationStreams,
-  compressPdf,
+  compressPdfInPlace,
   readAnnotations,
   getStartupArgs,
   printPages,
@@ -517,12 +518,13 @@ async function openFile(): Promise<void> {
   await loadPdf(path);
 }
 
-async function saveFile(forceDialog: boolean): Promise<void> {
-  if (!filePath) return;
+/** Returns whether the document was saved. */
+async function saveFile(forceDialog: boolean): Promise<boolean> {
+  if (!filePath) return false;
   let target: string;
   if (forceDialog) {
     const picked = await savePdfDialog(filePath);
-    if (!picked) return;
+    if (!picked) return false;
     outputPath = picked;
     target = picked;
   } else {
@@ -539,12 +541,14 @@ async function saveFile(forceDialog: boolean): Promise<void> {
       lead: t.toastSaved ?? "Saved.",
       action: { label: t.toastShowInFolder ?? "Show in folder", run: () => void runOrReport(() => showInFolder(target), msg => showToast(msg, true)) },
     });
+    return true;
   } catch (err: unknown) {
     const t = tr();
     showToast(errorText(err), true, {
       lead: t.toastSaveFailed ?? "Could not save.",
       action: { label: t.btnSaveAs, run: () => void saveFile(true) },
     });
+    return false;
   }
 }
 
@@ -578,19 +582,49 @@ async function flattenFile(): Promise<void> {
 // ── Compress handler ──────────────────────────────────────────────────────────
 
 compressModal.onConfirm(async (level) => {
-  if (!filePath) return;
-  const out = await savePdfDialog(filePath);
-  if (!out) return;
-  try {
-    const result = await compressPdf(filePath, out, level);
-    const fromMB = (result.originalBytes   / 1_048_576).toFixed(1);
-    const toMB   = (result.compressedBytes / 1_048_576).toFixed(1);
-    const pct    = result.originalBytes > 0
-      ? Math.round((1 - result.compressedBytes / result.originalBytes) * 100)
-      : 0;
-    showToast(`Compressed: ${fromMB} MB \u2192 ${toMB} MB (${pct}% smaller)`);
-  } catch (err) {
-    showToast(`Compression failed: ${err}`, true);
+  const t = tr();
+  const title = t.compressTitle;
+  const outcome = await runCompress(level, {
+    filePath: () => filePath,
+    isDirty: () => isDirty,
+    confirmSaveFirst: () => ask(t.compressSaveFirst ?? "Save the changes, then compress?", { title, kind: "warning" }),
+    save: () => saveFile(false),
+    hasFormFields: async () => {
+      const fields = await viewer.document?.getFieldObjects().catch(() => null);
+      return !!fields && Object.keys(fields).length > 0;
+    },
+    confirmFormFieldsLoss: () => ask(t.compressFormFields ?? "Compressing removes the form fields. Compress anyway?", { title, kind: "warning" }),
+    compressInPlace: compressPdfInPlace,
+    reload: async (path) => {
+      const page = viewer.currentPage;
+      await loadPdf(path);
+      if (viewer.isLoaded() && page > 1) viewer.goToPage(Math.min(page, viewer.pageCount), "instant");
+    },
+  });
+  switch (outcome.kind) {
+    case "cancelled":
+    case "save-failed": // saveFile already said why
+      return;
+    case "compressed": {
+      const { originalBytes, compressedBytes } = outcome.result;
+      const pct = Math.round((1 - compressedBytes / originalBytes) * 100);
+      showToast((t.compressDone ?? "Compressed: {from} \u2192 {to} ({pct}% smaller).")
+        .replace("{from}", formatBytes(originalBytes))
+        .replace("{to}", formatBytes(compressedBytes))
+        .replace("{pct}", String(pct)));
+      return;
+    }
+    case "not-smaller":
+      showToast(t.compressNotSmaller ?? "Already compact: the file was left unchanged.");
+      return;
+    case "failed": {
+      const lead =
+        outcome.reason === "read-only" ? t.compressReadOnly :
+        outcome.reason === "locked"    ? t.compressLocked :
+        t.compressFailed;
+      showToast(outcome.message.replace(/^COMPRESS_[A-Z_]+: /, ""), true, { lead: lead ?? "Could not compress the PDF." });
+      return;
+    }
   }
 });
 

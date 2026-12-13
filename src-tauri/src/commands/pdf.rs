@@ -193,7 +193,7 @@ pub fn flatten_pdf(
 
 /// Each page's own content streams, decoded: everything but PDF Rider's
 /// annotation burn streams, which flattening redraws from the current list.
-fn page_contents_to_keep(doc: &Document) -> Vec<(u32, Vec<Vec<u8>>)> {
+pub(crate) fn page_contents_to_keep(doc: &Document) -> Vec<(u32, Vec<Vec<u8>>)> {
     let burn: HashSet<ObjectId> = writer::load_meta(doc)
         .stream_ids
         .values()
@@ -215,7 +215,7 @@ fn page_contents_to_keep(doc: &Document) -> Vec<(u32, Vec<Vec<u8>>)> {
 }
 
 /// Every page of the file at `path` must still contain each of its original content streams.
-fn verify_pages_kept(path: &std::path::Path, originals: &[(u32, Vec<Vec<u8>>)]) -> Result<(), String> {
+pub(crate) fn verify_pages_kept(path: &std::path::Path, originals: &[(u32, Vec<Vec<u8>>)]) -> Result<(), String> {
     let saved = Document::load(path).map_err(|e| format!("FLATTEN_UNSAFE: the flattened copy cannot be read back ({e})"))?;
     let pages = saved.get_pages();
     if pages.len() != originals.len() {
