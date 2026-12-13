@@ -41,9 +41,9 @@ pub fn compress_in_place(path: &Path, level: CompressionLevel) -> Result<Compres
         return Err(format!("COMPRESS_READ_ONLY: {} is read-only", path.display()));
     }
     let original_bytes = meta.len();
-    let originals = page_contents_to_keep(&load_document(path).map_err(|e| e.to_string())?);
-
-    let mut doc = run_pipeline(path, level)?;
+    let mut doc = load_document(path).map_err(|e| e.to_string())?;
+    let originals = page_contents_to_keep(&doc);
+    run_pipeline(&mut doc, level);
 
     let tmp = temp_path_for(path);
     let result = write_and_check(&mut doc, &tmp, &originals).and_then(|compressed_bytes| {
@@ -84,14 +84,12 @@ fn temp_path_for(path: &Path) -> PathBuf {
     path.with_file_name(format!("~{name}.pdf-rider-compress-{}.tmp", std::process::id()))
 }
 
-fn run_pipeline(path: &Path, level: CompressionLevel) -> Result<Document, String> {
-    let mut doc = load_document(path).map_err(|e| e.to_string())?;
-    compress::flatten_forms(&mut doc);
-    compress::compress_images(&mut doc, level);
-    compress::compress_streams(&mut doc);
-    compress::strip_metadata(&mut doc);
-    compress::prune_dead_objects(&mut doc);
-    Ok(doc)
+fn run_pipeline(doc: &mut Document, level: CompressionLevel) {
+    compress::flatten_forms(doc);
+    compress::compress_images(doc, level);
+    compress::compress_streams(doc);
+    compress::strip_metadata(doc);
+    compress::prune_dead_objects(doc);
 }
 
 #[cfg(test)]
@@ -200,7 +198,9 @@ mod tests {
         // Already compressed by the same pipeline: nothing left to gain.
         let src = dir.join("src.pdf");
         bloated_pdf().save(&src).unwrap();
-        run_pipeline(&src, CompressionLevel::Ebook).unwrap().save(&path).unwrap();
+        let mut doc = Document::load(&src).unwrap();
+        run_pipeline(&mut doc, CompressionLevel::Ebook);
+        doc.save(&path).unwrap();
         std::fs::remove_file(&src).unwrap();
         let original = std::fs::read(&path).unwrap();
 
