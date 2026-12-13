@@ -599,11 +599,16 @@ body.print-mode .menus, body.print-mode .rail, body.print-mode .ctxbar { display
   background: #fff;
 }
 
+/* The text and link layers are clipped to the page: pdf.js can report text
+   items far wider than the page (e.g. the gap between two runs drawn under a
+   scaled CTM comes back as one " " item ten times too wide), and the spans
+   stretched to that width would otherwise widen the scroller and bring up a
+   horizontal scrollbar. */
 .page-text-layer {
   position: absolute;
   top: 0;
   left: 0;
-  overflow: visible;
+  overflow: clip;
   z-index: 1;
 }
 
@@ -617,7 +622,7 @@ body.print-mode .menus, body.print-mode .rail, body.print-mode .ctxbar { display
   position: absolute;
   top: 0;
   left: 0;
-  overflow: visible;
+  overflow: clip;
   z-index: 2;
   pointer-events: none;
 }

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Viewer horizontal scroll harness</title>
+  <link rel="stylesheet" href="/src/styles/app.css" />
+  <style>
+    html, body { margin: 0; height: 100%; }
+    /* Same box as the app: the scroller fills a flex area of the window. */
+    .viewer-area { position: fixed; inset: 0; display: flex; }
+  </style>
+</head>
+<body>
+  <div class="viewer-area"><div id="viewer-scroll" tabindex="0"></div></div>
+  <script type="module" src="/e2e/hscroll-harness.ts"></script>
+</body>
+</html>
