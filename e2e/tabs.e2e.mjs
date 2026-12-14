@@ -143,6 +143,11 @@ try {
   })));
   const sendInbox = (items) => page.evaluate((items) => { window.__e2e.inbox.push(...items); window.__e2e.emit("inbox"); }, items);
   const settle = () => page.waitForTimeout(700);
+  /** Waits (10 s at most) until every document on screen has a page drawn: the first render waits for pdf.js's worker. */
+  const drawn = () => page.waitForFunction(() => {
+    const shown = [...document.querySelectorAll(".panes > .viewer-scroll")].filter((e) => !e.hidden);
+    return shown.length > 0 && shown.every((e) => [...e.querySelectorAll(".page-canvas")].some((c) => c.width > 0));
+  }, null, { timeout: 10000 }).catch(() => {});
 
   // 1. Files from Explorer open as tabs in this window
   await sendInbox([{ kind: "open", path: path("alpha") }, { kind: "open", path: path("beta") }]);
@@ -150,6 +155,8 @@ try {
   let t = await tabs();
   check(t.length === 2 && t[1].active && t[0].name === "alpha.pdf", `two files open as two tabs, the last one in front (${t.map((x) => x.name + (x.active ? "*" : "")).join(", ")})`);
   let v = await visibleScrollers();
+  await drawn();
+  v = await visibleScrollers();
   check(v.length === 1 && v[0].drawn > 0, `one document on screen, its pages drawn (${v.map((x) => x.drawn).join("/")})`);
   check(!(await page.$eval("#welcome-screen", (e) => !e.classList.contains("hidden"))), "the welcome screen is gone");
 
@@ -177,6 +184,8 @@ try {
   await page.locator(".panes > .viewer-scroll:not([hidden])").first().focus();
   await page.keyboard.press("Control+\\");
   await settle();
+  v = await visibleScrollers();
+  await drawn();
   v = await visibleScrollers();
   check(v.length === 2 && v[0].col !== v[1].col && v.every((x) => x.drawn > 0), `Ctrl+\\ shows two documents side by side, both drawn (${v.map((x) => `${x.col}:${x.drawn}`).join(" ")})`);
   check(await page.$eval("#panes", (e) => e.classList.contains("split")), "the panes are in split mode");
@@ -283,6 +292,8 @@ try {
   t = await tabs();
   const back = t.find((x) => x.id === torn.id);
   check(!!back && back.active && back.dirty, "a tab dropped on this window comes back, still modified");
+  v = await visibleScrollers();
+  await drawn();
   v = await visibleScrollers();
   check(v.length === 1 && v[0].tab === torn.id && v[0].drawn > 0, "its document is drawn again");
 
