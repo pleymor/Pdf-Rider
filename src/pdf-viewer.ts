@@ -85,6 +85,10 @@ export class PdfPageView {
     this.annotationCanvas = document.createElement("canvas");
     this.annotationCanvas.className = "page-annotation-canvas";
 
+    // No memory until the page is drawn (a new canvas is 300×150 by default).
+    this.canvas.width = this.canvas.height = 0;
+    this.annotationCanvas.width = this.annotationCanvas.height = 0;
+
     this.wrapper.append(
       this.canvas,
       this.textLayer,
@@ -126,6 +130,8 @@ export class PdfPageView {
       const bufCtx = buf.getContext("2d")!;
       const transform = dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined;
       await page.render({ canvasContext: bufCtx, viewport, transform, annotationMode: AnnotationMode.ENABLE_FORMS }).promise;
+      // Hidden meanwhile (another tab shown): keep nothing, it draws again when shown.
+      if (this.wrapper.offsetParent === null) { buf.width = 0; buf.height = 0; return; }
 
       // Atomic swap: resize + blit in one synchronous block.
       this.canvas.width  = buf.width;
@@ -770,6 +776,8 @@ export class PdfViewer {
       this._formValues,
       this._onFormChange
     );
+    // The tab was hidden while the page was drawing: give the memory back now.
+    if (this.scrollEl.clientWidth === 0) { pageView.clear(); return; }
     // If scale/rotation changed while this render was running (e.g. the user
     // zoomed again before the previous render finished), the render that just
     // completed used a stale scale and its setPlaceholderSize() call left the
@@ -803,6 +811,9 @@ export class PdfViewer {
   }
 
   reflow(): void {
+    // A hidden tab has no size to lay out to (every page would look on
+    // screen): it reflows when shown again (ResizeObserver).
+    if (this.scrollEl.clientWidth === 0) return;
     const savedPage = this._focusedPage;
 
     // When the column count won't change, avoid tearing down the DOM entirely

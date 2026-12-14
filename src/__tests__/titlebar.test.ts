@@ -83,7 +83,8 @@ describe("TitleBar", () => {
   });
 
   it("keeps the empty parts of the bar draggable, never the controls", () => {
-    for (const sel of ["#titlebar", "#titlebar .tb-brand", "#docname"]) {
+    // The tab bar's empty parts are checked in tab-strip.test.ts.
+    for (const sel of ["#titlebar", "#titlebar .tb-brand"]) {
       expect($(sel).hasAttribute("data-tauri-drag-region"), sel).toBe(true);
     }
     for (const b of document.querySelectorAll("#titlebar button")) {

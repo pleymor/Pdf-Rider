@@ -1,4 +1,7 @@
 import { PdfViewer, PdfPageView } from "./pdf-viewer";
+import { DocTab, newTabId, type TabSnapshot } from "./doc-tab";
+import { TabModel } from "./tab-model";
+import { TabStrip, type Box } from "./tab-strip";
 import { Toolbar } from "./toolbar";
 import { TitleBar } from "./titlebar";
 import { ToolRail, type RailTool } from "./rail";
@@ -25,8 +28,6 @@ import { fileNameOf, defaultMergedName } from "./merge-list";
 import { errorText, isPrintCancelled, describeLoadError } from "./print-errors";
 import { runPrintSession, failureReport, fileName } from "./print-session";
 import { getTranslations, applyTranslationsToDOM, plural } from "./i18n";
-import { AnnotationStore } from "./annotation-store";
-import { AnnotationHistory } from "./annotation-history";
 import {
   defaultToolState,
   type Annotation,
@@ -37,14 +38,20 @@ import {
   CSS_UNITS,
 } from "./models";
 import {
-  openPdfDialog,
+  openPdfsDialog,
   savePdfDialog,
   saveAnnotatedPdf,
   flattenPdf,
   stripAnnotationStreams,
   compressPdf,
   readAnnotations,
-  getStartupArgs,
+  bootWindow,
+  takeInbox,
+  claimFile,
+  releaseFile,
+  fileOpenElsewhere,
+  moveTab,
+  type InboxItem,
   printPages,
   takePrintJobs,
   finishPrintSession,
@@ -78,14 +85,18 @@ function snapZoom(current: number, dir: 1 | -1): number {
 const appWindow = getCurrentWindow();
 let unlistenClose: (() => void) | null = null;
 
-const formValues = new Map<string, string>();
-
-let filePath: string | null = null;
-let outputPath: string | null = null;
-let displayFilePath: string | null = null;
-let isDirty = false;
 let guardRegistering = false;
-let fitMode: "none" | "fit-width" | "fit-height" = "none";
+
+/** This window's label ("main", "w1"…), from Rust. */
+let windowLabel = "main";
+/** The tabs of this window: order, split view, which stay loaded. */
+const model = new TabModel();
+/** The open documents, by tab id. */
+const docs = new Map<string, DocTab>();
+/** Stands for "no document" when no tab is open. */
+const noTab = new DocTab("", "");
+/** The tab the toolbar, menus and shortcuts act on (the focused pane's). */
+let cur: DocTab = noTab;
 let pendingSignature: string | null = null;
 /** Size the pending signature goes on the page at, in PDF points (keeps the image's proportions). */
 let pendingSignatureSize = signatureStampSize(0, 0);
@@ -96,11 +107,8 @@ let editingShapeAnn: RectAnnotation | CircleAnnotation | null = null;
 
 // ── Instances ─────────────────────────────────────────────────────────────────
 
-const viewer = new PdfViewer();
-const store  = new AnnotationStore();
 const toolState = defaultToolState();
 const toolbar   = new Toolbar();
-const history   = new AnnotationHistory();
 const compressModal      = new CompressModal();
 const printModal         = new PrintModal();
 const sigStore           = new SignatureStore();
@@ -122,7 +130,27 @@ const slideshow          = new Slideshow();
 const titleBar           = new TitleBar(appWindow);
 const rail               = new ToolRail(document.getElementById("rail")!);
 
-history.onChange = () => toolbar.setHistoryState(history.canUndo, history.canRedo);
+const panesEl = document.getElementById("panes")!;
+const tabStrip = new TabStrip(document.getElementById("tabstrip")!, {
+  activate: (id) => void activateTab(id),
+  close: (id) => void closeTab(id),
+  add: () => void openFile(),
+  move: (id, index) => { model.move(id, index); renderTabs(); },
+  splitRight: (id) => void splitRight(id),
+  detach: (id, x, y, newWindow) => void detachTab(id, x, y, newWindow),
+  closeOthers: (id) => void closeOtherTabs(id),
+  showInFolder: (id) => {
+    const t = docs.get(id);
+    if (t) void runOrReport(() => showInFolder(t.filePath), msg => showToast(msg, true));
+  },
+});
+// A tab dropped on the right part of the document opens beside the other one.
+tabStrip.splitZone = (): Box | null => {
+  if (docs.size === 0) return null;
+  const r = panesEl.getBoundingClientRect();
+  return { left: r.left + r.width * 0.65, top: r.top, right: r.right, bottom: r.bottom };
+};
+tabStrip.onSplitHint = (on) => panesEl.classList.toggle("split-hint", on);
 
 /** Shows the frame for an open document (rail, context bar, file name) or the welcome screen. */
 function showDocumentChrome(loaded: boolean): void {
@@ -132,64 +160,399 @@ function showDocumentChrome(loaded: boolean): void {
 }
 
 function refreshDocName(): void {
-  const path = viewer.isLoaded() ? filePath : null;
-  titleBar.setDocument(path);
+  const path = cur.viewer.isLoaded() || cur.loading ? cur.filePath : null;
+  titleBar.setDocument(path || null);
   // The document region is named after the file for screen readers.
   const name = path ? splitPath(path)[0] : "";
   document.getElementById("doc-heading")!.textContent = name;
-  const scroll = document.getElementById("viewer-scroll")!;
-  if (name) scroll.setAttribute("aria-label", name);
-  else scroll.removeAttribute("aria-label");
+  for (const t of docs.values()) t.scrollEl.setAttribute("aria-label", splitPath(t.filePath)[0]);
 }
 
-async function applyFitMode(): Promise<void> {
-  if (!viewer.isLoaded() || fitMode === "none") return;
-  const scroll = document.getElementById("viewer-scroll")!;
-  if (fitMode === "fit-width") {
-    await viewer.setScale((scroll.clientWidth - 40) / viewer.pageWidthPt);
+async function applyFitMode(tab: DocTab = cur): Promise<void> {
+  const v = tab.viewer;
+  if (!v.isLoaded() || tab.fitMode === "none") return;
+  const scroll = tab.scrollEl;
+  if (scroll.clientWidth === 0) return; // hidden: done when shown again
+  if (tab.fitMode === "fit-width") {
+    await v.setScale((scroll.clientWidth - 40) / v.pageWidthPt);
   } else {
-    await viewer.setScale(scroll.clientHeight / viewer.pageHeightPt);
+    await v.setScale(scroll.clientHeight / v.pageHeightPt);
   }
-  toolbar.updateZoom(viewer.scale);
+  if (tab === cur) toolbar.updateZoom(v.scale);
 }
 
-viewer.onResizeCb = async () => {
-  if (fitMode !== "none") await applyFitMode();
-  else viewer.reflow();
-};
+// ── Tabs ──────────────────────────────────────────────────────────────────────
 
-function onFormChange(name: string, val: string): void {
-  formValues.set(name, val);
-  setDirty(true);
+/** Connects a new tab's viewer, overlays and scroller to the app. */
+function setupTab(tab: DocTab): void {
+  const v = tab.viewer;
+  v.setup(toolState, tab.store, tab.formValues, (name, val) => {
+    tab.formValues.set(name, val);
+    setDirty(true, tab);
+  });
+  v.onResizeCb = async () => {
+    if (tab.fitMode !== "none") await applyFitMode(tab);
+    else v.reflow();
+  };
+  const wired = new WeakSet<object>();
+  v.onLayoutChanged((pageViews) => {
+    for (const pv of pageViews) {
+      if (!wired.has(pv.overlay)) {
+        wirePageOverlay(pv, tab);
+        wired.add(pv.overlay);
+      }
+      pv.overlay.setTool(toolState.tool);
+      pv.overlay.setStyle(toolState);
+    }
+  });
+  // Focused-page tracking → toolbar page indicator
+  tab.scrollEl.addEventListener("focused-page-changed", (e: Event) => {
+    if (tab !== cur) return;
+    const { page } = (e as CustomEvent<{ page: number }>).detail;
+    toolbar.updatePageInfo(page, v.pageCount);
+  });
+  tab.history.onChange = () => {
+    if (tab === cur) toolbar.setHistoryState(tab.history.canUndo, tab.history.canRedo);
+  };
+  // In split view, clicking or tabbing into a pane makes its tab the active one.
+  const focusPane = () => {
+    const pane = model.paneOf(tab.id);
+    if (model.split && pane !== null && pane !== model.focusedPane) {
+      model.focusPane(pane);
+      void syncView();
+    }
+  };
+  tab.scrollEl.addEventListener("pointerdown", focusPane, true);
+  tab.scrollEl.addEventListener("focusin", focusPane);
+  panesEl.appendChild(tab.scrollEl);
+  docs.set(tab.id, tab);
 }
 
-viewer.setup(toolState, store, formValues, onFormChange);
+function renderTabs(): void {
+  tabStrip.render(model.tabs.map(id => {
+    const t = docs.get(id)!;
+    return { id, path: t.filePath, dirty: t.dirty, active: id === model.active, shown: model.paneOf(id) !== null };
+  }));
+}
+
+/** The toolbar, title and page indicator show the active tab. */
+function refreshChrome(): void {
+  const v = cur.viewer;
+  showDocumentChrome(v.isLoaded());
+  toolbar.setDirty(cur.dirty);
+  toolbar.setHistoryState(cur.history.canUndo, cur.history.canRedo);
+  toolbar.updateFitMode(cur.fitMode);
+  if (v.isLoaded()) {
+    toolbar.updatePageInfo(v.currentPage, v.pageCount);
+    toolbar.updateZoom(v.scale);
+  }
+}
+
+/**
+ * Shows the model's tabs: the visible ones in their pane, the others hidden
+ * (their pages' memory released), documents loaded or unloaded so that only
+ * the visible tabs and the last used ones stay in memory.
+ */
+async function syncView(): Promise<void> {
+  const active = model.active;
+  const next = active ? docs.get(active) ?? noTab : noTab;
+  if (next !== cur) {
+    cur = next;
+    // Tools and sheets were set up for the other document.
+    editingTextAnn = null;
+    editingShapeAnn = null;
+    toolbar.hideTextStyles();
+    toolbar.hideShapeStyles();
+    Sheet.closeCurrent();
+  }
+  const split = !!model.split;
+  panesEl.classList.toggle("split", split);
+  for (const t of docs.values()) {
+    const pane = model.paneOf(t.id);
+    if (pane === null) {
+      if (!t.scrollEl.hidden) {
+        t.scrollTop = t.scrollEl.scrollTop;
+        t.scrollEl.hidden = true;
+        t.viewer.releasePages();
+      }
+    } else {
+      t.scrollEl.style.gridColumn = pane === 1 ? "3" : "1";
+      if (t.scrollEl.hidden) {
+        t.scrollEl.hidden = false;
+        t.scrollEl.scrollTop = t.scrollTop;
+      }
+    }
+    t.scrollEl.classList.toggle("pane-focused", split && t === cur);
+  }
+  setWelcomeVisible(docs.size === 0);
+  renderTabs();
+  refreshChrome();
+
+  const keep = model.loaded();
+  for (const t of docs.values()) {
+    if (!keep.has(t.id) && t.viewer.isLoaded() && !t.loading) {
+      t.view = t.viewer.viewState;
+      await t.viewer.close();
+    }
+  }
+  for (const id of model.visible()) {
+    const t = docs.get(id);
+    if (t && !t.viewer.isLoaded() && !t.loading) void ensureLoaded(t);
+  }
+}
+
+/** Opens a tab's document again (it was unloaded, or the tab came from another window). */
+function ensureLoaded(tab: DocTab): Promise<void> {
+  if (tab.viewer.isLoaded()) return Promise.resolve();
+  if (!tab.loading) {
+    tab.loading = (async () => {
+      try {
+        if (tab.password) await tab.viewer.loadWithPassword(tab.loadPath, tab.password, tab.view);
+        else await tab.viewer.load(tab.loadPath, tab.view);
+        if (tab.fitMode !== "none") await applyFitMode(tab);
+      } catch (err) {
+        showToast(`Could not open file: ${errorText(err)}`, true);
+      } finally {
+        tab.loading = null;
+      }
+      if (tab === cur) refreshChrome();
+    })();
+  }
+  return tab.loading;
+}
+
+async function activateTab(id: string): Promise<void> {
+  if (!docs.has(id) || id === model.active) {
+    if (docs.has(id)) docs.get(id)!.scrollEl.focus({ preventScroll: true });
+    return;
+  }
+  if (!(await confirmDiscardPages())) return;
+  pageManagerModal.close();
+  model.activate(id);
+  await syncView();
+}
+
+async function splitRight(id: string): Promise<void> {
+  if (!(await confirmDiscardPages())) return;
+  pageManagerModal.close();
+  if (!model.splitRight(id)) { showToast(tr().splitNeedsTwo ?? "Open another document to show two side by side."); return; }
+  await syncView();
+}
+
+async function toggleSplit(): Promise<void> {
+  if (!model.split && model.count < 2) { showToast(tr().splitNeedsTwo ?? "Open another document to show two side by side."); return; }
+  if (!(await confirmDiscardPages())) return;
+  pageManagerModal.close();
+  model.toggleSplit();
+  await syncView();
+}
+
+/**
+ * Opens a file in a new tab, or shows the tab (in this window or another)
+ * that already holds it: a file is never open twice.
+ */
+async function openPath(path: string): Promise<void> {
+  const id = newTabId(windowLabel);
+  let elsewhere: { window: string; tab: string } | null;
+  try {
+    elsewhere = await claimFile(path, id);
+  } catch {
+    // Browser preview: no Rust, compare paths in this window only.
+    const same = [...docs.values()].find(t => t.filePath.toLowerCase() === path.toLowerCase());
+    elsewhere = same ? { window: windowLabel, tab: same.id } : null;
+  }
+  if (elsewhere) {
+    // In another window, Rust brings it to the front.
+    if (elsewhere.window === windowLabel) await activateTab(elsewhere.tab);
+    return;
+  }
+  if (!(await confirmDiscardPages())) { void releaseFile(id).catch(() => {}); return; }
+  pageManagerModal.close();
+  const tab = new DocTab(id, path);
+  // A new tab opens at the zoom of the one in front.
+  if (cur !== noTab) {
+    tab.fitMode = cur.fitMode;
+    tab.view = { scale: cur.currentView().scale, rotation: 0, page: 1 };
+  }
+  setupTab(tab);
+  model.add(id);
+  const opening = openDocument(tab, path);
+  tab.loading = opening.then(() => {});
+  await syncView();
+  const ok = await opening;
+  tab.loading = null;
+  if (!ok) await discardTab(tab);
+  else if (tab === cur) refreshChrome();
+}
+
+/** Asks what to do with a tab's unsaved changes before it closes. */
+async function askSaveTab(tab: DocTab): Promise<"save" | "discard" | "cancel"> {
+  const t = tr();
+  const name = splitPath(tab.filePath)[0];
+  const msg = (t.unsavedOneMessage ?? "{name} has unsaved changes. Save them before closing?").replace("{name}", name);
+  const yes = t.unsavedSave ?? "Save";
+  const no = t.unsavedDiscard ?? "Don't save";
+  const cancel = t.unsavedCancel ?? "Cancel";
+  try {
+    const r = await message(msg, { title: t.unsavedTitle ?? "Unsaved changes", kind: "warning", buttons: { yes, no, cancel } });
+    if (r === yes || r === "Yes") return "save";
+    if (r === no || r === "No") return "discard";
+    return "cancel";
+  } catch {
+    return window.confirm(msg) ? "save" : "discard"; // browser preview
+  }
+}
+
+/** Closes a tab, asking first when it has unsaved changes. False when the user kept it. */
+async function closeTab(id: string): Promise<boolean> {
+  const tab = docs.get(id);
+  if (!tab) return true;
+  if (tab.dirty) {
+    await activateTab(id);
+    const choice = await askSaveTab(tab);
+    if (choice === "cancel") return false;
+    if (choice === "save" && !(await saveFile(false, tab))) return false;
+  }
+  if (tab === cur && !(await confirmDiscardPages())) return false;
+  if (tab === cur) pageManagerModal.close();
+  await discardTab(tab);
+  return true;
+}
+
+async function closeOtherTabs(id: string): Promise<void> {
+  for (const other of [...model.tabs]) {
+    if (other !== id && !(await closeTab(other))) return;
+  }
+}
+
+/** Removes a tab without asking (closed, or moved to another window: then its file stays claimed). */
+async function discardTab(tab: DocTab, release = true): Promise<void> {
+  model.remove(tab.id);
+  docs.delete(tab.id);
+  if (release) void releaseFile(tab.id).catch(() => {});
+  tab.scrollEl.remove();
+  await tab.viewer.close();
+  await syncView();
+  updateCloseGuard();
+}
+
+/**
+ * Moves a tab to the window under the drop point, or to a new window there
+ * (`newWindow`: from the tab's menu). It takes everything with it, unsaved
+ * changes and undo history included.
+ */
+async function detachTab(id: string, x: number, y: number, newWindow: boolean): Promise<void> {
+  const tab = docs.get(id);
+  if (!tab || tab.loading) return;
+  const alone = docs.size === 1;
+  if (newWindow && alone) return; // it already has its own window
+  if (tab === cur && !(await confirmDiscardPages())) return;
+  if (tab === cur) pageManagerModal.close();
+  if (newWindow) {
+    // Cascade from this window.
+    const dpr = window.devicePixelRatio || 1;
+    x = (window.screenX + 180) * dpr;
+    y = (window.screenY + 50) * dpr;
+  }
+  try {
+    await moveTab(id, tab.snapshot(), x, y, newWindow);
+  } catch (err) {
+    showToast(errorText(err), true);
+    return;
+  }
+  await discardTab(tab, false);
+  // Its last tab went to another window: this one is no longer needed.
+  if (alone) await appWindow.destroy();
+}
+
+/** A tab moved here from another window. */
+async function adoptTab(snapshot: unknown): Promise<void> {
+  if (!DocTab.isSnapshot(snapshot)) return;
+  const s: TabSnapshot = snapshot;
+  if (docs.has(s.id)) { await activateTab(s.id); return; }
+  if (!(await confirmDiscardPages())) return;
+  pageManagerModal.close();
+  const tab = DocTab.fromSnapshot(s);
+  setupTab(tab);
+  model.add(tab.id);
+  await syncView();
+  updateCloseGuard();
+}
+
+/** Does what Rust queued for this window: open files, adopt or show tabs. */
+let inboxChain: Promise<void> = Promise.resolve();
+function drainInbox(): Promise<void> {
+  inboxChain = inboxChain.then(async () => {
+    let items: InboxItem[];
+    try { items = await takeInbox(); } catch { return; }
+    for (const item of items) {
+      if (item.kind === "open") await openPath(item.path);
+      else if (item.kind === "adopt") await adoptTab(item.tab);
+      else if (item.kind === "focus") await activateTab(item.tab);
+    }
+  });
+  return inboxChain;
+}
+
+// ── Split view: the splitter and the close button ─────────────────────────────
+
+{
+  const splitter = document.getElementById("pane-splitter")!;
+  splitter.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    splitter.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const r = panesEl.getBoundingClientRect();
+      const f = Math.min(0.8, Math.max(0.2, (ev.clientX - r.left) / r.width));
+      panesEl.style.setProperty("--split-left", `${f}fr`);
+      panesEl.style.setProperty("--split-right", `${1 - f}fr`);
+    };
+    const up = () => {
+      splitter.removeEventListener("pointermove", move);
+      splitter.removeEventListener("pointerup", up);
+    };
+    splitter.addEventListener("pointermove", move);
+    splitter.addEventListener("pointerup", up);
+  });
+  splitter.addEventListener("dblclick", () => {
+    panesEl.style.removeProperty("--split-left");
+    panesEl.style.removeProperty("--split-right");
+  });
+  document.getElementById("split-close")!.addEventListener("click", () => {
+    // Closes the right pane; its tab stays open.
+    if (!model.split) return;
+    model.focusPane(0);
+    model.unsplit();
+    void syncView();
+  });
+}
 
 // ── Per-page overlay event wiring ─────────────────────────────────────────────
 
-function wirePageOverlay(pv: PdfPageView): void {
+function wirePageOverlay(pv: PdfPageView, tab: DocTab): void {
   const ov = pv.overlay;
+  const { store, history } = tab;
 
   ov.onAnnotationCreated((ann: Annotation) => {
     history.push(store.getAll());
     store.add(ann);
-    setDirty(true);
+    setDirty(true, tab);
     toolbar.clearActiveTool();
   });
 
   ov.onBeforeModify(() => history.push(store.getAll()));
 
-  ov.onAnnotationMoved(() => setDirty(true));
+  ov.onAnnotationMoved(() => setDirty(true, tab));
 
   ov.onAnnotationRemoved((ann: Annotation) => {
     store.removeRef(ann);
-    setDirty(true);
+    setDirty(true, tab);
   });
 
   ov.onAnnotationReordered((ann: Annotation, dir) => {
     if (dir === "front") store.bringToFront(ann);
     else store.sendToBack(ann);
-    setDirty(true);
+    setDirty(true, tab);
   });
 
   ov.onTextAnnotationSelected((ann: TextAnnotation | null) => {
@@ -215,24 +578,6 @@ function wirePageOverlay(pv: PdfPageView): void {
   });
 }
 
-const wiredOverlays = new WeakSet<object>();
-viewer.onLayoutChanged((pageViews) => {
-  for (const pv of pageViews) {
-    if (!wiredOverlays.has(pv.overlay)) {
-      wirePageOverlay(pv);
-      wiredOverlays.add(pv.overlay);
-    }
-    pv.overlay.setTool(toolState.tool);
-    pv.overlay.setStyle(toolState);
-  }
-});
-
-// ── Focused-page tracking → toolbar page indicator ────────────────────────────
-
-document.getElementById("viewer-scroll")!.addEventListener("focused-page-changed", (e: Event) => {
-  const { page } = (e as CustomEvent<{ page: number }>).detail;
-  toolbar.updatePageInfo(page, viewer.pageCount);
-});
 
 // ── Translations ──────────────────────────────────────────────────────────────
 
@@ -240,6 +585,7 @@ document.getElementById("viewer-scroll")!.addEventListener("focused-page-changed
   const t = getTranslations(settingsModal.getSettings().language);
   toolbar.applyTranslations(t);
   titleBar.applyTranslations(t);
+  tabStrip.applyTranslations(t);
   rail.applyTranslations(t);
   compressModal.applyTranslations(t);
   pageManagerModal.applyTranslations(t);
@@ -257,6 +603,7 @@ settingsModal.onChange(s => {
   const t = getTranslations(s.language);
   toolbar.applyTranslations(t);
   titleBar.applyTranslations(t);
+  tabStrip.applyTranslations(t);
   rail.applyTranslations(t);
   compressModal.applyTranslations(t);
   pageManagerModal.applyTranslations(t);
@@ -292,12 +639,15 @@ document.fonts?.ready.then(fitHeadline).catch(() => {});
 
 (async () => {
   try {
-    const startup = await getStartupArgs();
-    if (startup.shouldPrint) {
+    const boot = await bootWindow();
+    windowLabel = boot.label;
+    if (boot.role === "print") {
       await runPrintMode();
-    } else if (startup.filePath) {
-      await loadPdf(startup.filePath);
+      return;
     }
+    // Files opened from Explorer, tabs dropped here from another window…
+    await appWindow.listen("inbox", () => void drainInbox());
+    await drainInbox();
   } catch {
     // Not running in Tauri (browser preview) — skip
   }
@@ -315,6 +665,12 @@ async function runPrintMode(): Promise<void> {
   document.body.appendChild(status);
 
   let printed = 0;
+  // A viewer of its own, off screen: this window shows only the status line.
+  const holder = document.createElement("div");
+  holder.className = "viewer-scroll";
+  holder.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;height:600px;";
+  document.body.appendChild(holder);
+  const viewer = new PdfViewer(holder);
   try {
     await runPrintSession({
       takeJobs: takePrintJobs,
@@ -368,11 +724,23 @@ function showToast(msg: string, isError = false, extra: Omit<ToastOptions, "mess
   toaster.show({ message: msg, error: isError, ...extra });
 }
 
-function setDirty(val: boolean): void {
-  isDirty = val;
-  toolbar.setDirty(val);
-  if (val) { void registerCloseGuard(); }
-  else      { unregisterCloseGuard(); }
+function setDirty(val: boolean, tab: DocTab = cur): void {
+  if (tab === noTab) return;
+  const changed = tab.dirty !== val;
+  tab.dirty = val;
+  if (tab === cur) toolbar.setDirty(val);
+  if (changed) renderTabs();
+  updateCloseGuard();
+}
+
+/** Tabs of this window with unsaved changes. */
+function dirtyTabs(): DocTab[] {
+  return model.tabs.map(id => docs.get(id)!).filter(t => t.dirty);
+}
+
+function updateCloseGuard(): void {
+  if (dirtyTabs().length > 0) void registerCloseGuard();
+  else unregisterCloseGuard();
 }
 
 let closeGuardBusy = false;
@@ -384,21 +752,14 @@ async function registerCloseGuard(): Promise<void> {
   guardRegistering = true;
   try {
     unlistenClose = await appWindow.onCloseRequested(async (event) => {
-      if (!isDirty) { return; }
-      // If the dialog is already open (e.g. user clicked close twice), force-close.
-      if (closeGuardBusy) {
-        setDirty(false);
-        await appWindow.destroy();
-        return;
-      }
+      const dirty = dirtyTabs();
+      if (dirty.length === 0) { return; }
       event.preventDefault();
+      // The dialog is already open (e.g. close clicked twice): keep it.
+      if (closeGuardBusy) return;
       closeGuardBusy = true;
       try {
-        const ok = await ask("Close without saving?", { title: "Unsaved changes", kind: "warning" });
-        if (ok) {
-          setDirty(false);
-          await appWindow.destroy();
-        }
+        if (await confirmCloseWindow(dirty)) await appWindow.destroy();
       } finally {
         closeGuardBusy = false;
       }
@@ -415,136 +776,157 @@ function unregisterCloseGuard(): void {
 
 /** Re-sync annotation overlays for all currently-rendered pages. */
 function syncAllPageOverlays(): void {
-  for (const pv of viewer.pageViews) {
+  for (const pv of cur.viewer.pageViews) {
     if (!pv.rendered || !pv.viewport) continue;
     pv.overlay.syncToPage(
       pv.pageNum,
-      viewer.scale,
-      pv.viewport.height / viewer.scale,
-      store.getForPage(pv.pageNum),
+      cur.viewer.scale,
+      pv.viewport.height / cur.viewer.scale,
+      cur.store.getForPage(pv.pageNum),
       pv.viewport
     );
   }
 }
 
-async function confirmUnsaved(): Promise<boolean> {
-  if (!isDirty) return true;
-  return ask("Discard unsaved changes and continue?", { title: "Unsaved changes", kind: "warning" });
+/**
+ * One dialog for every modified document of the window: save them all,
+ * discard them all, or keep the window open. True when it may close.
+ */
+async function confirmCloseWindow(dirty: DocTab[]): Promise<boolean> {
+  const t = tr();
+  let choice: "save" | "discard" | "cancel";
+  if (dirty.length === 1) {
+    await activateTab(dirty[0].id);
+    choice = await askSaveTab(dirty[0]);
+  } else {
+    const list = dirty.map(d => `• ${splitPath(d.filePath)[0]}`).join("\n");
+    const msg = (t.unsavedManyMessage ?? "These documents have unsaved changes:\n{list}\n\nSave them before closing?").replace("{list}", list);
+    const yes = t.unsavedSaveAll ?? "Save all";
+    const no = t.unsavedDiscardAll ?? "Discard all";
+    const cancel = t.unsavedCancel ?? "Cancel";
+    const r = await message(msg, { title: t.unsavedTitle ?? "Unsaved changes", kind: "warning", buttons: { yes, no, cancel } });
+    choice = r === yes || r === "Yes" ? "save" : r === no || r === "No" ? "discard" : "cancel";
+  }
+  if (choice === "cancel") return false;
+  if (choice === "save") {
+    for (const d of dirty) {
+      await activateTab(d.id);
+      if (!(await saveFile(false, d))) return false; // the failure is shown; the window stays
+    }
+  }
+  return true;
 }
 
 // ── Load / Save ───────────────────────────────────────────────────────────────
-
-async function promptPassword(fp: string): Promise<void> {
-  const pw = window.prompt("This PDF is password-protected. Enter password:");
-  if (pw === null) return;
-  try {
-    store.clear();
-    formValues.clear();
-    const saved = await readAnnotations(fp);
-    for (const ann of saved) store.add(ann);
-
-    await viewer.loadWithPassword(fp, pw);
-    filePath = fp;
-    outputPath = null;
-    displayFilePath = null;
-    history.clear();
-    setDirty(false);
-    setWelcomeVisible(false);
-    // Sheets and Manage pages were set up for the previous document.
-    Sheet.closeCurrent();
-    pageManagerModal.close();
-    showDocumentChrome(true);
-    toolbar.updatePageInfo(1, viewer.pageCount);
-    toolbar.updateZoom(viewer.scale);
-  } catch {
-    showToast("Wrong password or could not open file.", true);
-  }
-}
 
 function setWelcomeVisible(visible: boolean): void {
   const el = document.getElementById("welcome-screen");
   if (el) el.classList.toggle("hidden", !visible);
 }
 
-async function loadPdf(path: string): Promise<void> {
+/**
+ * Opens `path` in `tab`: its editable annotations, a display copy without
+ * their appearance streams, then the pages. `asPath`: the file the tab stands
+ * for when `path` is a working copy (Manage pages). False when it could not
+ * be opened (reported).
+ */
+async function openDocument(tab: DocTab, path: string, asPath: string = path): Promise<boolean> {
   try {
-    store.clear();
-    formValues.clear();
+    tab.store.clear();
+    tab.formValues.clear();
 
     // Read annotations BEFORE viewer.load() so IntersectionObserver finds them populated
     const saved = await readAnnotations(path);
-    for (const ann of saved) store.add(ann);
+    for (const ann of saved) tab.store.add(ann);
 
-    let loadPath = path;
     if (saved.length > 0) {
       const tmp  = await tempDir();
       const base = await basename(path);
-      const dp   = `${tmp}pdf-rider-display-${base}`;
+      // One copy per tab: two tabs may hold files of the same name.
+      const dp   = `${tmp}pdf-rider-display-${tab.id}-${base}`;
       await stripAnnotationStreams(path, dp);
-      displayFilePath = dp;
-      loadPath = dp;
+      tab.displayFilePath = dp;
     } else {
-      displayFilePath = null;
+      tab.displayFilePath = path === asPath ? null : path;
+    }
+    tab.filePath = asPath;
+    if (path === asPath) tab.outputPath = null;
+
+    try {
+      await tab.viewer.load(tab.loadPath, tab.view);
+    } catch (err: unknown) {
+      const msg = String(err);
+      if (!msg.includes("PasswordException") && !msg.includes("password")) throw err;
+      const pw = window.prompt("This PDF is password-protected. Enter password:");
+      if (pw === null) return false;
+      try {
+        await tab.viewer.loadWithPassword(tab.loadPath, pw, tab.view);
+      } catch {
+        showToast("Wrong password or could not open file.", true);
+        return false;
+      }
+      tab.password = pw;
     }
 
-    filePath = path;
-    outputPath = null;
-
-    await viewer.load(loadPath);
-
-    history.clear();
-    setDirty(false);
-    setWelcomeVisible(false);
-    // Sheets and Manage pages were set up for the previous document.
-    Sheet.closeCurrent();
-    pageManagerModal.close();
-    showDocumentChrome(true);
-    toolbar.updatePageInfo(1, viewer.pageCount);
-    toolbar.updateZoom(viewer.scale);
+    tab.history.clear();
+    setDirty(false, tab);
+    if (tab.fitMode !== "none") await applyFitMode(tab);
+    return true;
   } catch (err: unknown) {
-    const msg = String(err);
-    if (msg.includes("PasswordException") || msg.includes("password")) {
-      await promptPassword(path);
-    } else {
-      showToast(`Could not open file: ${msg}`, true);
-    }
+    showToast(`Could not open file: ${String(err)}`, true);
+    return false;
   }
 }
 
+/** File › Open, the "+" of the tab bar, Ctrl+O: each chosen file in its own tab. */
 async function openFile(): Promise<void> {
-  const path = await openPdfDialog();
-  if (!path) return;
-  await loadPdf(path);
+  let paths: string[];
+  try { paths = await openPdfsDialog(); } catch { return; }
+  for (const p of paths) await openPath(p);
 }
 
-async function saveFile(forceDialog: boolean): Promise<void> {
-  if (!filePath) return;
+/** Saves a tab's document (to its file, or where Save As pointed it). True when saved. */
+async function saveFile(forceDialog: boolean, tab: DocTab = cur): Promise<boolean> {
+  if (!tab.filePath) return false;
   let target: string;
   if (forceDialog) {
-    const picked = await savePdfDialog(filePath);
-    if (!picked) return;
-    outputPath = picked;
+    const picked = await savePdfDialog(tab.filePath);
+    if (!picked) return false;
+    // Never write over a file open in another tab (of any window).
+    let other: { window: string; tab: string } | null = null;
+    try { other = await fileOpenElsewhere(picked, tab.id); } catch { /* browser preview */ }
+    if (other) {
+      showToast((tr().saveAsOpenElsewhere ?? "{name} is open in another tab. Close it first, or save under another name.")
+        .replace("{name}", splitPath(picked)[0]), true);
+      return false;
+    }
+    tab.outputPath = picked;
     target = picked;
   } else {
-    target = outputPath ?? filePath;
+    target = tab.outputPath ?? tab.filePath;
   }
   try {
-    const fv: FormFieldValue[] = [...formValues.entries()].map(([name, value]) => ({ name, value }));
-    await saveAnnotatedPdf(displayFilePath ?? filePath, target, store.getAll(), viewer.rotation, fv);
-    filePath = target;
-    refreshDocName();
-    setDirty(false);
+    const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
+    const view = tab.currentView();
+    await saveAnnotatedPdf(tab.loadPath, target, tab.store.getAll(), view.rotation, fv);
+    tab.filePath = target;
+    // The tab now holds the file it saved to (its identity may change when it is rewritten).
+    void claimFile(target, tab.id).catch(() => {});
+    if (tab === cur) refreshDocName();
+    setDirty(false, tab);
     const t = tr();
     showToast(splitPath(target)[0], false, {
       lead: t.toastSaved ?? "Saved.",
       action: { label: t.toastShowInFolder ?? "Show in folder", run: () => void runOrReport(() => showInFolder(target), msg => showToast(msg, true)) },
     });
+    return true;
   } catch (err: unknown) {
     const t = tr();
     showToast(errorText(err), true, {
       lead: t.toastSaveFailed ?? "Could not save.",
-      action: { label: t.btnSaveAs, run: () => void saveFile(true) },
+      action: { label: t.btnSaveAs, run: () => void saveFile(true, tab) },
     });
+    return false;
   }
 }
 
@@ -554,15 +936,16 @@ async function saveFile(forceDialog: boolean): Promise<void> {
  * default); the open document keeps its editable annotations.
  */
 async function flattenFile(): Promise<void> {
-  if (!filePath) return;
+  const tab = cur;
+  if (!tab.filePath) return;
   const t = tr();
   const suffix = t.flattenSuffix ?? "flattened";
-  const suggested = filePath.replace(/\.pdf$/i, "") + ` - ${suffix}.pdf`;
+  const suggested = tab.filePath.replace(/\.pdf$/i, "") + ` - ${suffix}.pdf`;
   const target = await savePdfDialog(suggested);
   if (!target) return;
   try {
-    const fv: FormFieldValue[] = [...formValues.entries()].map(([name, value]) => ({ name, value }));
-    await flattenPdf(displayFilePath ?? filePath, target, store.getAll(), viewer.rotation, fv);
+    const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
+    await flattenPdf(tab.loadPath, target, tab.store.getAll(), tab.currentView().rotation, fv);
     showToast(splitPath(target)[0], false, {
       lead: t.flattenDone ?? "Flattened copy saved.",
       action: { label: t.toastShowInFolder ?? "Show in folder", run: () => void runOrReport(() => showInFolder(target), msg => showToast(msg, true)) },
@@ -578,14 +961,14 @@ async function flattenFile(): Promise<void> {
 // ── Compress handler ──────────────────────────────────────────────────────────
 
 compressModal.onConfirm(async (level) => {
-  if (!filePath) return;
+  if (!cur.filePath) return;
   // A copy next to the original, "name - compressed.pdf", so the default
   // never replaces the original.
-  const suggested = compressedCopyPath(filePath, tr().compressSuffix ?? "compressed");
+  const suggested = compressedCopyPath(cur.filePath, tr().compressSuffix ?? "compressed");
   const out = await savePdfDialog(suggested, { inOriginalFolder: true });
   if (!out) return;
   try {
-    const result = await compressPdf(filePath, out, level);
+    const result = await compressPdf(cur.filePath, out, level);
     const fromMB = (result.originalBytes   / 1_048_576).toFixed(1);
     const toMB   = (result.compressedBytes / 1_048_576).toFixed(1);
     const pct    = result.originalBytes > 0
@@ -600,14 +983,18 @@ compressModal.onConfirm(async (level) => {
 // ── Page manager handler ─────────────────────────────────────────────────────
 
 pageManagerModal.onConfirm(async (operations) => {
-  if (!filePath) return;
+  const tab = cur;
+  if (!tab.filePath) return;
   const hasChanges = operations.some(op => op.delete || op.rotation !== 0);
   if (!hasChanges) return;
   try {
-    const originalPath = filePath;
+    const { store, formValues, viewer } = tab;
+    const originalPath = tab.filePath;
+    const displayFilePath = tab.displayFilePath;
     const tmp  = await tempDir();
-    const base = await basename(filePath);
-    const tmpPath = `${tmp}pdf-rider-pages-${base}`;
+    const base = await basename(originalPath);
+    // One working copy per tab (and a new name each time: the viewer may still read the last one).
+    const tmpPath = `${tmp}pdf-rider-pages-${tab.id}-${Date.now()}-${base}`;
 
     const fv: FormFieldValue[] = [...formValues.entries()].map(([name, value]) => ({ name, value }));
     // Skip the annotation-burn pass when there's nothing to burn. lopdf 0.39's
@@ -616,16 +1003,19 @@ pageManagerModal.onConfirm(async (operations) => {
     // source file in that case. modifyPages uses incremental updates and is safe.
     const hasMutations = store.getAll().length > 0 || viewer.rotation !== 0 || fv.length > 0;
     if (hasMutations) {
-      await saveAnnotatedPdf(displayFilePath ?? filePath, tmpPath, store.getAll(), viewer.rotation, fv);
+      await saveAnnotatedPdf(displayFilePath ?? originalPath, tmpPath, store.getAll(), viewer.rotation, fv);
       await modifyPages(tmpPath, tmpPath, operations);
     } else {
-      await modifyPages(displayFilePath ?? filePath, tmpPath, operations);
+      await modifyPages(displayFilePath ?? originalPath, tmpPath, operations);
     }
-    await loadPdf(tmpPath);
-    filePath = originalPath;
+    // The rotation is in the copy now; keep the zoom and the page.
+    tab.view = { ...tab.currentView(), rotation: 0 };
+    const outputPath = tab.outputPath;
+    if (!(await openDocument(tab, tmpPath, originalPath))) return;
+    tab.outputPath = outputPath;
+    if (tab === cur) refreshChrome();
     refreshDocName();
-    if (!displayFilePath) displayFilePath = tmpPath;
-    setDirty(true);
+    setDirty(true, tab);
     showToast("Pages updated.");
   } catch (err) {
     showToast(`Page modification failed: ${err}`, true);
@@ -633,14 +1023,14 @@ pageManagerModal.onConfirm(async (operations) => {
 });
 
 splitModal.onConfirm(async (req) => {
-  if (!filePath) return;
+  if (!cur.filePath) return;
   const t = getTranslations(settingsModal.getSettings().language);
   try {
     const dir = await pickDirectoryDialog();
     if (!dir) return;
-    const fullName = await basename(filePath);
+    const fullName = await basename(cur.filePath);
     const stem = fullName.replace(/\.pdf$/i, "");
-    const created = await splitPdf(filePath, dir, stem, req.ranges);
+    const created = await splitPdf(cur.filePath, dir, stem, req.ranges);
     const tmpl = t.splitDoneToast ?? "Split into {n} file(s) in {dir}";
     showToast(tmpl.replace("{n}", String(created.length)).replace("{dir}", dir));
   } catch (err) {
@@ -654,11 +1044,11 @@ splitModal.onConfirm(async (req) => {
 /** Opens the merge dialog, starting with the open document (as saved on disk). */
 function openMergeModal(): void {
   const t = getTranslations(settingsModal.getSettings().language);
-  const note = filePath && isDirty
+  const note = cur.filePath && cur.dirty
     ? (t.mergeUnsavedNote ?? "Unsaved changes to {name} are not included. Save them first to merge them.")
-        .replace("{name}", fileNameOf(filePath))
+        .replace("{name}", fileNameOf(cur.filePath))
     : null;
-  mergeModal.open(filePath ? [filePath] : [], note, filePath);
+  mergeModal.open(cur.filePath ? [cur.filePath] : [], note, cur.filePath);
 }
 
 mergeModal.setConfirmHandler(async (paths) => {
@@ -678,32 +1068,34 @@ mergeModal.setConfirmHandler(async (paths) => {
     .replace("{files}", String(paths.length))
     .replace("{pages}", String(pages))
     .replace("{name}", fileNameOf(out)));
-  // Show the result; the current document goes through the usual unsaved-changes prompt.
-  if (await confirmUnsaved()) await loadPdf(out);
+  // Show the result in a new tab.
+  void openPath(out);
   return true;
 });
 
 document.getElementById("welcome-merge-btn")?.addEventListener("click", () => openMergeModal());
 
 printModal.setPageSource({
-  size: (n) => viewer.pageSizeForPrint(n),
-  render: (n, widthPx) => viewer.renderPageForPreview(n, widthPx),
+  size: (n) => cur.viewer.pageSizeForPrint(n),
+  render: (n, widthPx) => cur.viewer.renderPageForPreview(n, widthPx),
 });
 
 printModal.onConfirm(async (settings) => {
-  if (!viewer.isLoaded() || !filePath) return;
+  if (!cur.viewer.isLoaded() || !cur.filePath) return;
   try {
     if (isPdfPrinter(settings.printerName)) {
-      const out = await savePdfDialog(filePath);
+      const out = await savePdfDialog(cur.filePath);
       if (!out) return;
       try {
         // The pages as shown: with the annotations and form values of the app.
-        const fv: FormFieldValue[] = [...formValues.entries()].map(([name, value]) => ({ name, value }));
+        const tab = cur;
+        const path = tab.filePath!;
+        const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
         const source = await pdfToCopyForPrint(
-          { filePath, displayFilePath, annotations: store.getAll(), rotation: viewer.rotation, formFields: fv },
+          { filePath: path, displayFilePath: tab.displayFilePath, annotations: tab.store.getAll(), rotation: tab.viewer.rotation, formFields: fv },
           {
-            tempPath: async () => `${await tempDir()}pdf-rider-print-${await basename(filePath!)}`,
-            saveAnnotated: (input, output) => saveAnnotatedPdf(input, output, store.getAll(), viewer.rotation, fv),
+            tempPath: async () => `${await tempDir()}pdf-rider-print-${tab.id}-${await basename(path)}`,
+            saveAnnotated: (input, output) => saveAnnotatedPdf(input, output, tab.store.getAll(), tab.viewer.rotation, fv),
           },
         );
         await extractPdfPages(source, out, settings.pageRange);
@@ -718,7 +1110,7 @@ printModal.onConfirm(async (settings) => {
       // Windows 10 default) registers no print verbs.
       let pages: string[];
       try {
-        pages = await viewer.renderPagesForPrint(settings.pageRange, 200);
+        pages = await cur.viewer.renderPagesForPrint(settings.pageRange, 200);
       } catch (err) {
         showToast(`Print failed: the pages could not be rendered (${errorText(err)}). Try printing fewer pages at a time.`, true);
         return;
@@ -735,24 +1127,24 @@ printModal.onConfirm(async (settings) => {
 // ── Slideshow ─────────────────────────────────────────────────────────────────
 
 function openSlideshowModal(from: "first" | "current"): void {
-  if (!viewer.isLoaded() || slideshow.isActive()) return;
-  slideshowModal.open(viewer.currentPage, from);
+  if (!cur.viewer.isLoaded() || slideshow.isActive()) return;
+  slideshowModal.open(cur.viewer.currentPage, from);
 }
 
 slideshowModal.onConfirm(req => {
-  const doc = viewer.document;
+  const doc = cur.viewer.document;
   if (!doc) return;
   void slideshow.start({
     doc,
-    rotation: viewer.rotation,
-    annotationsFor: page => store.getForPage(page),
-    formValues,
+    rotation: cur.viewer.rotation,
+    annotationsFor: page => cur.store.getForPage(page),
+    formValues: cur.formValues,
   }, req);
 });
 
-// Back in the viewer on the page the slideshow ended on.
+// Back in the cur.viewer on the page the slideshow ended on.
 slideshow.onExit(page => {
-  if (viewer.isLoaded()) viewer.goToPage(page, "instant");
+  if (cur.viewer.isLoaded()) cur.viewer.goToPage(page, "instant");
 });
 
 // ── Welcome screen ────────────────────────────────────────────────────────────
@@ -766,7 +1158,15 @@ document.getElementById("welcome-open-btn")?.addEventListener("click", async () 
 toolbar.on(async (e) => {
   switch (e.type) {
     case "open":
-      if (await confirmUnsaved()) await openFile();
+      await openFile();
+      break;
+
+    case "close-tab":
+      if (cur !== noTab) await closeTab(cur.id);
+      break;
+
+    case "toggle-split":
+      await toggleSplit();
       break;
 
     case "save":
@@ -782,12 +1182,12 @@ toolbar.on(async (e) => {
       break;
 
     case "compress":
-      if (filePath) compressModal.open();
+      if (cur.filePath) compressModal.open();
       break;
 
     case "rotate":
-      if (viewer.isLoaded()) {
-        await viewer.rotate();
+      if (cur.viewer.isLoaded()) {
+        await cur.viewer.rotate();
         setDirty(true);
       }
       break;
@@ -806,52 +1206,53 @@ toolbar.on(async (e) => {
 
     case "zoom-in":
     case "zoom-out":
-      if (viewer.isLoaded()) {
-        fitMode = "none"; toolbar.updateFitMode(fitMode);
-        await viewer.setScale(snapZoom(viewer.scale, e.type === "zoom-in" ? 1 : -1));
-        toolbar.updateZoom(viewer.scale);
+      if (cur.viewer.isLoaded()) {
+        cur.fitMode = "none"; toolbar.updateFitMode(cur.fitMode);
+        await cur.viewer.setScale(snapZoom(cur.viewer.scale, e.type === "zoom-in" ? 1 : -1));
+        toolbar.updateZoom(cur.viewer.scale);
       }
       break;
 
     case "zoom-set":
-      if (viewer.isLoaded()) {
-        fitMode = "none"; toolbar.updateFitMode(fitMode);
-        await viewer.setScale(e.scale);
-        toolbar.updateZoom(viewer.scale);
+      if (cur.viewer.isLoaded()) {
+        cur.fitMode = "none"; toolbar.updateFitMode(cur.fitMode);
+        await cur.viewer.setScale(e.scale);
+        toolbar.updateZoom(cur.viewer.scale);
       }
       break;
 
     case "fit-width":
-      if (viewer.isLoaded()) {
-        fitMode = fitMode === "fit-width" ? "none" : "fit-width";
-        toolbar.updateFitMode(fitMode);
-        if (fitMode === "fit-width") await applyFitMode();
+      if (cur.viewer.isLoaded()) {
+        cur.fitMode = cur.fitMode === "fit-width" ? "none" : "fit-width";
+        toolbar.updateFitMode(cur.fitMode);
+        if (cur.fitMode === "fit-width") await applyFitMode();
       }
       break;
 
     case "fit-height":
-      if (viewer.isLoaded()) {
-        fitMode = fitMode === "fit-height" ? "none" : "fit-height";
-        toolbar.updateFitMode(fitMode);
-        if (fitMode === "fit-height") await applyFitMode();
+      if (cur.viewer.isLoaded()) {
+        cur.fitMode = cur.fitMode === "fit-height" ? "none" : "fit-height";
+        toolbar.updateFitMode(cur.fitMode);
+        if (cur.fitMode === "fit-height") await applyFitMode();
       }
       break;
 
     case "page-prev":
-      if (viewer.isLoaded()) viewer.goToPage(viewer.currentPage - viewer.columnCount);
+      if (cur.viewer.isLoaded()) cur.viewer.goToPage(cur.viewer.currentPage - cur.viewer.columnCount);
       break;
 
     case "page-next":
-      if (viewer.isLoaded()) viewer.goToPage(viewer.currentPage + viewer.columnCount);
+      if (cur.viewer.isLoaded()) cur.viewer.goToPage(cur.viewer.currentPage + cur.viewer.columnCount);
       break;
 
     case "page-goto":
-      if (viewer.isLoaded()) viewer.goToPage(e.page);
+      if (cur.viewer.isLoaded()) cur.viewer.goToPage(e.page);
       break;
 
     case "tool-change":
       toolState.tool = e.tool;
-      for (const pv of viewer.pageViews) pv.overlay.setTool(e.tool);
+      // The tool applies in every tab (and both panes).
+      for (const t of docs.values()) for (const pv of t.viewer.pageViews) pv.overlay.setTool(e.tool);
       editingTextAnn  = null;
       editingShapeAnn = null;
       if (e.tool === "text") {
@@ -868,13 +1269,13 @@ toolbar.on(async (e) => {
 
     case "style-change":
       Object.assign(toolState, e.style);
-      for (const pv of viewer.pageViews) pv.overlay.setStyle(toolState);
+      for (const t of docs.values()) for (const pv of t.viewer.pageViews) pv.overlay.setStyle(toolState);
       if (editingTextAnn) {
-        const pv = viewer.pageViews.find(p => p.pageNum === editingTextAnn!.page);
+        const pv = cur.viewer.pageViews.find(p => p.pageNum === editingTextAnn!.page);
         pv?.overlay.applyTextAnnotationStyle(editingTextAnn, e.style);
         setDirty(true);
       } else if (editingShapeAnn) {
-        const pv = viewer.pageViews.find(p => p.pageNum === editingShapeAnn!.page);
+        const pv = cur.viewer.pageViews.find(p => p.pageNum === editingShapeAnn!.page);
         pv?.overlay.applyShapeAnnotationStyle(editingShapeAnn, e.style.color, e.style.strokeWidth);
         setDirty(true);
       }
@@ -883,9 +1284,9 @@ toolbar.on(async (e) => {
     case "layer-change": {
       const ann = editingTextAnn ?? editingShapeAnn;
       if (ann) {
-        if (e.dir === "front") store.bringToFront(ann);
-        else store.sendToBack(ann);
-        const pv = viewer.pageViews.find(p => p.pageNum === ann.page);
+        if (e.dir === "front") cur.store.bringToFront(ann);
+        else cur.store.sendToBack(ann);
+        const pv = cur.viewer.pageViews.find(p => p.pageNum === ann.page);
         pv?.overlay.reorderTextAnnotation(ann, e.dir);
         setDirty(true);
       }
@@ -925,20 +1326,20 @@ toolbar.on(async (e) => {
 // ── Keyboard shortcuts ────────────────────────────────────────────────────────
 
 async function zoomBy(dir: 1 | -1 | 0): Promise<void> {
-  if (!viewer.isLoaded()) return;
-  fitMode = "none"; toolbar.updateFitMode(fitMode);
-  await viewer.setScale(dir === 0 ? CSS_UNITS : snapZoom(viewer.scale, dir));
-  toolbar.updateZoom(viewer.scale);
+  if (!cur.viewer.isLoaded()) return;
+  cur.fitMode = "none"; toolbar.updateFitMode(cur.fitMode);
+  await cur.viewer.setScale(dir === 0 ? CSS_UNITS : snapZoom(cur.viewer.scale, dir));
+  toolbar.updateZoom(cur.viewer.scale);
 }
 
 function undo(): void {
-  const prev = history.undo(store.getAll());
-  if (prev) { store.replaceAll(prev); syncAllPageOverlays(); setDirty(true); }
+  const prev = cur.history.undo(cur.store.getAll());
+  if (prev) { cur.store.replaceAll(prev); syncAllPageOverlays(); setDirty(true); }
 }
 
 function redo(): void {
-  const next = history.redo(store.getAll());
-  if (next) { store.replaceAll(next); syncAllPageOverlays(); setDirty(true); }
+  const next = cur.history.redo(cur.store.getAll());
+  if (next) { cur.store.replaceAll(next); syncAllPageOverlays(); setDirty(true); }
 }
 
 async function runShortcut(action: ShortcutAction): Promise<void> {
@@ -949,16 +1350,28 @@ async function runShortcut(action: ShortcutAction): Promise<void> {
       break;
     case "undo": undo(); break;
     case "redo": redo(); break;
-    case "open": if (await confirmUnsaved()) await openFile(); break;
+    case "open": await openFile(); break;
+    case "close-tab": if (cur !== noTab) await closeTab(cur.id); break;
+    case "next-tab": case "prev-tab": {
+      const id = model.neighbor(action === "next-tab" ? 1 : -1);
+      if (id) await activateTab(id);
+      break;
+    }
+    case "toggle-split": await toggleSplit(); break;
     case "save-as": await saveFile(true); break;
     case "save": await saveFile(false); break;
     case "print": openPrint(); break;
-    case "compress": if (filePath) compressModal.open(); break;
+    case "compress": if (cur.filePath) compressModal.open(); break;
     case "zoom-in": await zoomBy(1); break;
     case "zoom-out": await zoomBy(-1); break;
     case "zoom-reset": await zoomBy(0); break;
-    case "page-next": viewer.goToPage(viewer.currentPage + viewer.columnCount); break;
-    case "page-prev": viewer.goToPage(viewer.currentPage - viewer.columnCount); break;
+    case "page-next": cur.viewer.goToPage(cur.viewer.currentPage + cur.viewer.columnCount); break;
+    case "page-prev": cur.viewer.goToPage(cur.viewer.currentPage - cur.viewer.columnCount); break;
+    default:
+      if (action.startsWith("tab-")) {
+        const id = model.byNumber(Number(action.slice(4)));
+        if (id) await activateTab(id);
+      }
   }
 }
 
@@ -968,7 +1381,10 @@ document.addEventListener("keydown", async (e) => {
   const action = typing ? globalShortcutFor(e) : shortcutFor(e);
   if (!action) return;
   // Page keys only act (and only swallow the key) with a document open.
-  if ((action === "page-next" || action === "page-prev") && !viewer.isLoaded()) return;
+  if ((action === "page-next" || action === "page-prev") && !cur.viewer.isLoaded()) return;
+  // Tab keys only act with a document open (Ctrl+Tab moves the focus otherwise).
+  if ((action === "next-tab" || action === "prev-tab" || action.startsWith("tab-")) && docs.size === 0) return;
+  if (tabStrip.isMenuOpen()) return;
   e.preventDefault();
   await runShortcut(action);
 });
@@ -990,14 +1406,14 @@ function setAnnotationMode(on: boolean): void {
 }
 
 function openPrint(): void {
-  if (viewer.isLoaded()) printModal.open(viewer.pageCount, viewer.currentPage);
+  if (cur.viewer.isLoaded()) printModal.open(cur.viewer.pageCount, cur.viewer.currentPage);
 }
 
 function openSplit(): void {
-  const doc = viewer.document;
-  if (!viewer.isLoaded() || !filePath || !doc) return;
-  const stem = splitPath(filePath)[0].replace(/\.pdf$/i, "");
-  splitModal.open(viewer.pageCount, stem, page => renderPageThumbnail(doc, page, 30));
+  const doc = cur.viewer.document;
+  if (!cur.viewer.isLoaded() || !cur.filePath || !doc) return;
+  const stem = splitPath(cur.filePath)[0].replace(/\.pdf$/i, "");
+  splitModal.open(cur.viewer.pageCount, stem, page => renderPageThumbnail(doc, page, 30));
 }
 
 // The rail shows which tool's sheet is open, then goes back to Read or Annotate.
@@ -1039,11 +1455,11 @@ document.addEventListener("sheet-change", (e: Event) => {
 
 // Manage pages and Settings take over the work area; the rail stays.
 function openPages(): void {
-  if (!viewer.isLoaded() || !viewer.document) return;
+  if (!cur.viewer.isLoaded() || !cur.viewer.document) return;
   if (pageManagerModal.isOpen()) { rail.setActive("pages"); return; } // keep its pending changes
   Sheet.closeCurrent();
   settingsModal.close(false);
-  void pageManagerModal.open(viewer.document, viewer.pageCount);
+  void pageManagerModal.open(cur.viewer.document, cur.viewer.pageCount);
   rail.setActive("pages");
 }
 
@@ -1070,7 +1486,7 @@ rail.onSelect((tool: RailTool) => {
     case "pages": openPages(); break;
     case "split": openSplit(); break;
     case "merge": openMergeModal(); break;
-    case "compress": if (filePath) compressModal.open(); break;
+    case "compress": if (cur.filePath) compressModal.open(); break;
     case "print": openPrint(); break;
     case "present": openSlideshowModal("first"); break;
     case "settings": void openSettings(); break;
@@ -1105,18 +1521,21 @@ sigModal.onSignatureReady((imageData: string, width: number, height: number, vec
   pendingSignatureVector = vector;
   pendingSignatureSize = signatureStampSize(width, height);
   showSigPreview(imageData);
-  document.getElementById("viewer-scroll")!.style.cursor = "none";
+  panesEl.style.cursor = "none";
   showToast("Click on the page to place your signature. Press Esc to cancel.");
 });
 
-// Click on a page wrapper to place signature
-document.getElementById("viewer-scroll")!.addEventListener("click", (e: MouseEvent) => {
+// Click on a page wrapper to place signature (in either pane)
+panesEl.addEventListener("click", (e: MouseEvent) => {
   if (!pendingSignature) return;
   const wrapper = (e.target as HTMLElement).closest(".page-wrapper") as HTMLElement | null;
   if (!wrapper) return;
+  const tab = docs.get((wrapper.closest(".viewer-scroll") as HTMLElement | null)?.dataset.tab ?? "");
+  if (!tab) return;
+  const { store, history } = tab;
 
   const pageNum = parseInt(wrapper.dataset.page ?? "0");
-  const pv = viewer.pageViews.find(p => p.pageNum === pageNum);
+  const pv = tab.viewer.pageViews.find(p => p.pageNum === pageNum);
   if (!pv) return;
 
   const rect = wrapper.getBoundingClientRect();
@@ -1126,11 +1545,11 @@ document.getElementById("viewer-scroll")!.addEventListener("click", (e: MouseEve
   history.push(store.getAll());
   const ann = pv.overlay.placeSignature(x, y, pendingSignature, pendingSignatureSize.width, pendingSignatureSize.height, pendingSignatureVector);
   store.add(ann);
-  setDirty(true);
+  setDirty(true, tab);
 
   pendingSignature = null;
   hideSigPreview();
-  document.getElementById("viewer-scroll")!.style.cursor = "";
+  panesEl.style.cursor = "";
   toolbar.clearActiveTool();
 });
 
@@ -1164,11 +1583,11 @@ window.addEventListener("keydown", async (e: KeyboardEvent) => {
   if (e.ctrlKey && (e.key === "+" || e.key === "=" || e.key === "-")) {
     // Already zoomed by the shortcut handler (it runs first, on document):
     // only zoom here when a text field had focus. Zooming twice skipped a step.
-    if (e.defaultPrevented || !viewer.isLoaded()) return;
+    if (e.defaultPrevented || !cur.viewer.isLoaded()) return;
     e.preventDefault();
-    fitMode = "none"; toolbar.updateFitMode(fitMode);
-    await viewer.setScale(snapZoom(viewer.scale, e.key === "-" ? -1 : 1));
-    toolbar.updateZoom(viewer.scale);
+    cur.fitMode = "none"; toolbar.updateFitMode(cur.fitMode);
+    await cur.viewer.setScale(snapZoom(cur.viewer.scale, e.key === "-" ? -1 : 1));
+    toolbar.updateZoom(cur.viewer.scale);
     return;
   }
   if (e.key !== "Escape") return;
@@ -1176,11 +1595,11 @@ window.addEventListener("keydown", async (e: KeyboardEvent) => {
   if (pendingSignature) {
     pendingSignature = null;
     hideSigPreview();
-    document.getElementById("viewer-scroll")!.style.cursor = "";
+    panesEl.style.cursor = "";
     showToast("Signature placement cancelled.");
   } else if (toolState.tool !== "select") {
     toolState.tool = "select";
-    for (const pv of viewer.pageViews) pv.overlay.setTool("select");
+    for (const t of docs.values()) for (const pv of t.viewer.pageViews) pv.overlay.setTool("select");
     toolbar.clearActiveTool();
     editingTextAnn  = null;
     editingShapeAnn = null;
@@ -1194,12 +1613,18 @@ window.addEventListener("keydown", async (e: KeyboardEvent) => {
 
 // ── Ctrl+wheel zoom ───────────────────────────────────────────────────────────
 
-document.getElementById("viewer-scroll")!.addEventListener("wheel", async (e: WheelEvent) => {
-  if (!e.ctrlKey || !viewer.isLoaded()) return;
+panesEl.addEventListener("wheel", async (e: WheelEvent) => {
+  if (!e.ctrlKey || !cur.viewer.isLoaded()) return;
   e.preventDefault();
-  fitMode = "none"; toolbar.updateFitMode(fitMode);
-  await viewer.setScale(snapZoom(viewer.scale, e.deltaY < 0 ? 1 : -1));
-  toolbar.updateZoom(viewer.scale);
+  // Zooms the pane under the pointer (focused by the capture listener of its scroller on click only).
+  const tab = docs.get((e.target as HTMLElement).closest<HTMLElement>(".viewer-scroll")?.dataset.tab ?? "");
+  if (tab && tab !== cur && model.paneOf(tab.id) !== null) {
+    model.focusPane(model.paneOf(tab.id)!);
+    await syncView();
+  }
+  cur.fitMode = "none"; toolbar.updateFitMode(cur.fitMode);
+  await cur.viewer.setScale(snapZoom(cur.viewer.scale, e.deltaY < 0 ? 1 : -1));
+  toolbar.updateZoom(cur.viewer.scale);
 }, { passive: false });
 
 // ── Drag-drop ─────────────────────────────────────────────────────────────────
@@ -1208,14 +1633,14 @@ document.getElementById("viewer-scroll")!.addEventListener("wheel", async (e: Wh
 function showDropOverlay(paths: string[]): void {
   const t = tr();
   const pdfs = paths.filter(p => p.toLowerCase().endsWith(".pdf"));
-  const merging = mergeModal.isOpen() || pdfs.length >= 2;
+  const merging = mergeModal.isOpen();
   document.getElementById("drop-file")!.textContent = pdfs.length >= 2
     ? plural(t, "mergeFilesOne", "mergeFilesOther", pdfs.length)
     : splitPath(paths[0] ?? "")[0];
   document.getElementById("drop-title")!.textContent = merging
-    ? (mergeModal.isOpen() ? t.dropAddTitle : t.mergeTitle) ?? ""
-    : t.dropTitle ?? "";
-  document.getElementById("drop-sub")!.textContent = merging ? "" : t.dropSub ?? "";
+    ? t.dropAddTitle ?? ""
+    : pdfs.length >= 2 ? t.dropOpenTabs ?? "Open in tabs" : t.dropTitle ?? "";
+  document.getElementById("drop-sub")!.textContent = merging || pdfs.length >= 2 ? "" : t.dropSub ?? "";
   document.getElementById("drop-overlay")!.classList.remove("hidden");
 }
 
@@ -1241,18 +1666,9 @@ function hideDropOverlay(): void {
           return;
         }
         const pdfs = event.payload.paths.filter((p: string) => p.toLowerCase().endsWith(".pdf"));
-        if (pdfs.length >= 2) {
-          // Several PDFs: merge them (the open document is not replaced).
-          mergeModal.open(pdfs);
-          if (pdfs.length < event.payload.paths.length) showToast("Only PDF files can be merged.", true);
-          return;
-        }
-        const pdfPath = pdfs[0];
-        if (pdfPath) {
-          if (await confirmUnsaved()) void loadPdf(pdfPath);
-        } else if (event.payload.paths.length > 0) {
-          showToast("Only PDF files can be opened.", true);
-        }
+        // Each PDF in its own tab (merging stays in its menu).
+        for (const p of pdfs) await openPath(p);
+        if (pdfs.length < event.payload.paths.length) showToast("Only PDF files can be opened.", true);
       }
     });
   } catch {

@@ -61,6 +61,14 @@ describe("TabStrip", () => {
     expect(tabs[1].getAttribute("aria-label")).toContain("Unsaved changes");
   });
 
+  it("keeps the empty parts of the bar draggable, never the tabs or buttons", () => {
+    expect(document.querySelector(".tabs")!.hasAttribute("data-tauri-drag-region")).toBe(true);
+    expect(document.querySelector(".tab-grip")!.hasAttribute("data-tauri-drag-region")).toBe(true);
+    for (const el of document.querySelectorAll(".tab, .tab button, .tab-add")) {
+      expect(el.hasAttribute("data-tauri-drag-region")).toBe(false);
+    }
+  });
+
   it("closes with the close button and the middle button, adds with +", () => {
     document.querySelectorAll<HTMLButtonElement>(".tab-close")[1].click();
     document.querySelectorAll<HTMLElement>(".tab")[0].dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true }));
