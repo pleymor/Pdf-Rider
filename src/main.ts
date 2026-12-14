@@ -579,7 +579,8 @@ async function flattenFile(): Promise<void> {
 
 compressModal.onConfirm(async (level) => {
   if (!filePath) return;
-  const out = await savePdfDialog(filePath);
+  // Start in the original's folder: the compressed copy usually goes next to it.
+  const out = await savePdfDialog(filePath, { inOriginalFolder: true });
   if (!out) return;
   try {
     const result = await compressPdf(filePath, out, level);
