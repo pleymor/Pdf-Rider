@@ -29,7 +29,7 @@ export interface RiderStrings {
   annSelect: string;
   annDone: string;
   annColorPresets: string;
-  /** The context bar's "More" (…) button, holding the style controls that do not fit. */
+  /** The context bar's "More" (…) button, holding the controls that do not fit. */
   annMore: string;
   annCustomColor: string;
   annFontSize: string;
@@ -142,7 +142,7 @@ export const RIDER_EN: RiderStrings = {
   annSelect: "Select",
   annDone: "Done",
   annColorPresets: "Colour",
-  annMore: "More style options",
+  annMore: "More options",
   annCustomColor: "Custom colour",
   annFontSize: "Font size",
   annStrokeWidth: "Line width",

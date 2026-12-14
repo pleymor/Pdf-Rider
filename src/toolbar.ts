@@ -88,12 +88,14 @@ export class Toolbar {
   private textVisible = false;
   private shapeVisible = false;
 
-  // Narrow windows (annotate mode): what does not fit in the bar goes, step by
-  // step, into the "More" (…) panel, or loses its label (see fitAnnotateBar).
-  private moreBtn!: HTMLButtonElement;
+  // Narrow windows: what does not fit in the bar goes, step by step, into the
+  // "More" (…) panel, or loses its label (see fitBar). Each section (read,
+  // annotate) has its own "More" button; they share the panel.
+  private moreBtns = new Map<HTMLElement, HTMLButtonElement>();
+  private moreBtn: HTMLButtonElement | null = null;
   private morePanel!: HTMLElement;
-  /** Controls that can go into the "More" panel, in bar order, with the step that moves them. */
-  private collapsible: { el: HTMLElement; step: number; home: Comment }[] = [];
+  /** Controls that can go into the "More" panel, with their section and the step that moves them. */
+  private collapsible: { el: HTMLElement; section: HTMLElement; step: number; home: Comment }[] = [];
   private fitQueued = false;
 
   constructor() {
@@ -120,7 +122,7 @@ export class Toolbar {
       if (!el.textContent?.trim() || el.tagName === "INPUT") el.setAttribute("aria-label", v);
     });
     if (t.annColorPresets) this.colorGroup.setAttribute("aria-label", t.annColorPresets);
-    if (t.annMore) this.morePanel.setAttribute("aria-label", t.annMore);
+    if (t.annMore) this.morePanel?.setAttribute("aria-label", t.annMore);
     COLOR_PRESETS.forEach(([, key], i) => {
       const v = t[key];
       if (typeof v === "string") { this.presetBtns[i].title = v; this.presetBtns[i].setAttribute("aria-label", v); }
@@ -159,6 +161,7 @@ export class Toolbar {
     if (this.pageTotal) this.pageTotal.textContent = `/ ${total}`;
     if (this.pageNavSection) {
       this.pageNavSection.style.display = total >= 2 ? "flex" : "none";
+      this.queueFit();
     }
     const flag = document.getElementById("page-flag");
     if (flag) {
@@ -213,7 +216,7 @@ export class Toolbar {
     this.textVisible = true;
     this.textStyleSection.style.display = "flex";
     this.refreshColor();
-    if (changed) this.fitAnnotateBar();
+    if (changed) this.fitBar();
   }
 
   hideTextStyles(): void {
@@ -223,7 +226,7 @@ export class Toolbar {
     this.textVisible = false;
     this.textStyleSection.style.display = "none";
     this.refreshColor();
-    if (changed) this.fitAnnotateBar();
+    if (changed) this.fitBar();
   }
 
   showShapeStyles(state: Pick<ActiveToolState, "color" | "strokeWidth">): void {
@@ -236,7 +239,7 @@ export class Toolbar {
     this.shapeVisible = true;
     this.shapeStyleSection.style.display = "flex";
     this.refreshColor();
-    if (changed) this.fitAnnotateBar();
+    if (changed) this.fitBar();
   }
 
   hideShapeStyles(): void {
@@ -246,7 +249,7 @@ export class Toolbar {
     this.shapeVisible = false;
     this.shapeStyleSection.style.display = "none";
     this.refreshColor();
-    if (changed) this.fitAnnotateBar();
+    if (changed) this.fitBar();
   }
 
   /** Enters or leaves annotate mode (the rail's Read and Annotate tools, Done). */
@@ -263,7 +266,7 @@ export class Toolbar {
     } else {
       this.markTool(this.state.tool);
     }
-    this.fitAnnotateBar();
+    this.fitBar();
   }
 
   // ── Small builders ──────────────────────────────────────────────────────────
@@ -510,15 +513,16 @@ export class Toolbar {
     for (const [mid, b] of this.menuButtons) b.tabIndex = mid === id ? 0 : -1;
 
     // Check if dropdown overflows right edge
+    // (shifted just enough to stay whole in a small window)
     requestAnimationFrame(() => {
+      dropdown.style.left = "0";
+      dropdown.style.right = "auto";
       const rect = dropdown.getBoundingClientRect();
-      if (rect.right > window.innerWidth) {
-        dropdown.style.left = "auto";
-        dropdown.style.right = "0";
-      } else {
-        dropdown.style.left = "0";
-        dropdown.style.right = "auto";
-      }
+      const margin = 4;
+      let shift = 0;
+      if (rect.right > window.innerWidth - margin) shift = window.innerWidth - margin - rect.right;
+      if (rect.left + shift < margin) shift = margin - rect.left;
+      if (shift) dropdown.style.left = `${Math.round(shift)}px`;
     });
 
     // Focus first enabled entry
@@ -625,14 +629,32 @@ export class Toolbar {
     const rotateBtn = this.iconBtn(ICON_ROTATE_CW, "Rotate 90° clockwise", "ttRotate");
     rotateBtn.addEventListener("click", () => this.emit({ type: "rotate" }));
 
-    s.append(zoom, this.fitWidthBtn, this.fitHeightBtn, rotateBtn, this.spacer());
-    s.append(...this.historyButtons(), this.sep());
+    const fit = this.group("ctx-group");
+    fit.append(this.fitWidthBtn, this.fitHeightBtn);
+    s.append(zoom, fit, rotateBtn);
+    this.buildMore(s);
+    s.append(this.spacer());
+    const history = this.group("ctx-group");
+    history.append(...this.historyButtons());
+    s.append(history, this.sep());
 
     const saveAs = this.textBtn("btn ghost", "", "Save As…", "btnSaveAs");
     saveAs.title = "Save PDF as…";
     this.reg(saveAs, undefined, "ttSaveAs");
     saveAs.addEventListener("click", () => this.emit({ type: "save-as" }));
     s.append(saveAs, this.saveButton());
+    // The step (fitBar) at which each goes into "More". Rotate, Save As, undo,
+    // redo and zoom are also in the title-bar menus and on shortcuts.
+    this.collapse(s, rotateBtn, 1);
+    this.collapse(s, fit, 2);
+    this.collapse(s, saveAs, 3);
+    this.collapse(s, history, 4);
+    this.collapse(s, zoom, 5);
+    this.collapse(s, this.pageNavSection, 6);
+  }
+
+  private collapse(section: HTMLElement, el: HTMLElement, step: number): void {
+    this.collapsible.push({ el, section, step, home: document.createComment("") });
   }
 
   private historyButtons(): HTMLButtonElement[] {
@@ -724,39 +746,41 @@ export class Toolbar {
     const done = this.textBtn("btn", ICON_C_CHECK, "Done", "annDone");
     done.addEventListener("click", () => this.emit({ type: "annotate-done" }));
     s.append(undo, done, this.saveButton());
-    // Order in the bar; the step (fitAnnotateBar) at which each goes into "More".
-    this.collapsible.push({ el: this.colorGroup, step: 6, home: document.createComment("") });
+    // Order in the bar; the step (fitBar) at which each goes into "More".
+    this.collapse(s, this.colorGroup, 6);
     // Undo also stays in the Edit menu and on Ctrl+Z.
-    this.collapsible.push({ el: undo, step: 8, home: document.createComment("") });
+    this.collapse(s, undo, 8);
   }
 
-  // ── "More" panel (annotate mode, narrow windows) ─────────────────────────────
+  // ── "More" panel (narrow windows) ────────────────────────────────────────────
 
   private buildMore(s: HTMLElement): void {
-    this.moreBtn = this.iconBtn(ICON_C_MORE, "More style options", "annMore");
-    this.moreBtn.classList.add("ctx-more");
-    this.moreBtn.setAttribute("aria-haspopup", "true");
-    this.moreBtn.setAttribute("aria-expanded", "false");
-    this.moreBtn.hidden = true;
-    s.append(this.moreBtn);
+    const btn = this.iconBtn(ICON_C_MORE, "More options", "annMore");
+    btn.classList.add("ctx-more");
+    btn.setAttribute("aria-haspopup", "true");
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", "ctx-more-panel");
+    btn.hidden = true;
+    s.append(btn);
+    this.moreBtns.set(s, btn);
+    btn.addEventListener("click", () => {
+      if (this.morePanel.hidden) this.openMore(); else this.closeMore(true);
+    });
+    if (this.morePanel) return;
 
     // In <body>, so that the bar (overflow: hidden) does not clip it.
     this.morePanel = document.createElement("div");
     this.morePanel.className = "ctx-more-panel flyout";
     this.morePanel.id = "ctx-more-panel";
     this.morePanel.setAttribute("role", "group");
-    this.morePanel.setAttribute("aria-label", "More style options");
+    this.morePanel.setAttribute("aria-label", "More options");
     this.morePanel.hidden = true;
-    this.moreBtn.setAttribute("aria-controls", this.morePanel.id);
     document.body.append(this.morePanel);
 
-    this.moreBtn.addEventListener("click", () => {
-      if (this.morePanel.hidden) this.openMore(); else this.closeMore(true);
-    });
     document.addEventListener("mousedown", (e) => {
       if (this.morePanel.hidden) return;
       const t = e.target as Node;
-      if (this.morePanel.contains(t) || this.moreBtn.contains(t)) return;
+      if (this.morePanel.contains(t) || this.moreBtn?.contains(t)) return;
       this.closeMore(false);
     });
     document.addEventListener("keydown", (e) => {
@@ -769,30 +793,46 @@ export class Toolbar {
   }
 
   private openMore(): void {
+    if (!this.moreBtn) return;
     this.morePanel.hidden = false;
     this.moreBtn.setAttribute("aria-expanded", "true");
     this.placeMore();
-    this.morePanel.querySelector<HTMLElement>("button, input")?.focus();
+    this.morePanel.querySelector<HTMLElement>("button:not(:disabled), input")?.focus();
   }
 
   private closeMore(refocus: boolean): void {
     if (this.morePanel.hidden) return;
     this.morePanel.hidden = true;
-    this.moreBtn.setAttribute("aria-expanded", "false");
-    if (refocus) this.moreBtn.focus();
+    for (const b of this.moreBtns.values()) b.setAttribute("aria-expanded", "false");
+    if (refocus) this.moreBtn?.focus();
   }
 
-  /** Under the "More" button, its right edge on the button's, shifted to stay in the window. */
+  /**
+   * Under the "More" button, its right edge on the button's, shifted to stay
+   * in the window; above it when there is no room below; scrolling inside
+   * when the window is too short for it either way.
+   */
   private placeMore(): void {
+    if (!this.moreBtn) return;
     const margin = 8;
     const b = this.moreBtn.getBoundingClientRect();
     const p = this.morePanel;
     p.style.left = "0px";
     p.style.top = "0px";
-    const w = p.offsetWidth, h = p.offsetHeight;
+    p.style.maxHeight = "";
+    const w = p.offsetWidth;
+    let h = p.offsetHeight;
     const left = Math.max(margin, Math.min(b.right - w, window.innerWidth - margin - w));
+    const below = window.innerHeight - margin - (b.bottom + 6);
+    const above = b.top - 6 - margin;
     let top = b.bottom + 6;
-    if (top + h > window.innerHeight - margin && b.top - 6 - h >= margin) top = b.top - 6 - h;
+    if (h > below && above > below) {
+      h = Math.min(h, above);
+      top = b.top - 6 - h;
+    } else {
+      h = Math.min(h, Math.max(below, 0));
+    }
+    if (h < p.offsetHeight) p.style.maxHeight = `${Math.max(Math.floor(h), 0)}px`;
     p.style.left = `${Math.round(left)}px`;
     p.style.top = `${Math.round(top)}px`;
   }
@@ -800,12 +840,11 @@ export class Toolbar {
   private queueFit(): void {
     if (this.fitQueued) return;
     this.fitQueued = true;
-    requestAnimationFrame(() => { this.fitQueued = false; this.fitAnnotateBar(); });
+    requestAnimationFrame(() => { this.fitQueued = false; this.fitBar(); });
   }
 
-  /** Whether the annotate section's content is wider than the room it has. */
-  private annotateOverflows(): boolean {
-    const s = this.annotateSection;
+  /** Whether a section's content is wider than the room it has. */
+  private overflows(s: HTMLElement): boolean {
     const kids = Array.from(s.children) as HTMLElement[];
     const shown = kids.filter(k => k.offsetParent !== null);
     const gap = parseFloat(getComputedStyle(s).columnGap) || 0;
@@ -819,39 +858,45 @@ export class Toolbar {
   }
 
   /**
-   * Fits annotate mode's bar to its width, giving up room in steps until
-   * everything left fits (the wide layout is step 0):
+   * Fits the shown section of the bar to its width, giving up room in steps
+   * until everything left fits (the wide layout is step 0).
+   * Annotate mode:
    *   1 layer buttons into "More"     5 font size, line width into "More"
    *   2 text alignment into "More"    6 colours into "More"
    *   3 tools without labels          7 Done and Save without labels
    *   4 bold, italic, underline       8 Undo into "More", no separator
-   * and, past the last step, the bar scrolls sideways.
+   * Read mode:
+   *   1 rotate into "More"            5 zoom into "More"
+   *   2 fit width, fit height         6 page navigation into "More"
+   *   3 Save As into "More"           7 Save without its label, no separator
+   *   4 undo and redo into "More"
+   * Past the last step, the bar scrolls sideways.
    */
-  private fitAnnotateBar(): void {
-    if (!this.annotateSection || !this.isAnnotationMode || this.contextEl.offsetParent === null) {
-      if (this.morePanel && !this.isAnnotationMode) this.closeMore(false);
-      return;
-    }
+  private fitBar(): void {
+    if (!this.annotateSection || !this.morePanel || this.contextEl.offsetParent === null) return;
     const bar = this.contextEl;
+    const section = this.isAnnotationMode ? this.annotateSection : this.readSection;
     const wasOpen = !this.morePanel.hidden;
     const focused = document.activeElement;
     // Back to the wide layout
     for (const c of this.collapsible) if (c.home.parentNode) c.home.replaceWith(c.el);
     bar.classList.remove("ctx-compact-tools", "ctx-compact-actions", "ctx-compact-max", "ctx-scroll");
-    this.moreBtn.hidden = true;
+    for (const b of this.moreBtns.values()) b.hidden = true;
+    this.moreBtn = this.moreBtns.get(section) ?? null;
 
-    const LAST = 8;
+    const annotate = this.isAnnotationMode;
+    const LAST = annotate ? 8 : 7;
     let step = 0;
-    while (step < LAST && this.annotateOverflows()) {
+    while (step < LAST && this.overflows(section)) {
       step++;
-      if (step === 3) bar.classList.add("ctx-compact-tools");
+      if (annotate && step === 3) bar.classList.add("ctx-compact-tools");
       if (step === 7) bar.classList.add("ctx-compact-actions");
-      if (step === 8) bar.classList.add("ctx-compact-max");
-      const moving = this.collapsible.filter(c => c.step === step && c.el.offsetParent !== null);
+      if (step === LAST) bar.classList.add("ctx-compact-max");
+      const moving = this.collapsible.filter(c => c.section === section && c.step === step && c.el.offsetParent !== null);
       for (const c of moving) c.el.replaceWith(c.home);
-      this.moreBtn.hidden = !this.collapsible.some(c => c.home.parentNode);
+      if (this.moreBtn) this.moreBtn.hidden = !this.collapsible.some(c => c.home.parentNode);
     }
-    if (this.annotateOverflows()) bar.classList.add("ctx-scroll");
+    if (this.overflows(section)) bar.classList.add("ctx-scroll");
 
     // The panel holds the moved controls in bar order.
     const moved = this.collapsible.filter(c => c.home.parentNode)
@@ -938,12 +983,10 @@ export class Toolbar {
     layers.append(...this.layerButtons());
     this.textStyleSection.append(this.sizeInput, fmt, align, layers);
     container.append(this.textStyleSection);
-    this.collapsible.push(
-      { el: this.sizeInput, step: 5, home: document.createComment("") },
-      { el: fmt, step: 4, home: document.createComment("") },
-      { el: align, step: 2, home: document.createComment("") },
-      { el: layers, step: 1, home: document.createComment("") },
-    );
+    this.collapse(this.annotateSection, this.sizeInput, 5);
+    this.collapse(this.annotateSection, fmt, 4);
+    this.collapse(this.annotateSection, align, 2);
+    this.collapse(this.annotateSection, layers, 1);
   }
 
   private layerButtons(): HTMLButtonElement[] {
@@ -983,10 +1026,8 @@ export class Toolbar {
     layers.append(...this.layerButtons());
     this.shapeStyleSection.append(stroke, layers);
     container.append(this.shapeStyleSection);
-    this.collapsible.push(
-      { el: stroke, step: 5, home: document.createComment("") },
-      { el: layers, step: 1, home: document.createComment("") },
-    );
+    this.collapse(this.annotateSection, stroke, 5);
+    this.collapse(this.annotateSection, layers, 1);
   }
 
   // ── Shared logic ────────────────────────────────────────────────────────────

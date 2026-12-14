@@ -15,6 +15,8 @@
         "title": "PDF Rider",
         "width": 1280,
         "height": 800,
+        "minWidth": 560,
+        "minHeight": 360,
         "resizable": true,
         "fullscreen": false,
         "decorations": false

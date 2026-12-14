@@ -224,7 +224,13 @@ After changing the context bar (its controls, labels or styles), run the annotat
 npm run e2e:annot-toolbar
 ```
 
-The **CI** workflow (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: on Windows, in two parallel jobs, the frontend tests and build with `cargo clippy -- -D warnings`, and `cargo test` (including the printing tests against the real print spooler); on Linux the four browser end-to-end checks above (the signature check's `draw` stage only, the `stamp` stage needs the Rust writer).
+After changing the window frame (title bar, tool rail, context bar, side sheets, welcome screen, settings or Manage pages), run the small-window check. It mounts the app's real markup in Chromium, sized to the minimum window size set in `src-tauri/tauri.conf.json` (`minWidth` × `minHeight`, currently 560 × 360, in logical pixels, so the same CSS size at every display scale) and a few larger sizes, at 100, 125 and 150 % scale, in English, French and Russian. It then fails if, in any view, a window button is not whole in the window, a control is cut off by a part that does not scroll or lies outside the window, controls of the context bar cover one another, or a title-bar menu or the "More" (…) panel opens outside the window (`MIN_W`/`MIN_H` check another minimum, `SHOTS=folder` saves a screenshot of each view at the minimum size):
+
+```bash
+npm run e2e:small-window
+```
+
+The **CI** workflow (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: on Windows, in two parallel jobs, the frontend tests and build with `cargo clippy -- -D warnings`, and `cargo test` (including the printing tests against the real print spooler); on Linux the five browser end-to-end checks above (the signature check's `draw` stage only, the `stamp` stage needs the Rust writer).
 
 ### Releasing
 
