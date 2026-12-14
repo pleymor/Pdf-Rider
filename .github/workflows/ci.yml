@@ -79,5 +79,8 @@ jobs:
       - name: Viewer scrollbars
         run: npm run e2e:hscroll
 
+      - name: Annotation toolbar in narrow windows
+        run: npm run e2e:annot-toolbar
+
       - name: Signature pad
         run: node e2e/signature.e2e.mjs --stage draw --out "${{ runner.temp }}/signature"

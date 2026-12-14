@@ -217,7 +217,13 @@ After changing printing, annotation drawing or form fields, run the print check.
 npm run e2e:print-annotations
 ```
 
-The **CI** workflow (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: on Windows the frontend tests and build, `cargo clippy -- -D warnings` and `cargo test` (including the printing tests against the real print spooler); on Linux the three browser end-to-end checks above (the signature check's `draw` stage only, the `stamp` stage needs the Rust writer).
+After changing the context bar (its controls, labels or styles), run the annotation toolbar check. It shows the real context bar in annotate mode above a synthetic PDF, with no style, shape and text styles, in several languages, at window widths from 1600 down to 640 px and display scales of 100, 125 and 150 %, then fails if a control is cut off, outside the window or covered by another, if a control is neither in the bar nor in its "More" (…) panel, if that panel opens outside the window, or if the wide layout changes where it fits (`SHOTS=folder` saves a screenshot of the bar for each width and scale):
+
+```bash
+npm run e2e:annot-toolbar
+```
+
+The **CI** workflow (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: on Windows the frontend tests and build, `cargo clippy -- -D warnings` and `cargo test` (including the printing tests against the real print spooler); on Linux the four browser end-to-end checks above (the signature check's `draw` stage only, the `stamp` stage needs the Rust writer).
 
 ### Releasing
 
