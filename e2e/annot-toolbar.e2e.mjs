@@ -82,7 +82,7 @@ function inspect() {
     }
     return true;
   });
-  const more = bar.querySelector(".ctx-more");
+  const more = [...bar.querySelectorAll(".ctx-more")].find(visible);
   const toolsLabelled = [...bar.querySelectorAll(".seg.tools .seg-btn span")].every((s) => visible(s) && s.getBoundingClientRect().width > 2);
   return {
     problems,
@@ -116,7 +116,7 @@ try {
           const problems = [...closed.problems];
           let open = null;
           if (closed.hasMore) {
-            await page.click("#context-toolbar .ctx-more");
+            await page.click("#context-toolbar .ctx-more:not([hidden])");
             await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
             open = await page.evaluate(inspect);
             if (!open.panelOpen) problems.push("More menu does not open");

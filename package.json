@@ -12,7 +12,8 @@
     "e2e:signature": "bash e2e/signature.sh",
     "e2e:hscroll": "node e2e/hscroll.e2e.mjs",
     "e2e:print-annotations": "node e2e/print-annotations.e2e.mjs",
-    "e2e:annot-toolbar": "node e2e/annot-toolbar.e2e.mjs"
+    "e2e:annot-toolbar": "node e2e/annot-toolbar.e2e.mjs",
+    "e2e:small-window": "node e2e/small-window.e2e.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

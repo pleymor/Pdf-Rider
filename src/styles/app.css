@@ -594,11 +594,10 @@ svg { flex-shrink: 0; }
 .size-input { width: 64px; margin-right: 4px; }
 .field-icon { display: flex; color: var(--muted); margin: 0 4px; }
 
-/* Annotate mode in a narrow window (Toolbar.fitAnnotateBar): controls keep
-   their size, and what does not fit goes into the "More" (…) panel or loses
-   its label, in steps. */
-.ctxbar[data-mode="annotate"] .ctx-section > :not(.ctx-spacer),
-.ctxbar[data-mode="annotate"] .ctx-group > * { flex-shrink: 0; }
+/* Narrow windows (Toolbar.fitBar): controls keep their size, and what does
+   not fit goes into the "More" (…) panel or loses its label, in steps. */
+.ctx-section > :not(.ctx-spacer),
+.ctx-section .ctx-group > * { flex-shrink: 0; }
 .ctx-more[hidden] { display: none; }
 .ctx-compact-tools .seg.tools .seg-btn { padding: 0 9px; }
 .ctx-compact-tools .seg.tools .seg-btn span,
@@ -621,6 +620,8 @@ svg { flex-shrink: 0; }
   padding: 8px;
 }
 .ctx-more-panel[hidden] { display: none; }
+.ctx-more-panel { overflow-y: auto; }
+.ctx-more-panel .vsep { display: none; }
 .ctx-more-panel .ctx-group { display: flex; align-items: center; gap: 4px; }
 .ctx-more-panel .size-input { margin-right: 0; }
 
@@ -1091,6 +1092,7 @@ kbd {
 .sheet {
   order: 2; /* always on the right, beside the document or Manage pages */
   width: 460px;
+  max-width: 100%; /* a narrow window: the sheet covers the document */
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -1125,6 +1127,7 @@ kbd {
 }
 .sheet-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 16px 24px 20px;
@@ -1286,7 +1289,7 @@ select.field-input option { background: var(--surface); color: var(--text); }
 }
 /* The Sign sheet opens wide (a bigger pad gives the hand more points per
    stroke) and can be resized from its left edge; the pad keeps its proportions. */
-#signature-modal { position: relative; width: var(--sig-sheet-w, 760px); max-width: calc(100vw - 160px); }
+#signature-modal { position: relative; width: var(--sig-sheet-w, 760px); max-width: max(calc(100vw - 160px), min(100%, 360px)); }
 .sheet-resize { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 2; touch-action: none; }
 .sheet-resize::after { content: ""; position: absolute; left: 3px; top: 50%; width: 2px; height: 40px; margin-top: -20px; border-radius: 1px; background: var(--stroke-strong); opacity: 0; transition: opacity .15s; }
 .sheet-resize:hover::after, .sheet-resize:focus-visible::after, .sheet-resize.dragging::after { opacity: 1; }
@@ -1558,3 +1561,23 @@ select.field-input option { background: var(--surface); color: var(--text); }
   .rail-tool.on, .seg-btn.on, .ib.on, .seg-opt input:checked + span { outline: 2px solid Highlight; outline-offset: -2px; }
   .card-opt:has(input:checked), .page-thumbnail-card.selected .pm-frame, .sig-saved-card.selected { outline: 2px solid Highlight; }
 }
+
+/* ── Small windows (down to the minimum window size, tauri.conf.json) ──── */
+
+/* Title bar: the window buttons stay in the window; the logo and name go first. */
+@media (max-width: 760px) { .tb-name { display: none; } }
+@media (max-width: 620px) { .tb-brand { display: none; } }
+/* Page manager's bar: wraps onto a second row rather than cutting controls off. */
+.pm-bar { flex-wrap: wrap; height: auto; min-height: 52px; row-gap: 4px; padding-block: 8px; }
+/* Welcome screen: one column, and it scrolls, in a small window. */
+.welcome { overflow: auto; }
+@media (max-width: 760px) {
+  .welcome { grid-template-columns: minmax(0, 1fr); }
+  .wl-left { padding: 32px 24px 24px; overflow: visible; }
+  .wl-right { padding: 24px; border-top-left-radius: 0; }
+}
+@media (max-height: 520px) {
+  .wl-left { overflow: visible; }
+}
+/* Menu flyouts scroll inside a short window rather than running past its bottom. */
+.menu-dropdown { max-height: calc(100vh - 52px); overflow-y: auto; }

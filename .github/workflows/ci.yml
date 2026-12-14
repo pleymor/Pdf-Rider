@@ -109,5 +109,8 @@ jobs:
       - name: Annotation toolbar in narrow windows
         run: npm run e2e:annot-toolbar
 
+      - name: Minimum window size
+        run: npm run e2e:small-window
+
       - name: Signature pad
         run: node e2e/signature.e2e.mjs --stage draw --out "${{ runner.temp }}/signature"
