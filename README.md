@@ -59,10 +59,6 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 - **Three quality presets**: Screen (smallest), Ebook (balanced), Print (high quality)
 - JPEG re-encoding, FlateDecode stream compression, metadata stripping, dead object pruning
 - Typical result: **35% size reduction** with no visible quality loss
-- **Compresses the open file in place**, no Save As dialog: the smaller version is written to a temporary file next to it and replaces the original only once it is complete and reads back with every page, so a failure never leaves a damaged or missing file. The compressed document is then reloaded in the viewer
-- Unsaved annotations or edits are saved into the file first, after you confirm; declining cancels the compression
-- Compression removes interactive form fields and their values, so PDF Rider asks first when the document has any
-- If the result would not be smaller, or the file is read-only or open in another program, the file is left unchanged and PDF Rider tells you why
 
 ![Compress PDF side sheet with the three presets](docs/screenshots/compression.png)
 
@@ -160,7 +156,6 @@ pdf-rider/
 │   ├── sheet.ts                # Side sheet (focus trap, Esc) used by the tools
 │   ├── shortcuts.ts            # Keyboard shortcuts
 │   ├── compress-modal.ts       # Compress sheet (likewise *-modal.ts for each tool)
-│   ├── compress-flow.ts        # Compress in place: unsaved changes, form fields, outcome
 │   ├── signature-ink.ts        # Signature strokes: capture, smoothing, calligraphy nib, vector geometry
 │   ├── i18n.ts                 # 20-language translation table
 │   ├── i18n-rider*.ts          # Strings added by the redesign, in the 20 languages
@@ -169,7 +164,7 @@ pdf-rider/
 │   ├── src/
 │   │   ├── lib.rs              # App state, Tauri setup, command registration
 │   │   ├── commands/           # Tauri command handlers (one file per feature)
-│   │   │   ├── compress.rs     # compress_pdf_in_place command (temp file + atomic replace)
+│   │   │   ├── compress.rs     # compress_pdf command
 │   │   │   ├── pdf.rs          # get_page_count, save_annotated_pdf, read_annotations
 │   │   │   ├── dialog.rs       # open/save dialog commands
 │   │   │   └── shell.rs        # print, URL open, file association

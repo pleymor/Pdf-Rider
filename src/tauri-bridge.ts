@@ -236,20 +236,16 @@ export async function modifyPages(
 export interface CompressResult {
   originalBytes: number;
   compressedBytes: number;
-  /** False when the result was not smaller: the file was left untouched. */
-  replaced: boolean;
 }
 
 /**
- * Compresses the PDF at `path` and overwrites it, only if the result is
- * smaller. The result goes to a temporary file in the same folder first and
- * replaces the original in one rename, so a failure never leaves a damaged
- * file. Errors start with COMPRESS_READ_ONLY, COMPRESS_LOCKED,
- * COMPRESS_WRITE_FAILED or COMPRESS_UNSAFE.
+ * Compresses JPEG image streams in `inputPath` at the given quality level
+ * and writes the result to `outputPath`. Returns both file sizes in bytes.
  */
-export async function compressPdfInPlace(
-  path: string,
+export async function compressPdf(
+  inputPath: string,
+  outputPath: string,
   level: "screen" | "ebook" | "print",
 ): Promise<CompressResult> {
-  return invoke<CompressResult>("compress_pdf_in_place", { path, level });
+  return invoke<CompressResult>("compress_pdf", { inputPath, outputPath, level });
 }

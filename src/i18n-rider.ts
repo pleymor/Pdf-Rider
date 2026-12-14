@@ -113,14 +113,6 @@ export interface RiderStrings {
   toastShowInFolder: string;
   toastSaved: string;
   toastSaveFailed: string;
-  // Compress (in place)
-  compressSaveFirst: string;
-  compressFormFields: string;
-  compressDone: string;
-  compressNotSmaller: string;
-  compressReadOnly: string;
-  compressLocked: string;
-  compressFailed: string;
   // Slideshow player
   slideshowNextIn: string;
   slideshowPressEsc: string;
@@ -189,8 +181,8 @@ export const RIDER_EN: RiderStrings = {
   splitRangesExample: "For example 1-3, 5, 7-9",
   splitPagesPerFileOne: "page per file",
   splitPagesPerFileOther: "pages per file",
-  compressLede: "The open file is replaced by its smaller version. Unsaved changes are saved into it first.",
-  compressNote: "If compressing would not make the file smaller, it is left unchanged.",
+  compressLede: "Your original file is kept. You choose where to save the smaller copy.",
+  compressNote: "After saving, PDF Rider tells you how much smaller the copy is.",
   printAllN: "All {n}",
   printCurrentN: "Current ({n})",
   welcomeHeadline1: "Read it.",
@@ -226,13 +218,6 @@ export const RIDER_EN: RiderStrings = {
   toastShowInFolder: "Show in folder",
   toastSaved: "Saved.",
   toastSaveFailed: "Could not save.",
-  compressSaveFirst: "This document has unsaved changes. Save them into the file, then compress it?",
-  compressFormFields: "Compressing removes this document's form fields, and what was typed into them, from the file. Compress anyway?",
-  compressDone: "Compressed: {from} → {to} ({pct}% smaller).",
-  compressNotSmaller: "Already compact: compressing would not make this file smaller. It was left unchanged.",
-  compressReadOnly: "This file is read-only, so it was not compressed. It was left unchanged.",
-  compressLocked: "The file is open in another program and could not be replaced. Close it there and try again; it was left unchanged.",
-  compressFailed: "Could not compress the PDF. The file was left unchanged.",
   slideshowNextIn: "Next in {n} s",
   slideshowPressEsc: "Press",
   slideshowPressEscAfter: "to leave",
