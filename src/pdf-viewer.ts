@@ -2,7 +2,7 @@ import * as pdfjs from "pdfjs-dist";
 import { AnnotationMode } from "pdfjs-dist";
 import type { PDFDocumentProxy, PDFPageProxy, PageViewport, RenderTask } from "pdfjs-dist";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { pdfWorker } from "./pdf-worker";
+import { openPdf, takePdfWorker } from "./pdf-worker";
 import { CanvasOverlay } from "./canvas-overlay";
 import { AnnotationStore } from "./annotation-store";
 import { defaultToolState, type ActiveToolState, CSS_UNITS } from "./models";
@@ -593,6 +593,8 @@ export interface ViewState {
 
 export class PdfViewer {
   private pdfDoc: PDFDocumentProxy | null = null;
+  /** The pdf.js worker of the document (destroyed with it). */
+  private worker: pdfjs.PDFWorker | null = null;
   private _currentPage = 1;
   private _focusedPage = 1;
   private _pageCount  = 0;
@@ -683,10 +685,14 @@ export class PdfViewer {
       await this.pdfDoc.destroy();
       this.pdfDoc = null;
     }
+    // The previous document's worker (or that of an attempt that failed, e.g.
+    // for a password); each document runs on a worker of its own.
+    this.worker?.destroy();
+    this.worker = takePdfWorker() ?? null;
     this.observer?.disconnect();
     if (this._scrollHandler) { this.scrollEl.removeEventListener("scroll", this._scrollHandler); this._scrollHandler = null; }
 
-    const loadingTask = pdfjs.getDocument({ url, ...(password ? { password } : {}), worker: pdfWorker() });
+    const loadingTask = openPdf(password ? { url, password } : { url }, this.worker ?? undefined);
     const doc = await loadingTask.promise;
     this.pdfDoc = doc;
     this._pageCount   = doc.numPages;
@@ -1202,7 +1208,10 @@ export class PdfViewer {
     this._pageCount   = 0;
     this._currentPage = 1;
     this.pageDimensions = [];
+    const worker = this.worker;
+    this.worker = null;
     if (doc) await doc.destroy();
+    worker?.destroy();
   }
 
   // ── Backward-compat shims (removed in T016) ──────────────────────────────────
