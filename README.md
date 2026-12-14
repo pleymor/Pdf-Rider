@@ -182,7 +182,7 @@ pdf-rider/
 │   └── Cargo.toml
 ├── store/listing/              # Microsoft Store listing as code (texts and media, 20 languages)
 ├── scripts/store/              # Store submission through the submission API (run by CI)
-├── e2e/                        # Browser end-to-end checks (signature pad, viewer scrollbars, printed annotations, performance)
+├── e2e/                        # Browser end-to-end checks (signature pad, viewer scrollbars, text selection, printed annotations, performance)
 ├── specs/                      # Feature specifications (one folder per feature)
 └── index.html                  # Single-page app shell
 ```
@@ -218,6 +218,12 @@ After changing the viewer's layout (page sizes, text or link layers, reflow), ru
 
 ```bash
 npm run e2e:hscroll
+```
+
+After changing the text layer or its styles (spans, selection colour, layer order), run the selection check. It opens the real viewer in Chromium on synthetic pages (one line, text set word by word, a justified paragraph, tight leading, mixed fonts and sizes on a line, monospace, a scaled CTM), selects their text, with a range and with the mouse, at 80, 100 and 150 % zoom, display scales of 100, 125 and 150 % and both themes, and compares the page with and without the selection. It fails if any part of the highlight is painted twice (darker where the boxes of two spans overlap), if the page's text does not stay visible under it, or if a page carries a second text layer or repeated spans (`QUICK=1` checks one zoom and scale, `SHOTS=folder` saves each selected page, `PDF=path/to/file.pdf` checks a local file). `npm run e2e:tabs` checks the same in split view:
+
+```bash
+npm run e2e:selection
 ```
 
 After changing printing, annotation drawing or form fields, run the print check. It opens the real viewer in Chromium on a synthetic PDF carrying a highlight and an ink drawing from another tool, a text field and a checkbox filled in the app, and PDF Rider's rectangle, circle, text and image and drawn signatures, then fails if any of them is missing from the print preview or from the page image sent to the printer:

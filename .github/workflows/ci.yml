@@ -106,6 +106,9 @@ jobs:
       - name: Viewer scrollbars
         run: npm run e2e:hscroll
 
+      - name: Text selection highlight
+        run: npm run e2e:selection
+
       - name: Annotation toolbar in narrow windows
         run: npm run e2e:annot-toolbar
 
