@@ -19,7 +19,7 @@ describe("ToolRail", () => {
   });
 
   it("lists the tools in the mockup's order, Present and Settings at the bottom", () => {
-    expect(RAIL_TOOLS).toEqual(["read", "annotate", "sign", "pages", "split", "merge", "compress", "print", "present", "settings"]);
+    expect(RAIL_TOOLS).toEqual(["read", "annotate", "sign", "pages", "split", "merge", "compress", "scan", "print", "present", "settings"]);
     expect(items().map(b => b.dataset["tool"])).toEqual([...RAIL_TOOLS]);
     expect($("#rail .rail-grow")).toBeTruthy();
   });

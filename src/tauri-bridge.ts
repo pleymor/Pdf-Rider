@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Annotation, FormFieldValue } from "./models";
+import type { OcrPageText, OcrResult } from "./ocr";
 
 /** Opens a file-picker dialog filtered to PDF files. Returns the path or null. */
 export async function openPdfDialog(): Promise<string | null> {
@@ -299,4 +300,44 @@ export async function compressPdf(
   level: "screen" | "ebook" | "print",
 ): Promise<CompressResult> {
   return invoke<CompressResult>("compress_pdf", { inputPath, outputPath, level });
+}
+
+// ── Text recognition (src-tauri/src/commands/ocr.rs) ────────────────────────
+
+/** A recognition language installed in Windows. */
+export interface OcrLanguage { tag: string; name: string }
+
+/** The OCR languages installed in Windows (empty when none). */
+export async function ocrLanguages(): Promise<OcrLanguage[]> {
+  return invoke<OcrLanguage[]>("ocr_languages");
+}
+
+/**
+ * Reads the text of a page image (8-bit gray, row after row) with Windows'
+ * OCR. The pixels go as the raw body of the call, not as JSON.
+ */
+export async function ocrPage(gray: Uint8Array, width: number, height: number, language: string): Promise<OcrResult> {
+  const headers: Record<string, string> = { "x-width": String(width), "x-height": String(height) };
+  if (language) headers["x-language"] = language;
+  return invoke<OcrResult>("ocr_page", gray, { headers });
+}
+
+/** Writes `inputPath` with the invisible words of `pages` to `outputPath`. Returns the pages written. */
+export async function addOcrText(inputPath: string, outputPath: string, pages: OcrPageText[]): Promise<number> {
+  return invoke<number>("add_ocr_text", { inputPath, outputPath, pages });
+}
+
+/** A Save As dialog for a text file, suggesting the PDF's name with .txt. */
+export async function saveTextDialog(pdfPath: string): Promise<string | null> {
+  return invoke<string | null>("save_text_dialog", { pdfPath });
+}
+
+/** Writes `text` to `path` (UTF-8 with BOM, Windows line endings). */
+export async function writeTextFile(path: string, text: string): Promise<void> {
+  return invoke<void>("write_text_file", { path, text });
+}
+
+/** Opens Windows' language settings (where an OCR language is added). */
+export async function openLanguageSettings(): Promise<void> {
+  return invoke<void>("open_language_settings");
 }

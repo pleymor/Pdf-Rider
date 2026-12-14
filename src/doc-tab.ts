@@ -58,6 +58,12 @@ export class DocTab {
   closed = false;
   /** The document is being opened. */
   loading: Promise<void> | null = null;
+  /** Looks scanned (a page drawn as an image, without text); null: not checked yet. */
+  scanned: boolean | null = null;
+  /** The bar offering to recognize the text was closed for this document. */
+  ocrDismissed = false;
+  /** Text recognition under way: how to stop it, and how far it is. */
+  ocr: { ctrl: AbortController; progress: { done: number; total: number } | null } | null = null;
 
   readonly store = new AnnotationStore();
   readonly history = new AnnotationHistory();

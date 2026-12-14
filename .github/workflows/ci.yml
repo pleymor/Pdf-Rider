@@ -117,3 +117,6 @@ jobs:
 
       - name: Tabs, side by side and moving tabs
         run: npm run e2e:tabs
+
+      - name: Text recognition (OCR) of scanned documents
+        run: npm run e2e:ocr

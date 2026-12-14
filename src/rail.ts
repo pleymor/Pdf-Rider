@@ -6,11 +6,11 @@
 import type { Translations } from "./i18n";
 import {
   ICON_C_READ, ICON_FEAT_ANNOTATE, ICON_FEAT_SIGN, ICON_FEAT_PAGES, ICON_FEAT_SPLIT,
-  ICON_FEAT_MERGE, ICON_FEAT_COMPRESS, ICON_FEAT_PRINT, ICON_SLIDESHOW, ICON_SETTINGS,
+  ICON_FEAT_MERGE, ICON_FEAT_COMPRESS, ICON_FEAT_PRINT, ICON_SLIDESHOW, ICON_SETTINGS, ICON_FEAT_SCAN,
 } from "./icons";
 
 export const RAIL_TOOLS = [
-  "read", "annotate", "sign", "pages", "split", "merge", "compress", "print", "present", "settings",
+  "read", "annotate", "sign", "pages", "split", "merge", "compress", "scan", "print", "present", "settings",
 ] as const;
 export type RailTool = typeof RAIL_TOOLS[number];
 
@@ -22,6 +22,7 @@ const DEFS: Record<RailTool, { icon: string; label: keyof Translations; fallback
   split:    { icon: ICON_FEAT_SPLIT,    label: "railSplit",    fallback: "Split" },
   merge:    { icon: ICON_FEAT_MERGE,    label: "railMerge",    fallback: "Merge" },
   compress: { icon: ICON_FEAT_COMPRESS, label: "railCompress", fallback: "Compress" },
+  scan:     { icon: ICON_FEAT_SCAN,     label: "railScan",     fallback: "Scan" },
   print:    { icon: ICON_FEAT_PRINT,    label: "railPrint",    fallback: "Print" },
   present:  { icon: ICON_SLIDESHOW,     label: "railPresent",         fallback: "Present" },
   settings: { icon: ICON_SETTINGS,      label: "menuSettings",        fallback: "Settings" },

@@ -1742,3 +1742,29 @@ select.field-input option { background: var(--surface); color: var(--text); }
 }
 /* Menu flyouts scroll inside a short window rather than running past its bottom. */
 .menu-dropdown { max-height: calc(100vh - 52px); overflow-y: auto; }
+
+/* ── Scanned documents: the OCR bar and the Scan sheet ─────────────────────── */
+.ocrbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px 8px 16px;
+  background: var(--selected);
+  color: var(--text);
+  border-bottom: 1px solid var(--stroke);
+}
+.ocrbar[hidden] { display: none; }
+.ocrbar > svg { color: var(--on-selected); flex-shrink: 0; }
+.ocrbar-text { flex: 1 1 220px; min-width: 0; }
+.ocrbar-progress { flex: 0 1 160px; min-width: 80px; height: 6px; accent-color: var(--brand); }
+.ocrbar-progress[hidden] { display: none; }
+.ocrbar-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.ocrbar-actions .btn[hidden], .ocrbar-actions .ib[hidden] { display: none; }
+#settings-ocr-lang { padding-left: 12px; }
+.scan-action { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 4px 0 14px; }
+.scan-action + .scan-action { border-top: 1px solid var(--stroke); padding-top: 14px; }
+.scan-action .btn { gap: 8px; }
+.scan-desc { color: var(--muted); font-size: 13px; margin: 0; }
+.scan-lang-btn { height: 28px; padding: 0 8px; color: var(--brand-text); }
