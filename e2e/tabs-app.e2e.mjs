@@ -76,6 +76,40 @@ async function appPages(browser) {
   return pages;
 }
 const tabsOf = (page) => page.$$eval(".tab", (els) => els.map((e) => ({ name: e.querySelector(".tab-name").textContent, active: e.classList.contains("active"), id: e.dataset.id })));
+/**
+ * The process's windows as Windows sees them: an open file dialog (class
+ * #32770) and whether its main window is hung. With `close`, closes its
+ * dialogs as Cancel would.
+ */
+function windowState(pid, close = false) {
+  const script = join(dir, "window-state.ps1");
+  writeFileSync(script, [
+    "param([uint32]$Id, [switch]$Close)",
+    "Add-Type @'",
+    "using System; using System.Text; using System.Runtime.InteropServices;",
+    "public class D { public delegate bool P(IntPtr h, IntPtr l);",
+    "[DllImport(\"user32.dll\")] static extern bool EnumWindows(P p, IntPtr l);",
+    "[DllImport(\"user32.dll\")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);",
+    "[DllImport(\"user32.dll\")] static extern int GetClassName(IntPtr h, StringBuilder s, int n);",
+    "[DllImport(\"user32.dll\")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);",
+    "[DllImport(\"user32.dll\")] static extern bool IsHungAppWindow(IntPtr h);",
+    "public static string Run(uint id, bool close) { bool dialog = false, hung = false;",
+    "  EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p != id) return true;",
+    "    var c = new StringBuilder(64); GetClassName(h, c, 64); var k = c.ToString();",
+    "    if (k == \"#32770\") { dialog = true; if (close) PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }",
+    "    if (k == \"Tauri Window\" && IsHungAppWindow(h)) hung = true; return true; }, IntPtr.Zero);",
+    "  return \"{\\\"dialog\\\":\" + (dialog ? \"true\" : \"false\") + \",\\\"hung\\\":\" + (hung ? \"true\" : \"false\") + \"}\"; } }",
+    "'@",
+    "[D]::Run($Id, $Close.IsPresent)",
+  ].join("\r\n"));
+  try {
+    const out = execSync(`powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${script}" -Id ${pid}${close ? " -Close" : ""}`, { encoding: "utf8", timeout: 20000, cwd: dir });
+    return JSON.parse(out.trim().split(/\r?\n/).pop());
+  } catch (err) {
+    return { error: String(err.message ?? err).slice(0, 200) };
+  }
+}
+
 async function waitFor(fn, ms = 8000) {
   const t = Date.now();
   let v;
@@ -162,6 +196,16 @@ try {
   }, target);
   t = await waitFor(async () => { const x = await tabsOf(main); return x.length === 3 ? x : null; });
   check(t?.some((x) => x.name === "gamma.pdf"), "a tab dropped on another window's bar joins that window");
+
+  // 8. The Open dialog leaves the window responsive (a dialog owned by its
+  //    window, asked from a command on the main thread, hung the app)
+  //    The page's script runs in WebView2's own process and answers anyway:
+  //    ask Windows whether the app's window still handles its messages.
+  void main.evaluate(() => window.__TAURI_INTERNALS__.invoke("open_pdfs_dialog").catch(() => null)).catch(() => { /* app closed meanwhile */ });
+  await sleep(7000);
+  const state = windowState(pids[0]);
+  check(state.dialog && !state.hung, `the Open dialog shows and the window still responds (${JSON.stringify(state)})`);
+  windowState(pids[0], true);
 } catch (err) {
   failed = true;
   console.error(err);
