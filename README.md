@@ -87,7 +87,7 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 
 ### Light, dark or automatic theme
 - **Settings › Theme**: *Auto* (the default) follows Windows' app mode and switches live when it changes; *Light* and *Dark* stay put whatever Windows says
-- The whole interface follows — title bar, menus, tool rail, welcome screen, side sheets, page manager and settings — and the saved theme is applied before the first paint, so there is no flash on startup
+- The whole interface follows — title bar, menus, tool rail, welcome screen, side sheets, page manager and settings, and the window's system menu (Alt+Space) even when Windows uses the other mode — and the saved theme is applied before the first paint, so there is no flash on startup
 - PDF pages keep their own colours: documents are never inverted
 
 ![Light theme](docs/screenshots/light-theme.png)
