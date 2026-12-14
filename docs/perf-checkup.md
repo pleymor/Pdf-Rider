@@ -300,7 +300,7 @@ Dans `src/pdf-viewer.ts` (et `src/pdf-worker.ts`, `src/thumbnails.ts`) :
 - **2.** Pré-rendu d'une hauteur d'écran au-dessus et au-dessous (`rootMargin: "100% 0px"`), y compris pour les pages redessinées après un zoom.
 - **3.** À chaque callback de l'IntersectionObserver, toute page dessinée (ou en cours de rendu) à plus de deux rangées des pages proches de l'écran est vidée, canvas remis à 0×0. La fuite `keydown` de `CanvasOverlay` et la libération des onglets masqués étaient déjà corrigées par l'arrivée des onglets (#25) ; les ~400 canvas « vivants » par réouverture que compte `leak.e2e.mjs` sont des objets en attente de collecte : un instantané du tas n'en retient aucun.
 - **4.** `clear()` ne fait rien sur une page jamais dessinée. Un document de plus de 50 pages est mis en page avec la taille de la page 1, puis les autres tailles sont lues par lots de 100, quand aucun rendu n'est en cours ; les pages qui diffèrent sont redimensionnées en gardant la page en haut de l'écran à sa place. Une page rendue prend sa vraie taille de la même façon. Jusqu'à 50 pages, toutes les tailles sont lues avant l'affichage, en parallèle.
-- **5.** Un seul worker pdf.js, démarré au chargement de l'app et partagé par les onglets et les vignettes.
+- **5.** Un worker pdf.js déjà démarré pour chaque document : un premier au chargement de l'app ; quand un document le prend, le suivant démarre dès que la fenêtre est libre. Un worker *unique* partagé par tous les onglets a été essayé puis écarté : sur l'app réelle, ouvrir un scan dans un nouvel onglet pendant qu'un autre scan était ouvert passait de 676 à 1633 ms (le nouvel onglet attendait les décodages JPEG de l'autre).
 - **7.** Au plus deux rendus à la fois, la page la plus proche de l'écran d'abord (celles vers lesquelles on défile avant celles qu'on quitte) ; une page vidée annule son rendu (`RenderTask.cancel()`), y compris les couches texte, liens et formulaires encore à construire.
 
 La recommandation 8 n'est pas faite : lancer `read_annotations` en parallèle de pdf.js demande de changer l'ouverture dans `main.ts` (le fichier affiché dépend des annotations lues), pour ≤ 25 ms ; le découpage des langues et des modales touche tout `main.ts` et `i18n.ts`.
@@ -311,13 +311,25 @@ Le banc a été rendu équitable : chaque vitesse de défilement repart d'un doc
 
 | Fichier | 1er canvas (ms) | getDocument (ms) | tailles des pages (ms) | 1500 px/s : blanc % ; latence p95 | 6000 px/s : blanc % ; latence p95 | Canvas max pendant le défilement (Mio) |
 |---|---|---|---|---|---|---|
-| a0-vector | 444 → 192 | 275 → 17 | 1 → 1 | – | – | – |
-| annotated-200p | 382 → 126 | 284 → 27 | 34 → 1 | 0 → 0 ; 0 → 0 | 28 → 0 ; 96 → 0 | 657 → 92 |
-| invoice-1p | 423 → 77 | 346 → 9 | 1 → 1 | – | – | – |
-| scan-20p | 907 → 647 | 793 → 537 | 4 → 2 | 57 → 17 ; 1374 → 787 | 99 → 94 ; 4787 → 1524 | 168 → 76 |
-| text-1000p | 744 → 279 | 338 → 86 | 251 → 1 | 0 → 0 ; 0 → 0 | 41 → 0 ; 113 → 0 | 657 → 92 |
-| text-200p | 381 → 136 | 286 → 26 | 36 → 1 | 0 → 0 ; 0 → 0 | 27 → 0 ; 80 → 0 | 657 → 92 |
-| text-30p | 345 → 102 | 268 → 12 | 7 → 2 | 0 → 0 ; 0 → 0 | 24 → 0 ; 86 → 0 | 458 → 92 |
+| a0-vector | 444 → 191 | 275 → 18 | 1 → 1 | – | – | – |
+| annotated-200p | 382 → 137 | 284 → 28 | 34 → 1 | 0 → 0 ; 0 → 0 | 28 → 0 ; 96 → 0 | 657 → 92 |
+| invoice-1p | 423 → 52 | 346 → 9 | 1 → 1 | – | – | – |
+| scan-20p | 907 → 659 | 793 → 546 | 4 → 2 | 57 → 16 ; 1374 → 774 | 99 → 94 ; 4787 → 3139 | 168 → 76 |
+| text-1000p | 744 → 259 | 338 → 89 | 251 → 1 | 0 → 0 ; 0 → 0 | 41 → 0 ; 113 → 0 | 657 → 92 |
+| text-200p | 381 → 129 | 286 → 28 | 36 → 1 | 0 → 0 ; 0 → 0 | 27 → 0 ; 80 → 0 | 657 → 92 |
+| text-30p | 345 → 96 | 268 → 12 | 7 → 2 | 0 → 0 ; 0 → 0 | 24 → 0 ; 86 → 0 | 458 → 92 |
+
+**App réelle (Windows, WebView2, DPR 1, 1280×800), main → lot A**, médiane de 3 lancements (`impl-app-*.txt`). « Nouvel onglet » : l'app ouverte sur le fichier, une copie du fichier ouverte depuis l'Explorateur s'ajoute en onglet (depuis les onglets, il n'y a plus de 2e fenêtre). Chaque vitesse de défilement part d'un lancement neuf.
+
+| Fichier | À froid (ms) | Nouvel onglet (ms) | 1500 px/s : blanc % ; p95 (ms) | 6000 px/s : blanc % | Working set après défilement (Mio) |
+|---|---|---|---|---|---|
+| invoice-1p | 487 → 468 | 120 → 65 | – | – | – |
+| text-200p | 520 → 494 | 162 → 94 | 0 → 0 | 0 → 0 | 516 → 520 |
+| text-1000p | 791 → 603 | 441 → 236 | 0 → 0 | 0 → 0 | 596 → 592 |
+| scan-20p | 1034 → 1019 | 676 → 617 | 59 → 31 ; 917 → 938 | 98 → 91 | 653 → 662 |
+| a0-vector | 612 → 576 | 237 → 186 | – | – | – |
+
+À DPR 1 avec GPU, le texte ne montrait déjà aucune page blanche ; le gain y est à l'ouverture. Le scan reste limité par le décodage JPEG en JavaScript (recommandation 1, lot B).
 
 Canvas tenus après un parcours complet de text-200p (`leak.e2e.mjs`) : 3010 → 61 Mio.
 
