@@ -353,6 +353,13 @@ try {
   s = await e2e();
   check(s.written.length === 0 && /another name|autre nom/.test(await toast()), `the original is never overwritten (${await toast()})`);
 
+  // …nor a file open in a tab (the cleaned copy made above)
+  await page.evaluate((p) => { window.__e2e.saveTarget = p; }, `${DIR}scan (${SUFFIX}).pdf`);
+  await page.click("#clean-run-btn");
+  await page.waitForTimeout(800);
+  s = await e2e();
+  check(s.written.length === 0 && /open in a tab|ouvert dans un onglet/.test(await toast()), `a file open in a tab is not written over (${await toast()})`);
+
   // 7. No OCR language: the pages are cleaned anyway, and the toast says how to add one
   await page.evaluate(() => { window.__e2e.saveTarget = "C:\\E2E\\Scans\\scan-2.pdf"; window.__e2e.ocrError = "OCR_NO_LANGUAGE"; });
   await page.click("#clean-run-btn");

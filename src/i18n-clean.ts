@@ -25,6 +25,7 @@ export interface CleanStrings {
   cleanNoText: string;
   cleanSuffix: string;
   cleanSameFile: string;
+  cleanFileOpen: string;
 }
 
 export const CLEAN_EN: CleanStrings = {
@@ -50,6 +51,7 @@ export const CLEAN_EN: CleanStrings = {
   cleanNoText: "The pages were cleaned up but their text could not be read again: no text recognition language is installed in Windows.",
   cleanSuffix: "cleaned",
   cleanSameFile: "Choose another name: the original stays as it is.",
+  cleanFileOpen: "This file is open in a tab: choose another name, or close it first.",
 };
 
 export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
@@ -76,6 +78,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "Les pages ont été nettoyées mais leur texte n'a pas pu être relu : aucune langue de reconnaissance de texte n'est installée dans Windows.",
     cleanSuffix: "nettoyé",
     cleanSameFile: "Choisissez un autre nom : l'original reste tel quel.",
+    cleanFileOpen: "Ce fichier est ouvert dans un onglet : choisissez un autre nom, ou fermez-le d'abord.",
   },
   es: {
     menuCleanScan: "Limpiar el escaneo…",
@@ -100,6 +103,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "Las páginas se limpiaron, pero su texto no se pudo volver a leer: no hay ningún idioma de reconocimiento de texto instalado en Windows.",
     cleanSuffix: "limpio",
     cleanSameFile: "Elija otro nombre: el original se queda como está.",
+    cleanFileOpen: "Este archivo está abierto en una pestaña: elija otro nombre o ciérrelo primero.",
   },
   pt: {
     menuCleanScan: "Limpar a digitalização…",
@@ -124,6 +128,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "As páginas foram limpas, mas o seu texto não pôde ser lido de novo: nenhum idioma de reconhecimento de texto está instalado no Windows.",
     cleanSuffix: "limpo",
     cleanSameFile: "Escolha outro nome: o original fica como está.",
+    cleanFileOpen: "Este ficheiro está aberto num separador: escolha outro nome ou feche-o primeiro.",
   },
   de: {
     menuCleanScan: "Scan bereinigen…",
@@ -148,6 +153,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "Die Seiten wurden bereinigt, ihr Text konnte aber nicht neu gelesen werden: In Windows ist keine Sprache für die Texterkennung installiert.",
     cleanSuffix: "bereinigt",
     cleanSameFile: "Wählen Sie einen anderen Namen: Das Original bleibt unverändert.",
+    cleanFileOpen: "Diese Datei ist in einem Tab geöffnet: Wählen Sie einen anderen Namen oder schließen Sie sie zuerst.",
   },
   ru: {
     menuCleanScan: "Очистить скан…",
@@ -172,6 +178,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "Страницы очищены, но их текст не удалось распознать заново: в Windows не установлен язык распознавания текста.",
     cleanSuffix: "очищено",
     cleanSameFile: "Выберите другое имя: оригинал останется без изменений.",
+    cleanFileOpen: "Этот файл открыт во вкладке: выберите другое имя или сначала закройте его.",
   },
   tr: {
     menuCleanScan: "Taramayı temizle…",
@@ -196,6 +203,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "Sayfalar temizlendi ancak metinleri yeniden okunamadı: Windows'ta metin tanıma dili yüklü değil.",
     cleanSuffix: "temizlendi",
     cleanSameFile: "Başka bir ad seçin: orijinal olduğu gibi kalır.",
+    cleanFileOpen: "Bu dosya bir sekmede açık: başka bir ad seçin veya önce kapatın.",
   },
   id: {
     menuCleanScan: "Bersihkan pindaian…",
@@ -220,6 +228,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "Halaman sudah dibersihkan tetapi teksnya tidak dapat dibaca ulang: tidak ada bahasa pengenalan teks yang terpasang di Windows.",
     cleanSuffix: "bersih",
     cleanSameFile: "Pilih nama lain: dokumen asli tetap seperti semula.",
+    cleanFileOpen: "File ini terbuka di sebuah tab: pilih nama lain, atau tutup dulu.",
   },
   sw: {
     menuCleanScan: "Safisha skani…",
@@ -244,6 +253,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "Kurasa zimesafishwa lakini maandishi yake hayakuweza kusomwa upya: hakuna lugha ya utambuzi wa maandishi iliyosakinishwa kwenye Windows.",
     cleanSuffix: "imesafishwa",
     cleanSameFile: "Chagua jina lingine: hati asili inabaki ilivyo.",
+    cleanFileOpen: "Faili hii imefunguliwa kwenye kichupo: chagua jina lingine, au ifunge kwanza.",
   },
   vi: {
     menuCleanScan: "Làm sạch bản quét…",
@@ -268,6 +278,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "Các trang đã được làm sạch nhưng không thể đọc lại văn bản: chưa cài đặt ngôn ngữ nhận dạng văn bản nào trong Windows.",
     cleanSuffix: "đã làm sạch",
     cleanSameFile: "Hãy chọn tên khác: bản gốc vẫn giữ nguyên.",
+    cleanFileOpen: "Tệp này đang mở trong một thẻ: hãy chọn tên khác hoặc đóng nó trước.",
   },
   ko: {
     menuCleanScan: "스캔 정리…",
@@ -292,6 +303,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "페이지는 정리했지만 텍스트를 다시 읽지 못했습니다. Windows에 텍스트 인식 언어가 설치되어 있지 않습니다.",
     cleanSuffix: "정리됨",
     cleanSameFile: "다른 이름을 선택하세요. 원본은 그대로 유지됩니다.",
+    cleanFileOpen: "이 파일은 탭에 열려 있습니다. 다른 이름을 선택하거나 먼저 닫으세요.",
   },
   zh: {
     menuCleanScan: "清理扫描件…",
@@ -316,6 +328,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "页面已清理，但无法重新识别文字：Windows 中未安装文字识别语言。",
     cleanSuffix: "已清理",
     cleanSameFile: "请选择其他名称：原文件保持不变。",
+    cleanFileOpen: "此文件已在标签页中打开：请选择其他名称，或先将其关闭。",
   },
   ja: {
     menuCleanScan: "スキャンをクリーンアップ…",
@@ -340,6 +353,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "ページはクリーンアップしましたが、テキストを読み直せませんでした。Windows にテキスト認識の言語がインストールされていません。",
     cleanSuffix: "クリーンアップ済み",
     cleanSameFile: "別の名前を選んでください。元のファイルはそのまま残ります。",
+    cleanFileOpen: "このファイルはタブで開かれています。別の名前を選ぶか、先に閉じてください。",
   },
   hi: {
     menuCleanScan: "स्कैन साफ़ करें…",
@@ -364,6 +378,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "पेज साफ़ कर दिए गए, लेकिन उनका टेक्स्ट फिर से नहीं पढ़ा जा सका: Windows में टेक्स्ट पहचान की कोई भाषा इंस्टॉल नहीं है।",
     cleanSuffix: "साफ़",
     cleanSameFile: "कोई दूसरा नाम चुनें: मूल फ़ाइल जैसी है वैसी रहेगी।",
+    cleanFileOpen: "यह फ़ाइल एक टैब में खुली है: कोई दूसरा नाम चुनें, या पहले इसे बंद करें।",
   },
   ar: {
     menuCleanScan: "تنظيف المسح الضوئي…",
@@ -388,6 +403,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "تم تنظيف الصفحات لكن تعذّرت قراءة نصها من جديد: لا توجد لغة للتعرّف على النص مثبتة في Windows.",
     cleanSuffix: "منظَّف",
     cleanSameFile: "اختر اسمًا آخر: يبقى الأصل كما هو.",
+    cleanFileOpen: "هذا الملف مفتوح في علامة تبويب: اختر اسمًا آخر أو أغلقه أولًا.",
   },
   bn: {
     menuCleanScan: "স্ক্যান পরিষ্কার করুন…",
@@ -412,6 +428,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "পৃষ্ঠাগুলো পরিষ্কার হয়েছে কিন্তু লেখা আবার পড়া যায়নি: Windows-এ লেখা শনাক্তকরণের কোনো ভাষা ইনস্টল নেই।",
     cleanSuffix: "পরিষ্কার",
     cleanSameFile: "অন্য একটি নাম বেছে নিন: মূল ফাইল যেমন আছে তেমনই থাকবে।",
+    cleanFileOpen: "এই ফাইলটি একটি ট্যাবে খোলা আছে: অন্য নাম বেছে নিন, বা আগে এটি বন্ধ করুন।",
   },
   ur: {
     menuCleanScan: "اسکین صاف کریں…",
@@ -436,6 +453,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "صفحات صاف کر دیے گئے لیکن ان کا متن دوبارہ نہیں پڑھا جا سکا: Windows میں متن پہچاننے کی کوئی زبان انسٹال نہیں ہے۔",
     cleanSuffix: "صاف شدہ",
     cleanSameFile: "کوئی اور نام منتخب کریں: اصل فائل جیسی ہے ویسی رہے گی۔",
+    cleanFileOpen: "یہ فائل ایک ٹیب میں کھلی ہے: کوئی اور نام منتخب کریں، یا پہلے اسے بند کریں۔",
   },
   mr: {
     menuCleanScan: "स्कॅन स्वच्छ करा…",
@@ -460,6 +478,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "पाने स्वच्छ केली पण त्यांचा मजकूर पुन्हा वाचता आला नाही: Windows मध्ये मजकूर ओळखण्याची कोणतीही भाषा स्थापित नाही.",
     cleanSuffix: "स्वच्छ",
     cleanSameFile: "दुसरे नाव निवडा: मूळ फाइल आहे तशीच राहील.",
+    cleanFileOpen: "ही फाइल एका टॅबमध्ये उघडी आहे: दुसरे नाव निवडा, किंवा आधी ती बंद करा.",
   },
   te: {
     menuCleanScan: "స్కాన్‌ను శుభ్రం చేయి…",
@@ -484,6 +503,7 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "పేజీలు శుభ్రం చేయబడ్డాయి కానీ వాటి వచనాన్ని మళ్లీ చదవలేకపోయింది: Windows లో వచన గుర్తింపు భాష ఏదీ ఇన్‌స్టాల్ కాలేదు.",
     cleanSuffix: "శుభ్రం",
     cleanSameFile: "మరో పేరు ఎంచుకోండి: అసలు ఫైల్ అలాగే ఉంటుంది.",
+    cleanFileOpen: "ఈ ఫైల్ ఒక ట్యాబ్‌లో తెరిచి ఉంది: మరో పేరు ఎంచుకోండి, లేదా ముందుగా దాన్ని మూసివేయండి.",
   },
   ta: {
     menuCleanScan: "ஸ்கேனைச் சுத்தம் செய்…",
@@ -508,5 +528,6 @@ export const CLEAN_TRANSLATIONS: Record<string, Partial<CleanStrings>> = {
     cleanNoText: "பக்கங்கள் சுத்தம் செய்யப்பட்டன, ஆனால் உரையை மீண்டும் படிக்க முடியவில்லை: Windows-இல் உரை அடையாளம் காணும் மொழி எதுவும் நிறுவப்படவில்லை.",
     cleanSuffix: "சுத்தம்",
     cleanSameFile: "வேறு பெயரைத் தேர்ந்தெடுக்கவும்: மூலக் கோப்பு அப்படியே இருக்கும்.",
+    cleanFileOpen: "இந்தக் கோப்பு ஒரு தாவலில் திறந்துள்ளது: வேறு பெயரைத் தேர்ந்தெடுக்கவும், அல்லது முதலில் அதை மூடவும்.",
   },
 };

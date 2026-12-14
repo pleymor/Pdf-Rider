@@ -1285,6 +1285,11 @@ async function runCleanup(): Promise<void> {
     showToast(t.cleanSameFile ?? "Choose another name: the original stays as it is.", true);
     return;
   }
+  // Written over a file open in a tab, the tab would keep showing the old pages.
+  if ([...docs.values()].some(d => samePath(d.filePath, out) || samePath(d.loadPath, out))) {
+    showToast(t.cleanFileOpen ?? "This file is open in a tab: choose another name, or close it first.", true);
+    return;
+  }
   const run = { ctrl: new AbortController(), session: `${tab.id}-${Date.now()}` };
   cleanRun = run;
   tab.cleaning = run.ctrl;
