@@ -994,13 +994,13 @@ export class PdfViewer {
     this.resizeObserver?.disconnect();
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
     this.destroyPageViews();
-    if (this.pdfDoc) {
-      await this.pdfDoc.destroy();
-      this.pdfDoc = null;
-    }
+    // Not loaded from now on (a load started meanwhile is not undone below).
+    const doc = this.pdfDoc;
+    this.pdfDoc = null;
     this._pageCount   = 0;
     this._currentPage = 1;
     this.pageDimensions = [];
+    if (doc) await doc.destroy();
   }
 
   // ── Backward-compat shims (removed in T016) ──────────────────────────────────

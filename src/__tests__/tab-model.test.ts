@@ -158,4 +158,16 @@ describe("TabModel", () => {
     // The visible tabs always stay loaded, even over the limit
     expect([...m.loaded(1)].sort()).toEqual(["d", "e"]);
   });
+
+  it("adds a tab behind the one in front when asked", () => {
+    const m = new TabModel();
+    m.add("a");
+    m.add("b", undefined, false);
+    expect(m.tabs).toEqual(["a", "b"]);
+    expect(m.active).toBe("a");
+    // An empty window shows it anyway
+    const e = new TabModel();
+    e.add("x", undefined, false);
+    expect(e.active).toBe("x");
+  });
 });

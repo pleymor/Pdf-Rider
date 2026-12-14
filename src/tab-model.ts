@@ -48,11 +48,12 @@ export class TabModel {
   has(id: string): boolean { return this.order.includes(id); }
 
   /** Adds a tab right after the active one (or at `index`) and shows it. */
-  add(id: string, index?: number): void {
-    if (this.has(id)) { this.activate(id); return; }
+  /** Adds a tab after the active one (or at `index`); `show`: it becomes the active tab. */
+  add(id: string, index?: number, show = true): void {
+    if (this.has(id)) { if (show) this.activate(id); return; }
     const at = index ?? (this.active ? this.order.indexOf(this.active) + 1 : this.order.length);
     this.order.splice(Math.max(0, Math.min(at, this.order.length)), 0, id);
-    this.activate(id);
+    if (show || !this.active) this.activate(id);
   }
 
   /**

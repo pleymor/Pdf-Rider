@@ -46,6 +46,8 @@ export class DocTab {
   view: ViewState = { scale: CSS_UNITS, rotation: 0, page: 1 };
   /** Scroll offset kept while the tab is hidden. */
   scrollTop = 0;
+  /** Closed: a load still under way must not ask anything for it. */
+  closed = false;
   /** The document is being opened. */
   loading: Promise<void> | null = null;
 

@@ -97,6 +97,8 @@ const docs = new Map<string, DocTab>();
 const noTab = new DocTab("", "");
 /** The tab the toolbar, menus and shortcuts act on (the focused pane's). */
 let cur: DocTab = noTab;
+/** The tab being presented: kept loaded, and the one the slideshow returns to. */
+let presenting: DocTab | null = null;
 let pendingSignature: string | null = null;
 /** Size the pending signature goes on the page at, in PDF points (keeps the image's proportions). */
 let pendingSignatureSize = signatureStampSize(0, 0);
@@ -288,9 +290,9 @@ async function syncView(): Promise<void> {
   renderTabs();
   refreshChrome();
 
-  const keep = model.loaded();
   for (const t of docs.values()) {
-    if (!keep.has(t.id) && t.viewer.isLoaded() && !t.loading) {
+    // Asked again each time: a tab may have been shown during an await.
+    if (!model.loaded().has(t.id) && t !== presenting && t.viewer.isLoaded() && !t.loading) {
       t.view = t.viewer.viewState;
       await t.viewer.close();
     }
@@ -427,10 +429,13 @@ async function closeOtherTabs(id: string): Promise<void> {
 
 /** Removes a tab without asking (closed, or moved to another window: then its file stays claimed). */
 async function discardTab(tab: DocTab, release = true): Promise<void> {
+  tab.closed = true;
   model.remove(tab.id);
   docs.delete(tab.id);
   if (release) void releaseFile(tab.id).catch(() => {});
   tab.scrollEl.remove();
+  // Let a load under way finish first, or its document would stay open.
+  if (tab.loading) await tab.loading.catch(() => {});
   await tab.viewer.close();
   await syncView();
   updateCloseGuard();
@@ -470,11 +475,13 @@ async function adoptTab(snapshot: unknown): Promise<void> {
   if (!DocTab.isSnapshot(snapshot)) return;
   const s: TabSnapshot = snapshot;
   if (docs.has(s.id)) { await activateTab(s.id); return; }
-  if (!(await confirmDiscardPages())) return;
-  pageManagerModal.close();
+  // The other window has already let it go: never refuse it. With page
+  // changes pending here, it waits behind the tab in front.
+  const busy = pageManagerModal.isOpen() && pageManagerModal.hasChanges();
+  if (!busy) pageManagerModal.close();
   const tab = DocTab.fromSnapshot(s);
   setupTab(tab);
-  model.add(tab.id);
+  model.add(tab.id, undefined, !busy);
   await syncView();
   updateCloseGuard();
 }
@@ -857,6 +864,7 @@ async function openDocument(tab: DocTab, path: string, asPath: string = path): P
     } catch (err: unknown) {
       const msg = String(err);
       if (!msg.includes("PasswordException") && !msg.includes("password")) throw err;
+      if (tab.closed) return false;
       const pw = window.prompt("This PDF is password-protected. Enter password:");
       if (pw === null) return false;
       try {
@@ -961,14 +969,16 @@ async function flattenFile(): Promise<void> {
 // ── Compress handler ──────────────────────────────────────────────────────────
 
 compressModal.onConfirm(async (level) => {
-  if (!cur.filePath) return;
+  // The tab in front may change while the dialog is open (a file from Explorer).
+  const path = cur.filePath;
+  if (!path) return;
   // A copy next to the original, "name - compressed.pdf", so the default
   // never replaces the original.
-  const suggested = compressedCopyPath(cur.filePath, tr().compressSuffix ?? "compressed");
+  const suggested = compressedCopyPath(path, tr().compressSuffix ?? "compressed");
   const out = await savePdfDialog(suggested, { inOriginalFolder: true });
   if (!out) return;
   try {
-    const result = await compressPdf(cur.filePath, out, level);
+    const result = await compressPdf(path, out, level);
     const fromMB = (result.originalBytes   / 1_048_576).toFixed(1);
     const toMB   = (result.compressedBytes / 1_048_576).toFixed(1);
     const pct    = result.originalBytes > 0
@@ -1023,14 +1033,15 @@ pageManagerModal.onConfirm(async (operations) => {
 });
 
 splitModal.onConfirm(async (req) => {
-  if (!cur.filePath) return;
+  const path = cur.filePath;
+  if (!path) return;
   const t = getTranslations(settingsModal.getSettings().language);
   try {
     const dir = await pickDirectoryDialog();
     if (!dir) return;
-    const fullName = await basename(cur.filePath);
+    const fullName = await basename(path);
     const stem = fullName.replace(/\.pdf$/i, "");
-    const created = await splitPdf(cur.filePath, dir, stem, req.ranges);
+    const created = await splitPdf(path, dir, stem, req.ranges);
     const tmpl = t.splitDoneToast ?? "Split into {n} file(s) in {dir}";
     showToast(tmpl.replace("{n}", String(created.length)).replace("{dir}", dir));
   } catch (err) {
@@ -1081,15 +1092,15 @@ printModal.setPageSource({
 });
 
 printModal.onConfirm(async (settings) => {
-  if (!cur.viewer.isLoaded() || !cur.filePath) return;
+  const tab = cur;
+  if (!tab.viewer.isLoaded() || !tab.filePath) return;
   try {
     if (isPdfPrinter(settings.printerName)) {
-      const out = await savePdfDialog(cur.filePath);
+      const path = tab.filePath;
+      const out = await savePdfDialog(path);
       if (!out) return;
       try {
         // The pages as shown: with the annotations and form values of the app.
-        const tab = cur;
-        const path = tab.filePath!;
         const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
         const source = await pdfToCopyForPrint(
           { filePath: path, displayFilePath: tab.displayFilePath, annotations: tab.store.getAll(), rotation: tab.viewer.rotation, formFields: fv },
@@ -1132,19 +1143,23 @@ function openSlideshowModal(from: "first" | "current"): void {
 }
 
 slideshowModal.onConfirm(req => {
-  const doc = cur.viewer.document;
+  const tab = cur;
+  const doc = tab.viewer.document;
   if (!doc) return;
+  presenting = tab;
   void slideshow.start({
     doc,
-    rotation: cur.viewer.rotation,
-    annotationsFor: page => cur.store.getForPage(page),
-    formValues: cur.formValues,
+    rotation: tab.viewer.rotation,
+    annotationsFor: page => tab.store.getForPage(page),
+    formValues: tab.formValues,
   }, req);
 });
 
-// Back in the cur.viewer on the page the slideshow ended on.
+// Back in the presented tab's viewer on the page the slideshow ended on.
 slideshow.onExit(page => {
-  if (cur.viewer.isLoaded()) cur.viewer.goToPage(page, "instant");
+  const tab = presenting;
+  presenting = null;
+  if (tab && docs.has(tab.id) && tab.viewer.isLoaded()) tab.viewer.goToPage(page, "instant");
 });
 
 // ── Welcome screen ────────────────────────────────────────────────────────────

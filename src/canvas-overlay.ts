@@ -731,6 +731,9 @@ export class CanvasOverlay {
   private onKeyDown = (e: KeyboardEvent): void => {
     // Only the document on screen reacts (other tabs keep their overlays).
     if (!this.container.isConnected || this.container.offsetParent === null) return;
+    // Side by side: only the pane in use answers (Delete, arrows…).
+    const pane = this.container.closest(".viewer-scroll");
+    if (pane?.parentElement?.classList.contains("split") && !pane.classList.contains("pane-focused")) return;
     // Don't intercept keys while the user is typing in a form field
     const tag = (document.activeElement as HTMLElement)?.tagName ?? "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" ||
