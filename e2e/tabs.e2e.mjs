@@ -7,7 +7,8 @@
 //
 //   node e2e/tabs.e2e.mjs        (or: npm run e2e:tabs)
 //
-// Env: CHROMIUM (browser binary; default: playwright-core's).
+// Env: CHROMIUM (browser binary; default: playwright-core's), SHOTS (folder
+// for screenshots of the tab bar and the split view).
 // Exit code 1 when a check fails.
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
@@ -176,6 +177,7 @@ try {
   v = await visibleScrollers();
   check(v.length === 2 && v[0].col !== v[1].col && v.every((x) => x.drawn > 0), `Ctrl+\\ shows two documents side by side, both drawn (${v.map((x) => `${x.col}:${x.drawn}`).join(" ")})`);
   check(await page.$eval("#panes", (e) => e.classList.contains("split")), "the panes are in split mode");
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "tabs-split.png") });
   const focusedBefore = await page.$eval(".viewer-scroll.pane-focused", (e) => e.dataset.tab);
   const widthsBefore = Object.fromEntries(v.map((x) => [x.tab, x.width]));
   await page.keyboard.press("Control+=");
@@ -219,6 +221,7 @@ try {
   t = await tabs();
   const dirtyTab = t.find((x) => x.active);
   check(dirtyTab.dirty, `a modified document shows the dot on its tab (${dirtyTab.name})`);
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "tabs-bar.png"), clip: { x: 0, y: 0, width: 1280, height: 120 } });
   await page.locator(".panes > .viewer-scroll:not([hidden])").first().focus();
   await page.keyboard.press("Control+w");
   await settle();

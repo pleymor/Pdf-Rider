@@ -333,7 +333,10 @@ svg { flex-shrink: 0; }
 }
 .tab:hover { background: var(--frame-hover); color: var(--frame-text); }
 .tab.shown { color: var(--frame-text); }
-.tab.active { background: var(--frame-raised); color: var(--frame-text); }
+/* The active tab joins the context bar below it (as in Edge). */
+.tab.active { background: var(--surface); color: var(--text); }
+.tab.active:hover { background: var(--surface); }
+.tab.active .tab-close:hover { background: var(--hover); }
 /* Split view: both shown tabs are marked; the active one is raised. */
 .tab.shown:not(.active)::after {
   content: "";
@@ -368,7 +371,7 @@ svg { flex-shrink: 0; }
 .tab.dirty:hover .tab-close svg, .tab.dirty:focus-within .tab-close svg { visibility: visible; }
 /* A narrow tab keeps only its close button when active. */
 .tab:not(.active) .tab-close { opacity: 0.85; }
-.tab.dragging { z-index: 2; background: var(--frame-raised); color: var(--frame-text); box-shadow: var(--shadow-flyout); transition: none; }
+.tab.dragging { z-index: 2; background: var(--surface); color: var(--text); box-shadow: var(--shadow-flyout); transition: none; }
 .tab.dragging.detaching { border-radius: 9px; opacity: 0.9; }
 .tab.insert-before { box-shadow: inset 2px 0 0 var(--focus-on-frame); }
 .tab.insert-after { box-shadow: inset -2px 0 0 var(--focus-on-frame); }
@@ -544,7 +547,7 @@ body.print-mode #tabstrip { visibility: hidden; }
 .pane-splitter { display: none; grid-column: 2; grid-row: 1; background: var(--stroke); cursor: col-resize; }
 .panes.split .pane-splitter { display: block; }
 .pane-splitter:hover { background: var(--stroke-strong); }
-.split-close {
+.panes .split-close {
   display: none;
   grid-column: 3;
   grid-row: 1;
@@ -558,7 +561,7 @@ body.print-mode #tabstrip { visibility: hidden; }
 }
 .panes.split .split-close { display: grid; }
 /* The pane the toolbar acts on. */
-.panes.split .viewer-scroll.pane-focused { box-shadow: inset 0 0 0 2px var(--accent-tint, var(--focus)); }
+.panes.split .viewer-scroll.pane-focused { box-shadow: inset 0 0 0 2px var(--brand); }
 /* A dragged tab over the right part of the document: it opens there. */
 .panes.split-hint::after {
   content: "";
