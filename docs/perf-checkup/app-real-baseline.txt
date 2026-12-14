@@ -1,0 +1,64 @@
+
+## real-1 (15.2 MiB) — 3 pages (real app, WebView2)
+cold launch → page 1 drawn: 739 ms (runs 739/719); WebView2 navigation started at 283 ms
+second window (app already open) → page 1 drawn: 547 ms, WebView2 navigation at 105 ms (runs 538/547)
+scroll 1500 px/s (DPR 1, 1280×800): 3 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+scroll 6000 px/s (DPR 1, 1280×800): 3 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+WebView2 working set: 424 MiB after open → 468 MiB after scrolling
+
+## real-2 (15.2 MiB) — 3 pages (real app, WebView2)
+cold launch → page 1 drawn: 733 ms (runs 733/721); WebView2 navigation started at 279 ms
+second window (app already open) → page 1 drawn: 531 ms, WebView2 navigation at 105 ms (runs 531/530)
+scroll 1500 px/s (DPR 1, 1280×800): 3 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+scroll 6000 px/s (DPR 1, 1280×800): 3 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+WebView2 working set: 416 MiB after open → 460 MiB after scrolling
+
+## real-3 (0.4 MiB) — 2 pages (real app, WebView2)
+cold launch → page 1 drawn: 561 ms (runs 561/559); WebView2 navigation started at 268 ms
+second window (app already open) → page 1 drawn: 391 ms, WebView2 navigation at 103 ms (runs 378/391)
+scroll 1500 px/s (DPR 1, 1280×800): 2 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+scroll 6000 px/s (DPR 1, 1280×800): 2 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+WebView2 working set: 413 MiB after open → 443 MiB after scrolling
+
+## real-4 (0.2 MiB) — 1 pages (real app, WebView2)
+cold launch → page 1 drawn: 561 ms (runs 561/554); WebView2 navigation started at 265 ms
+second window (app already open) → page 1 drawn: 378 ms, WebView2 navigation at 103 ms (runs 370/378)
+WebView2 working set: 400 MiB after open → 422 MiB after scrolling
+
+## real-5 (0.2 MiB) — 3 pages (real app, WebView2)
+cold launch → page 1 drawn: 560 ms (runs 540/560); WebView2 navigation started at 265 ms
+second window (app already open) → page 1 drawn: 369 ms, WebView2 navigation at 102 ms (runs 367/369)
+scroll 1500 px/s (DPR 1, 1280×800): 3 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+scroll 6000 px/s (DPR 1, 1280×800): 3 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+WebView2 working set: 401 MiB after open → 434 MiB after scrolling
+
+## real-6 (0.2 MiB) — 3 pages (real app, WebView2)
+cold launch → page 1 drawn: 552 ms (runs 531/552); WebView2 navigation started at 271 ms
+second window (app already open) → page 1 drawn: 370 ms, WebView2 navigation at 104 ms (runs 370/360)
+scroll 1500 px/s (DPR 1, 1280×800): 3 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+scroll 6000 px/s (DPR 1, 1280×800): 3 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+WebView2 working set: 405 MiB after open → 437 MiB after scrolling
+
+## real-7 (0.1 MiB) — 1 pages (real app, WebView2)
+cold launch → page 1 drawn: 577 ms (runs 577/567); WebView2 navigation started at 271 ms
+second window (app already open) → page 1 drawn: 400 ms, WebView2 navigation at 106 ms (runs 395/400)
+WebView2 working set: 418 MiB after open → 434 MiB after scrolling
+
+## real-8 (0.1 MiB) — 8 pages (real app, WebView2)
+cold launch → page 1 drawn: 528 ms (runs 519/528); WebView2 navigation started at 262 ms
+second window (app already open) → page 1 drawn: 358 ms, WebView2 navigation at 103 ms (runs 358/349)
+scroll 1500 px/s (DPR 1, 1280×800): 8 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+scroll 6000 px/s (DPR 1, 1280×800): 8 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+WebView2 working set: 400 MiB after open → 452 MiB after scrolling
+
+## real-9 (0.1 MiB) — 1 pages (real app, WebView2)
+cold launch → page 1 drawn: 539 ms (runs 529/539); WebView2 navigation started at 264 ms
+second window (app already open) → page 1 drawn: 359 ms, WebView2 navigation at 102 ms (runs 351/359)
+WebView2 working set: 406 MiB after open → 424 MiB after scrolling
+
+## real-10 (0.0 MiB) — 2 pages (real app, WebView2)
+cold launch → page 1 drawn: 558 ms (runs 558/532); WebView2 navigation started at 264 ms
+second window (app already open) → page 1 drawn: 369 ms, WebView2 navigation at 105 ms (runs 369/367)
+scroll 1500 px/s (DPR 1, 1280×800): 2 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+scroll 6000 px/s (DPR 1, 1280×800): 2 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+WebView2 working set: 404 MiB after open → 434 MiB after scrolling

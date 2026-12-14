@@ -1,0 +1,32 @@
+perfProto set: {"worker":true,"lazySizes":true,"skipClear":true,"imageDecoder":true,"prefetch":true,"deferLayers":true,"release":true}
+## real-1 (15.2 MiB) — 3 pages (real app, WebView2)
+cold launch → page 1 drawn: 685 ms (runs 685/674/728); WebView2 navigation started at 267 ms
+second window (app already open) → page 1 drawn: 516 ms, WebView2 navigation at 103 ms (runs 505/516/518)
+## real-2 (15.2 MiB) — 3 pages (real app, WebView2)
+cold launch → page 1 drawn: 691 ms (runs 697/691/678); WebView2 navigation started at 263 ms
+second window (app already open) → page 1 drawn: 504 ms, WebView2 navigation at 101 ms (runs 504/505/501)
+## real-3 (0.4 MiB) — 2 pages (real app, WebView2)
+cold launch → page 1 drawn: 601 ms (runs 601/558/973); WebView2 navigation started at 290 ms
+second window (app already open) → page 1 drawn: 385 ms, WebView2 navigation at 104 ms (runs 369/385/555)
+## real-4 (0.2 MiB) — 1 pages (real app, WebView2)
+cold launch → page 1 drawn: 543 ms (runs 543/531/597); WebView2 navigation started at 267 ms
+second window (app already open) → page 1 drawn: 366 ms, WebView2 navigation at 108 ms (runs 349/390/366)
+## real-5 (0.2 MiB) — 3 pages (real app, WebView2)
+cold launch → page 1 drawn: 539 ms (runs 537/614/539); WebView2 navigation started at 273 ms
+second window (app already open) → page 1 drawn: 392 ms, WebView2 navigation at 114 ms (runs 404/392/375)
+## real-6 (0.2 MiB) — 3 pages (real app, WebView2)
+cold launch → page 1 drawn: 590 ms (runs 590/641/551); WebView2 navigation started at 289 ms
+second window (app already open) → page 1 drawn: 421 ms, WebView2 navigation at 127 ms (runs 463/421/336)
+## real-7 (0.1 MiB) — 1 pages (real app, WebView2)
+cold launch → page 1 drawn: 558 ms (runs 560/558/558); WebView2 navigation started at 264 ms
+second window (app already open) → page 1 drawn: 383 ms, WebView2 navigation at 104 ms (runs 383/386/375)
+## real-8 (0.1 MiB) — 8 pages (real app, WebView2)
+cold launch → page 1 drawn: 567 ms (runs 534/1013/567); WebView2 navigation started at 288 ms
+second window (app already open) → page 1 drawn: 376 ms, WebView2 navigation at 111 ms (runs 378/370/376)
+## real-9 (0.1 MiB) — 1 pages (real app, WebView2)
+cold launch → page 1 drawn: 515 ms (runs 535/507/515); WebView2 navigation started at 265 ms
+second window (app already open) → page 1 drawn: 341 ms, WebView2 navigation at 105 ms (runs 345/341/332)
+## real-10 (0.0 MiB) — 2 pages (real app, WebView2)
+cold launch → page 1 drawn: 530 ms (runs 530/542/522); WebView2 navigation started at 266 ms
+second window (app already open) → page 1 drawn: 342 ms, WebView2 navigation at 103 ms (runs 337/346/342)
+perfProto removed

@@ -1,0 +1,59 @@
+
+## invoice-1p.pdf — 1 pages (real app, WebView2)
+cold launch → page 1 drawn: 503 ms (runs 490/503/510); WebView2 navigation started at 261 ms
+  resources (last cold run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 407→402, invoice-1p.pdf 455→456
+second window (app already open) → page 1 drawn: 327 ms, WebView2 navigation at 103 ms (runs 321/338/327)
+  resources (last warm run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 232→226, invoice-1p.pdf 275→277
+WebView2 working set: 395 MiB after open → 413 MiB after scrolling
+
+## text-30p.pdf — 30 pages (real app, WebView2)
+cold launch → page 1 drawn: 524 ms (runs 537/516/524); WebView2 navigation started at 264 ms
+  resources (last cold run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 411→402, text-30p.pdf 458→460
+second window (app already open) → page 1 drawn: 329 ms, WebView2 navigation at 101 ms (runs 329/327/339)
+  resources (last warm run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 227→223, text-30p.pdf 271→273
+scroll 1500 px/s (DPR 1, 1280×800): 12 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+scroll 6000 px/s (DPR 1, 1280×800): 30 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+WebView2 working set: 403 MiB after open → 546 MiB after scrolling
+
+## text-200p.pdf — 200 pages (real app, WebView2)
+cold launch → page 1 drawn: 579 ms (runs 592/579/572); WebView2 navigation started at 261 ms
+  resources (last cold run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 408→403, text-200p.pdf 453→459
+second window (app already open) → page 1 drawn: 385 ms, WebView2 navigation at 101 ms (runs 384/408/385)
+  resources (last warm run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 233→229, text-200p.pdf 276→281
+scroll 1500 px/s (DPR 1, 1280×800): 12 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+scroll 6000 px/s (DPR 1, 1280×800): 43 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+WebView2 working set: 427 MiB after open → 629 MiB after scrolling
+
+## text-1000p.pdf — 1000 pages (real app, WebView2)
+cold launch → page 1 drawn: 996 ms (runs 1066/991/996); WebView2 navigation started at 260 ms
+  resources (last cold run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 421→417, text-1000p.pdf 467→495
+second window (app already open) → page 1 drawn: 827 ms, WebView2 navigation at 101 ms (runs 827/825/839)
+  resources (last warm run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 261→256, text-1000p.pdf 303→332
+scroll 1500 px/s (DPR 1, 1280×800): 12 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+scroll 6000 px/s (DPR 1, 1280×800): 43 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+WebView2 working set: 509 MiB after open → 812 MiB after scrolling
+
+## scan-20p.pdf — 20 pages (real app, WebView2)
+cold launch → page 1 drawn: 1088 ms (runs 1198/1086/1088); WebView2 navigation started at 260 ms
+  resources (last cold run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 414→408, scan-20p.pdf 460→680
+second window (app already open) → page 1 drawn: 902 ms, WebView2 navigation at 101 ms (runs 900/912/902)
+  resources (last warm run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 262→257, scan-20p.pdf 306→526
+scroll 1500 px/s (DPR 1, 1280×800): 12 pages entered, latency median 176 / p95 611 / max 611 ms, blank page in 30 % of frames, long tasks 0 (0 ms)
+scroll 6000 px/s (DPR 1, 1280×800): 20 pages entered, latency median 273 / p95 273 / max 273 ms, blank page in 41 % of frames, long tasks 0 (0 ms)
+WebView2 working set: 626 MiB after open → 594 MiB after scrolling
+
+## a0-vector.pdf — 1 pages (real app, WebView2)
+cold launch → page 1 drawn: 640 ms (runs 640/632/665); WebView2 navigation started at 262 ms
+  resources (last cold run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 397→391, a0-vector.pdf 444→448
+second window (app already open) → page 1 drawn: 460 ms, WebView2 navigation at 101 ms (runs 460/476/457)
+  resources (last warm run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 234→229, a0-vector.pdf 277→282
+WebView2 working set: 478 MiB after open → 491 MiB after scrolling
+
+## annotated-200p.pdf — 200 pages (real app, WebView2)
+cold launch → page 1 drawn: 572 ms (runs 577/571/572); WebView2 navigation started at 258 ms
+  resources (last cold run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 417→412, %TEMP%\pdf-rider-display-annotated-200p.pdf 462→468
+second window (app already open) → page 1 drawn: 411 ms, WebView2 navigation at 100 ms (runs 392/440/411)
+  resources (last warm run, ms from spawn): pdf.worker.min-yatZIOMy.mjs 240→235, %TEMP%\pdf-rider-display-annotated-200p.pdf 283→288
+scroll 1500 px/s (DPR 1, 1280×800): 12 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+scroll 6000 px/s (DPR 1, 1280×800): 43 pages entered, latency median 0 / p95 0 / max 0 ms, blank page in 0 % of frames, long tasks 0 (0 ms)
+WebView2 working set: 426 MiB after open → 624 MiB after scrolling

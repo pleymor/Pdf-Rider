@@ -1,0 +1,260 @@
+diff --git a/src/pdf-viewer.ts b/src/pdf-viewer.ts
+index 3e6d0cb..ee413c5 100644
+--- a/src/pdf-viewer.ts
++++ b/src/pdf-viewer.ts
+@@ -10,6 +10,17 @@ import { openUrl } from "./tauri-bridge";
+ 
+ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+ 
++// PERF PROTOTYPES (docs/perf-checkup.md) — each one is off unless switched on
++// by globalThis.__PROTO or localStorage "perfProto" (JSON), to measure it alone.
++type Proto = { worker?: boolean; lazySizes?: boolean; imageDecoder?: boolean; queue?: boolean; deferLayers?: boolean; release?: boolean; prefetch?: boolean; skipClear?: boolean; parallelAnnots?: boolean };
++export const PROTO: Proto = (() => {
++  try {
++    return (globalThis as unknown as { __PROTO?: Proto }).__PROTO ?? JSON.parse(localStorage.getItem("perfProto") ?? "{}");
++  } catch { return {}; }
++})();
++// [worker] one pdf.js worker, started with the app and reused by every document.
++const sharedWorker = PROTO.worker ? new pdfjs.PDFWorker() : null;
++
+ // ── Pure layout functions (exported for unit tests) ───────────────────────────
+ 
+ const MAX_COLUMNS = 3;
+@@ -60,6 +71,11 @@ export class PdfPageView {
+   private formLayer: HTMLElement;
+   private annotationCanvas: HTMLCanvasElement;
+   private _viewport: PageViewport | null = null;
++  private renderTask: { cancel(): void } | null = null;
++  private layerToken = 0;
++
++  /** [queue] stops an in-flight pdf.js render (the page left the viewport). */
++  cancelRender(): void { this.renderTask?.cancel(); }
+ 
+   constructor(pageNum: number, toolState: ActiveToolState) {
+     this.pageNum = pageNum;
+@@ -123,7 +139,9 @@ export class PdfPageView {
+       buf.height = Math.floor(viewport.height * dpr);
+       const bufCtx = buf.getContext("2d")!;
+       const transform = dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined;
+-      await page.render({ canvasContext: bufCtx, viewport, transform, annotationMode: AnnotationMode.ENABLE_FORMS }).promise;
++      const task = page.render({ canvasContext: bufCtx, viewport, transform, annotationMode: AnnotationMode.ENABLE_FORMS });
++      this.renderTask = task;
++      try { await task.promise; } finally { this.renderTask = null; }
+ 
+       // Atomic swap: resize + blit in one synchronous block.
+       this.canvas.width  = buf.width;
+@@ -141,19 +159,32 @@ export class PdfPageView {
+       // Snap wrapper to actual rendered size
+       this.setPlaceholderSize(viewport.width, viewport.height);
+ 
+-      // Build overlay layers (text first — link layer scans text spans)
+-      await this.buildTextLayer(page, viewport);
+-      await this.buildLinkLayer(page, viewport);
+-      await this.buildFormLayer(page, viewport, formValues, onFormChange);
+-
+-      // Sync annotation overlay
+-      this.overlay.syncToPage(
+-        this.pageNum,
+-        scale,
+-        viewport.height / scale,
+-        store.getForPage(this.pageNum),
+-        viewport
+-      );
++      const layers = async () => {
++        // Build overlay layers (text first — link layer scans text spans)
++        await this.buildTextLayer(page, viewport);
++        await this.buildLinkLayer(page, viewport);
++        await this.buildFormLayer(page, viewport, formValues, onFormChange);
++
++        // Sync annotation overlay
++        this.overlay.syncToPage(
++          this.pageNum,
++          scale,
++          viewport.height / scale,
++          store.getForPage(this.pageNum),
++          viewport
++        );
++      };
++      if (PROTO.deferLayers) {
++        // [deferLayers] the page is shown; text, links and forms follow when
++        // the main thread and the worker have nothing more urgent to do.
++        this.overlay.syncToPage(this.pageNum, scale, viewport.height / scale, store.getForPage(this.pageNum), viewport);
++        const token = ++this.layerToken;
++        const idle = (globalThis as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback
++          ?? ((cb: () => void) => setTimeout(cb, 50));
++        idle(() => { if (token === this.layerToken && this.rendered) void layers(); }, { timeout: 1000 });
++      } else {
++        await layers();
++      }
+ 
+       this.renderedScale    = scale;
+       this.renderedRotation = rotation;
+@@ -166,7 +197,17 @@ export class PdfPageView {
+ 
+   /** Remove rendered content while preserving placeholder dimensions. */
+   clear(): void {
++    // [skipClear] nothing drawn, nothing to clear (the first observer callback
++    // reports every page of the document as not intersecting).
++    if (PROTO.skipClear && !this.rendered && !this.rendering && this.canvas.width === 300) return;
++    this.layerToken++;
+     const ctx = this.canvas.getContext("2d");
++    if (PROTO.release) {
++      // [release] give the pixels back: a cleared page keeps no backing store.
++      this.canvas.width = 0; this.canvas.height = 0;
++      this.annotationCanvas.width = 0; this.annotationCanvas.height = 0;
++      this.renderedScale = NaN;
++    } else
+     if (ctx) ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+     this.textLayer.innerHTML  = "";
+     this.linkLayer.innerHTML  = "";
+@@ -598,13 +639,27 @@ export class PdfViewer {
+     this.observer?.disconnect();
+     if (this._scrollHandler) { this.scrollEl.removeEventListener("scroll", this._scrollHandler); this._scrollHandler = null; }
+ 
+-    const loadingTask = pdfjs.getDocument(password ? { url, password } : { url });
++    const opts: Parameters<typeof pdfjs.getDocument>[0] & object = password ? { url, password } : { url };
++    if (sharedWorker) (opts as { worker?: unknown }).worker = sharedWorker;
++    if (PROTO.imageDecoder) (opts as { isImageDecoderSupported?: boolean }).isImageDecoderSupported = true;
++    const loadingTask = pdfjs.getDocument(opts);
+     this.pdfDoc = await loadingTask.promise;
+     this._pageCount   = this.pdfDoc.numPages;
+     this._currentPage = 1;
+     this._focusedPage = 1;
+     this._rotation    = 0;
+ 
++    if (PROTO.lazySizes) {
++      // [lazySizes] lay out every page at page 1's size, show the document,
++      // then read the real sizes in the background and fix the ones that differ.
++      const p1 = await this.pdfDoc.getPage(1);
++      const vp1 = p1.getViewport({ scale: 1.0 });
++      this.pageDimensions = Array.from({ length: this._pageCount }, () => ({ width: vp1.width, height: vp1.height }));
++      this.buildLayout();
++      this.setupResizeObserver();
++      void this._readRealSizes(this.pdfDoc);
++      return;
++    }
+     // Pre-fetch page dimensions (T010)
+     this.pageDimensions = [];
+     for (let i = 1; i <= this._pageCount; i++) {
+@@ -617,10 +672,25 @@ export class PdfViewer {
+     this.setupResizeObserver();
+   }
+ 
++  private async _readRealSizes(doc: PDFDocumentProxy): Promise<void> {
++    const changed: number[] = [];
++    for (let i = 2; i <= this._pageCount; i++) {
++      if (this.pdfDoc !== doc) return;
++      const vp = (await doc.getPage(i)).getViewport({ scale: 1.0 });
++      const d = this.pageDimensions[i - 1];
++      if (Math.abs(d.width - vp.width) > 0.5 || Math.abs(d.height - vp.height) > 0.5) {
++        this.pageDimensions[i - 1] = { width: vp.width, height: vp.height };
++        changed.push(i);
++      }
++    }
++    if (changed.length && this.pdfDoc === doc) this.reflow();
++  }
++
+   // ── Layout (T011 + T018-T019) ────────────────────────────────────────────────
+ 
+   buildLayout(): void {
+     this.observer?.disconnect();
++    this.visible.clear();
+     if (this._scrollHandler) { this.scrollEl.removeEventListener("scroll", this._scrollHandler); this._scrollHandler = null; }
+     this.scrollEl.innerHTML = "";
+     this.pageViews = [];
+@@ -668,6 +738,22 @@ export class PdfViewer {
+           .map(e => parseInt((e.target as HTMLElement).dataset.page ?? "0"))
+           .filter(Boolean);
+ 
++        if (PROTO.release) {
++          // [release] track what intersects, and clear every drawn page more
++          // than 2 pages away from it (not only the ones leaving right now).
++          for (const e of entries) {
++            const n = parseInt((e.target as HTMLElement).dataset.page ?? "0");
++            if (e.isIntersecting) this.visible.add(n); else this.visible.delete(n);
++          }
++          if (this.visible.size) {
++            const lo = Math.min(...this.visible) - 2, hi = Math.max(...this.visible) + 2;
++            for (const v of this.pageViews) {
++              if ((v.rendered || v.rendering) && (v.pageNum < lo || v.pageNum > hi)) {
++                this.queue.delete(v); v.cancelRender(); v.clear();
++              }
++            }
++          }
++        }
+         for (const entry of entries) {
+           const pageNum  = parseInt((entry.target as HTMLElement).dataset.page ?? "0");
+           const pageView = this.pageViews[pageNum - 1];
+@@ -681,12 +767,13 @@ export class PdfViewer {
+             const minV = Math.min(...(visiblePages.length > 0 ? visiblePages : [pageNum]));
+             const maxV = Math.max(...(visiblePages.length > 0 ? visiblePages : [pageNum]));
+             if (pageNum < minV - 2 || pageNum > maxV + 2) {
++              if (PROTO.queue) { this.queue.delete(pageView); pageView.cancelRender(); }
+               pageView.clear();
+             }
+           }
+         }
+       },
+-      { root: this.scrollEl, rootMargin: "200px 0px" }
++      { root: this.scrollEl, rootMargin: PROTO.prefetch ? "100% 0px" : "200px 0px" }
+     );
+ 
+     for (const pv of this.pageViews) this.observer.observe(pv.wrapper);
+@@ -727,18 +814,49 @@ export class PdfViewer {
+     }
+   }
+ 
++  // [queue] at most 2 renders at once, nearest to the viewport first.
++  private queue = new Set<PdfPageView>();
++  private visible = new Set<number>();
++  private active = 0;
++  private _pump(): void {
++    while (this.active < 2 && this.queue.size) {
++      const s = this.scrollEl.getBoundingClientRect();
++      const mid = (s.top + s.bottom) / 2;
++      let best: PdfPageView | null = null, bestD = Infinity;
++      for (const v of this.queue) {
++        const r = v.wrapper.getBoundingClientRect();
++        const d = r.bottom < s.top ? s.top - r.bottom : r.top > s.bottom ? r.top - s.bottom : -Math.abs((r.top + r.bottom) / 2 - mid) / 1e6;
++        if (d < bestD) { bestD = d; best = v; }
++      }
++      this.queue.delete(best!);
++      if (best!.rendered || best!.rendering) continue;
++      this.active++;
++      void this._doRender(best!).finally(() => { this.active--; this._pump(); });
++    }
++  }
++
+   private async _renderPage(pageView: PdfPageView): Promise<void> {
++    if (PROTO.queue) { this.queue.add(pageView); this._pump(); return; }
++    return this._doRender(pageView);
++  }
++
++  private async _doRender(pageView: PdfPageView): Promise<void> {
+     if (!this.pdfDoc) return;
+     const expectedScale    = this._scale;
+     const expectedRotation = this._rotation;
+-    await pageView.render(
+-      this.pdfDoc,
+-      expectedScale,
+-      expectedRotation,
+-      this._store,
+-      this._formValues,
+-      this._onFormChange
+-    );
++    try {
++      await pageView.render(
++        this.pdfDoc,
++        expectedScale,
++        expectedRotation,
++        this._store,
++        this._formValues,
++        this._onFormChange
++      );
++    } catch (e) {
++      if ((e as Error)?.name === "RenderingCancelledException") return;
++      throw e;
++    }
+     // If scale/rotation changed while this render was running (e.g. the user
+     // zoomed again before the previous render finished), the render that just
+     // completed used a stale scale and its setPlaceholderSize() call left the
