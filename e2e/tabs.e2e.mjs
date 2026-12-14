@@ -8,7 +8,8 @@
 //   node e2e/tabs.e2e.mjs        (or: npm run e2e:tabs)
 //
 // Env: CHROMIUM (browser binary; default: playwright-core's), SHOTS (folder
-// for screenshots of the tab bar and the split view).
+// for screenshots of the tab bar and the split view), THEME (dark, the
+// default, or light).
 // Exit code 1 when a check fails.
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
@@ -52,7 +53,7 @@ const path = (n) => `${DIR}${n}.pdf`;
 // The fake Rust side, installed before the app's scripts run.
 function fakeTauri() {
   // English interface (the app defaults to French).
-  try { localStorage.setItem("pdf-rider-settings", JSON.stringify({ language: "en" })); } catch {}
+  try { localStorage.setItem("pdf-rider-settings", JSON.stringify({ language: "en", theme: window.__E2E_THEME || "dark" })); } catch {}
   const cbs = new Map();
   const listeners = new Map();
   let next = 1;
@@ -125,6 +126,8 @@ try {
     const body = PDFS[p.split("\\").pop().toLowerCase()];
     return body ? r.fulfill({ body, contentType: "application/pdf" }) : r.fulfill({ status: 404 });
   });
+  // THEME=light: screenshots of the light theme
+  await page.addInitScript((theme) => { window.__E2E_THEME = theme; }, process.env.THEME || "dark");
   await page.addInitScript(fakeTauri);
   await page.goto(`${base}index.html`);
   await page.waitForSelector("#tabstrip .tab-add");

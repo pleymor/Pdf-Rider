@@ -570,7 +570,7 @@ body.print-mode #tabstrip { visibility: hidden; }
   right: 0;
   bottom: 0;
   width: 35%;
-  background: var(--accent-tint, rgba(179, 19, 61, 0.12));
+  background: var(--brand-tint);
   border-left: 2px solid var(--focus);
   pointer-events: none;
   z-index: 6;
