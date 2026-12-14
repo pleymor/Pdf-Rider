@@ -1,12 +1,4 @@
 use std::process::Command;
-use tauri::State;
-
-use crate::AppState;
-
-#[tauri::command]
-pub fn get_startup_args(state: State<AppState>) -> crate::StartupArgs {
-    state.startup_args.lock().unwrap().clone()
-}
 
 #[tauri::command]
 pub fn check_pdf_association() -> bool {

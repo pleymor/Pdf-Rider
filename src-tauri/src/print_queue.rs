@@ -2,9 +2,10 @@
 //!
 //! Explorer's "Print" verb (`--print "%1"`; MultiSelectModel=Document in the
 //! MSIX manifest, Player in the registry of the portable/installer build)
-//! starts one process per selected file. In `--print` mode the single-instance plugin
-//! forwards the files of every later process to the first one, which prints
-//! them one after another, then closes the queue and exits.
+//! starts one process per selected file. The single-instance plugin forwards
+//! the command line of every later process to the first one (see
+//! `app_windows`): files to print join the running print session, or start a
+//! new one in a print window, which prints them one after another, then closes.
 
 use std::collections::VecDeque;
 use std::path::Path;
@@ -12,11 +13,10 @@ use std::path::Path;
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartupArgs {
-    /// File to open (normal mode).
-    pub file_path: Option<String>,
+    /// Files to open in tabs (normal mode).
+    pub open_files: Vec<String>,
     pub should_print: bool,
     /// Files to print (`--print a.pdf b.pdf …`).
-    #[serde(skip)]
     pub print_files: Vec<String>,
 }
 
@@ -27,15 +27,11 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I, cwd: &Path) -> Startu
         if arg == "--print" {
             out.should_print = true;
         } else if !arg.starts_with("--") && !arg.trim().is_empty() {
-            let path = absolute(&arg, cwd);
-            if out.file_path.is_none() {
-                out.file_path = Some(path.clone());
-            }
-            out.print_files.push(path);
+            out.print_files.push(absolute(&arg, cwd));
         }
     }
     if !out.should_print {
-        out.print_files.clear();
+        out.open_files = std::mem::take(&mut out.print_files);
     }
     out
 }
@@ -52,28 +48,33 @@ fn absolute(arg: &str, cwd: &Path) -> String {
 #[derive(Debug, Default)]
 pub struct PrintQueue {
     pending: VecDeque<String>,
-    closed: bool,
+    /// A print window is printing the queue.
+    active: bool,
 }
 
 /// What to do with files handed over by another `--print` process.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Handover {
+    /// The running print session prints them too.
     Queued,
-    /// This session already finished: print them in a new process.
-    Relaunch(Vec<String>),
+    /// No session is running: open a print window, it prints them.
+    Start,
 }
 
 impl PrintQueue {
+    /// The queue of a session that starts with `files` (none: no session).
     pub fn new(files: Vec<String>) -> Self {
-        Self { pending: files.into(), closed: false }
+        let active = !files.is_empty();
+        Self { pending: files.into(), active }
     }
 
     pub fn hand_over(&mut self, files: Vec<String>) -> Handover {
-        if self.closed {
-            Handover::Relaunch(files)
-        } else {
-            self.pending.extend(files);
+        self.pending.extend(files);
+        if self.active {
             Handover::Queued
+        } else {
+            self.active = true;
+            Handover::Start
         }
     }
 
@@ -81,14 +82,20 @@ impl PrintQueue {
         self.pending.drain(..).collect()
     }
 
-    /// Returns the files that arrived meanwhile; when there are none, closes
-    /// the queue so nothing handed over later can be lost.
+    /// Returns the files that arrived meanwhile; when there are none, ends
+    /// the session: files handed over later start a new one.
     pub fn finish(&mut self) -> Vec<String> {
         let rest = self.take();
         if rest.is_empty() {
-            self.closed = true;
+            self.active = false;
         }
         rest
+    }
+
+    /// The print window closed before the end: drop what it had not printed.
+    pub fn abort(&mut self) {
+        self.pending.clear();
+        self.active = false;
     }
 }
 
@@ -102,8 +109,8 @@ mod tests {
 
     #[test]
     fn open_mode_keeps_the_file() {
-        let a = parse_args(args(&["C:\\a.pdf"]), Path::new(""));
-        assert_eq!(a.file_path.as_deref(), Some("C:\\a.pdf"));
+        let a = parse_args(args(&["C:\\a.pdf", "C:\\b.pdf"]), Path::new(""));
+        assert_eq!(a.open_files, args(&["C:\\a.pdf", "C:\\b.pdf"]));
         assert!(!a.should_print);
         assert!(a.print_files.is_empty());
     }
@@ -135,9 +142,22 @@ mod tests {
         assert_eq!(q.finish(), args(&["b", "c"]));
         assert_eq!(q.hand_over(args(&["d"])), Handover::Queued);
         assert_eq!(q.take(), args(&["d"]));
-        // Nothing left: the queue closes, later files go to a new process
+        // Nothing left: the session ends, later files start a new one
         assert!(q.finish().is_empty());
-        assert_eq!(q.hand_over(args(&["e"])), Handover::Relaunch(args(&["e"])));
+        assert_eq!(q.hand_over(args(&["e"])), Handover::Start);
+        assert_eq!(q.hand_over(args(&["f"])), Handover::Queued);
+        assert_eq!(q.take(), args(&["e", "f"]));
+    }
+
+    #[test]
+    fn no_session_until_files_arrive() {
+        let mut q = PrintQueue::new(vec![]);
+        assert_eq!(q.hand_over(args(&["a"])), Handover::Start);
+        assert!(!PrintQueue::new(args(&["a"])).hand_over(args(&["b"])).eq(&Handover::Start));
+        let mut q = PrintQueue::new(args(&["a"]));
+        q.abort();
+        assert!(q.take().is_empty());
+        assert_eq!(q.hand_over(args(&["b"])), Handover::Start);
     }
 }
 
@@ -151,22 +171,4 @@ pub fn take_print_jobs(state: tauri::State<crate::AppState>) -> Vec<String> {
 #[tauri::command]
 pub fn finish_print_session(state: tauri::State<crate::AppState>) -> Vec<String> {
     state.print_queue.lock().unwrap().finish()
-}
-
-/// Single-instance callback: `argv` is the full command line of a later
-/// `--print` process (executable first), `cwd` its working directory.
-pub fn on_handover<R: tauri::Runtime>(app: &tauri::AppHandle<R>, argv: Vec<String>, cwd: String) {
-    use tauri::Manager;
-    let files = parse_args(argv.into_iter().skip(1), Path::new(&cwd)).print_files;
-    if files.is_empty() {
-        return;
-    }
-    let state = app.state::<crate::AppState>();
-    let handover = state.print_queue.lock().unwrap().hand_over(files);
-    if let Handover::Relaunch(files) = handover {
-        // This session is shutting down: print them in a fresh process
-        if let Ok(exe) = std::env::current_exe() {
-            let _ = std::process::Command::new(exe).arg("--print").args(files).spawn();
-        }
-    }
 }
