@@ -196,9 +196,11 @@ try {
   // Text selection in the split view: each page has one text layer (a layer
   // left over or built twice would paint a second highlight), and selecting
   // the text of the first page of each pane paints one even highlight that
-  // keeps the text visible. The selection is set with a range: in this page
-  // a mouse drag in a pane does not always extend the selection under
-  // headless Chromium (on main too); e2e:selection covers mouse selections.
+  // keeps the text visible. The selection is set with a range: Chromium
+  // loses the start of a mouse drag pressed where the fractional pointer
+  // position and the rounded mouse position fall on two sides of a glyph's
+  // middle, and the synthetic drag here can land there (on main too);
+  // e2e:selection covers mouse selections.
   await page.waitForFunction(() => [...document.querySelectorAll(".panes > .viewer-scroll:not([hidden])")]
     .every((e) => e.querySelector('.page-wrapper[data-page="1"] .page-text-layer span')), null, { timeout: 10000 }).catch(() => {});
   const layers = await textLayerStructure(page, ".panes > .viewer-scroll:not([hidden])");
