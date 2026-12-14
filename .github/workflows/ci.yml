@@ -17,9 +17,10 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  # The app's own platform: frontend tests and build, then the Rust backend,
-  # whose printing tests run against the real Windows print spooler.
-  windows:
+  # The app's own platform. Clippy and the Rust tests compile the crate
+  # separately (check vs. test profile), so they run as two parallel jobs.
+  windows-lint:
+    name: windows (frontend + clippy)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +51,32 @@ jobs:
       - name: Clippy
         working-directory: src-tauri
         run: cargo clippy -- -D warnings
+
+  # The Rust tests, including the printing tests against the real Windows
+  # print spooler.
+  windows-rust-tests:
+    name: windows (rust tests)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      # dist/ is embedded by the Tauri crate at compile time
+      - name: Frontend build
+        run: npm run build
 
       - name: Rust tests
         working-directory: src-tauri

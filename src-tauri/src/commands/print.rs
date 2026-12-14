@@ -825,10 +825,34 @@ mod windows_print_tests {
         assert!(err.contains("Windows error"), "message should carry the Windows error code: {err}");
     }
 
+    /// The tests that send jobs to "Microsoft Print to PDF" take turns: run
+    /// side by side (cargo test's threads), a job of one of them sometimes
+    /// never reached its file on CI (0 bytes after 60 s), failing a
+    /// different test each time.
+    static SPOOLER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn spooler_turn() -> std::sync::MutexGuard<'static, ()> {
+        SPOOLER.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The PDF the spooler writes to `out`, once complete (it writes it
+    /// asynchronously, after the job is handed over), or what is there after 60 s.
+    fn wait_for_spooled_pdf(out: &std::path::Path) -> Vec<u8> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            let bytes = std::fs::read(out).unwrap_or_default();
+            if bytes.trim_ascii_end().ends_with(b"%%EOF") || std::time::Instant::now() >= deadline {
+                return bytes;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+
     /// End-to-end GDI path on the built-in "Microsoft Print to PDF" printer,
     /// spooled to a file so no dialog is shown.
     #[test]
     fn prints_to_microsoft_print_to_pdf() {
+        let _turn = spooler_turn();
         let out = std::env::temp_dir().join(format!("pdf-rider-print-test-{}.pdf", std::process::id()));
         let _ = std::fs::remove_file(&out);
         match win::print(&job("Microsoft Print to PDF", vec![tiny_page_b64(), tiny_page_b64()], Some(out.clone()))) {
@@ -839,15 +863,7 @@ mod windows_print_tests {
             }
             Err(e) => panic!("{e}"),
         }
-        // The spooler writes the file asynchronously
-        let mut bytes = Vec::new();
-        for _ in 0..100 {
-            bytes = std::fs::read(&out).unwrap_or_default();
-            if bytes.ends_with(b"%%EOF\n") || bytes.ends_with(b"%%EOF") || bytes.ends_with(b"%%EOF\r\n") {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
+        let bytes = wait_for_spooled_pdf(&out);
         let _ = std::fs::remove_file(&out);
         assert!(bytes.starts_with(b"%PDF"), "no PDF produced ({} bytes)", bytes.len());
         let doc = lopdf::Document::load_mem(&bytes).expect("spooled output is a valid PDF");
@@ -868,6 +884,7 @@ mod windows_print_tests {
     /// Print `pages` to "Microsoft Print to PDF" and return each page's
     /// (width, height) in points, or None when that printer is absent.
     fn print_to_pdf_page_sizes(pages: Vec<String>, tag: &str) -> Option<Vec<(f64, f64)>> {
+        let _turn = spooler_turn();
         let out = std::env::temp_dir().join(format!("pdf-rider-orient-{tag}-{}.pdf", std::process::id()));
         let _ = std::fs::remove_file(&out);
         match win::print(&job("Microsoft Print to PDF", pages, Some(out.clone()))) {
@@ -875,13 +892,9 @@ mod windows_print_tests {
             Err(e) if e.kind == PrintErrorKind::PrinterNotFound => return None,
             Err(e) => panic!("{e}"),
         }
-        let mut bytes = Vec::new();
-        for _ in 0..100 {
-            bytes = std::fs::read(&out).unwrap_or_default();
-            if bytes.trim_ascii_end().ends_with(b"%%EOF") { break; }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
+        let bytes = wait_for_spooled_pdf(&out);
         let _ = std::fs::remove_file(&out);
+        assert!(bytes.starts_with(b"%PDF"), "no PDF produced within 60 s ({} bytes)", bytes.len());
         let doc = lopdf::Document::load_mem(&bytes).expect("spooled output is a valid PDF");
         Some(doc.get_pages().values().map(|&id| {
             // /MediaBox may be inherited from the page tree
@@ -928,6 +941,7 @@ mod windows_print_tests {
     /// half-spooled job behind; the spooled file is never completed.
     #[test]
     fn bad_page_aborts_the_job() {
+        let _turn = spooler_turn();
         let out = std::env::temp_dir().join(format!("pdf-rider-abort-test-{}.pdf", std::process::id()));
         let _ = std::fs::remove_file(&out);
         let err = win::print(&job("Microsoft Print to PDF", vec![tiny_page_b64(), "garbage".into()], Some(out.clone())))

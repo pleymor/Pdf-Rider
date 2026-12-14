@@ -224,7 +224,7 @@ After changing the context bar (its controls, labels or styles), run the annotat
 npm run e2e:annot-toolbar
 ```
 
-The **CI** workflow (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: on Windows the frontend tests and build, `cargo clippy -- -D warnings` and `cargo test` (including the printing tests against the real print spooler); on Linux the four browser end-to-end checks above (the signature check's `draw` stage only, the `stamp` stage needs the Rust writer).
+The **CI** workflow (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: on Windows, in two parallel jobs, the frontend tests and build with `cargo clippy -- -D warnings`, and `cargo test` (including the printing tests against the real print spooler); on Linux the four browser end-to-end checks above (the signature check's `draw` stage only, the `stamp` stage needs the Rust writer).
 
 ### Releasing
 
