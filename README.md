@@ -38,7 +38,15 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 - **Zoom controls** — fit to width, fit to height, snap levels, or type any percentage
 - **Rotation** — rotate pages 90° clockwise
 - **Slideshow** — *View › Slideshow from Beginning* (F5), *from Current Page* (Shift+F5) or *Present* in the tool rail: full screen, one page at a time fitted to the screen, on a black or white background. Move with the arrows, Page Up/Down, space or a click/tap, Home/End for the first/last page, Esc to leave. Or let it advance by itself every N seconds (pause and resume with P or the control bar, which counts down to the next page), optionally starting again after the last page. Your choices are remembered, and annotations and filled form fields show as in the viewer (radio buttons as last saved)
-- **Drag & drop** to open files; drop several PDFs at once to merge them
+- **Drag & drop** to open files; drop several PDFs at once to open them all as tabs
+
+### Tabs and side-by-side view
+- **One window, with tabs** in the title bar: every PDF you open (Explorer, *File › Open*, drag and drop) becomes a tab of the running window. Switch with Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+PgDn / Ctrl+PgUp or Ctrl+1…9, close with Ctrl+W, Ctrl+F4 or a middle-click, reorder by dragging; a dot marks a tab with unsaved changes. Closing the last tab leaves the window on the start screen
+- **A file is never open twice**: opening a file that is already open — even through another path, a hard link or after it was renamed — brings its tab (and its window) to the front. *Save As* onto a file open in another tab is refused
+- **Side by side**: Ctrl+\\, *View › Side by side*, *Open on the right* in a tab's menu, or drop a tab on the right of the document shows two documents next to each other, each with its own zoom, scroll and page; the toolbar acts on the pane you clicked last. Drag the bar between them to resize
+- **Tabs between windows**: drag a tab out of the bar to open it in its own window, or onto another PDF Rider window to move it there — unsaved annotations, undo history, form values, zoom and page come along. *Move to a new window* in the tab's menu does the same from the keyboard
+- Closing a window with modified documents asks once, listing them: *Save all*, *Discard all* or *Cancel*
+- Only the documents on screen and the 3 most recently used tabs stay in memory; the others reload when you come back to them
 
 ### Annotate
 - **Text annotations** with full typography controls: bold, italic, underline, size, color (presets or any colour), alignment
@@ -64,7 +72,7 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 ![Compress PDF side sheet with the three presets](docs/screenshots/compression.png)
 
 ### Merge
-- **File › Merge PDFs…**, *Merge* in the tool rail or *Merge PDFs…* on the start screen (or drop two or more PDFs on the window): add PDFs with the file picker or by dropping them, put them in order by dragging or with the arrows, then *Merge & Save As…*; the merged file opens in the viewer
+- **File › Merge PDFs…**, *Merge* in the tool rail or *Merge PDFs…* on the start screen : add PDFs with the file picker or by dropping them, put them in order by dragging or with the arrows, then *Merge & Save As…*; the merged file opens in the viewer
 - Pages are copied as they are — text stays text, page sizes and orientation are unchanged
 - Bookmarks, form fields (a duplicate field name gets a `_2` suffix so values stay separate), links and PDF Rider's editable annotations are kept; document info comes from the first file
 - Encrypted or damaged files are named in the list with the reason, before merging
@@ -85,7 +93,7 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 ![Light theme](docs/screenshots/light-theme.png)
 
 ### Look and feel
-- PDF Rider's own frame: a title bar with the menus and the open file's name, and a **tool rail** with every tool (Read, Annotate, Sign, Pages, Split, Merge, Compress, Print, Present, Settings) one click away
+- PDF Rider's own frame: a title bar with the menus and the tabs, and a **tool rail** with every tool (Read, Annotate, Sign, Pages, Split, Merge, Compress, Print, Present, Settings) one click away
 - Tools open in a **side sheet** next to the document instead of a dialog over it; Manage pages and Settings take over the work area
 - The context bar holds page navigation, zoom, fit, rotate, undo/redo and *Save*, which shows a dot when there are unsaved changes
 - Every feature works from the keyboard (shortcuts unchanged, arrow keys in the menus and the rail, Esc closes a sheet), with screen-reader labels and Windows high-contrast support
