@@ -298,7 +298,7 @@ try {
   check(/Invoice/.test(text) && /2026-0417/.test(text) && /699,60/.test(text), `the reopened document has selectable text (${text.slice(0, 60)}…)`);
   check(await page.$eval(".tab.active", (e) => e.classList.contains("dirty")), "the tab is marked modified (save to keep the text)");
   check((await bar()).hidden, "the bar is gone: every page has text now");
-  check(/3 pages/.test(await toast()) || /3 pages/.test(await toast()), `a toast counts the pages (${await toast()})`);
+  check(/3 pages/.test(await toast()), `a toast counts the pages (${await toast()})`);
   check(await page.$eval(".tab.active .tab-name", (e) => e.textContent) === "scan.pdf", "the tab still shows the file's name");
   await shot(page, "ocr-done.png");
 

@@ -1067,7 +1067,8 @@ async function detectScan(tab: DocTab): Promise<void> {
   try {
     tab.scanned = await looksScanned(doc);
   } catch {
-    tab.scanned = false; // the document went away meanwhile
+    // Unloaded meanwhile: checked again when it is shown. Otherwise unreadable: no offer.
+    if (tab.viewer.document === doc) tab.scanned = false;
   }
   if (tab === cur) refreshOcrBar();
 }
