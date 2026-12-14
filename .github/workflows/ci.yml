@@ -114,3 +114,6 @@ jobs:
 
       - name: Signature pad
         run: node e2e/signature.e2e.mjs --stage draw --out "${{ runner.temp }}/signature"
+
+      - name: Tabs, side by side and moving tabs
+        run: npm run e2e:tabs
