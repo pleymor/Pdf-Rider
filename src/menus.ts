@@ -37,7 +37,9 @@ export type ToolbarEvent =
   | { type: "slideshow"; from: "first" | "current" }
   | { type: "settings" }
   | { type: "undo" }
-  | { type: "redo" };
+  | { type: "redo" }
+  | { type: "close-tab" }
+  | { type: "toggle-split" };
 
 export interface MenuItemDef {
   label: keyof Translations;
@@ -59,6 +61,7 @@ export const MENUS: readonly MenuDef[] = [
     label: "menuFile",
     items: [
       { label: "btnOpen", shortcut: "Ctrl+O", event: { type: "open" }, icon: ICON_OPEN_FILE },
+      { label: "menuCloseTab", shortcut: "Ctrl+W", event: { type: "close-tab" }, requiresDoc: true },
       null,
       { label: "btnSave", shortcut: "Ctrl+S", event: { type: "save" }, icon: ICON_C_SAVE, requiresDoc: true },
       { label: "btnSaveAs", shortcut: "Ctrl+Shift+S", event: { type: "save-as" }, requiresDoc: true },
@@ -91,6 +94,8 @@ export const MENUS: readonly MenuDef[] = [
       { label: "menuFitHeight", event: { type: "fit-height" }, icon: ICON_FIT_HEIGHT, requiresDoc: true },
       null,
       { label: "menuRotate", event: { type: "rotate" }, icon: ICON_ROTATE_CW, requiresDoc: true },
+      null,
+      { label: "menuSplitView", shortcut: "Ctrl+\\", event: { type: "toggle-split" }, requiresDoc: true },
       null,
       { label: "menuSlideshowStart", shortcut: "F5", event: { type: "slideshow", from: "first" }, icon: ICON_SLIDESHOW, requiresDoc: true },
       { label: "menuSlideshowCurrent", shortcut: "Shift+F5", event: { type: "slideshow", from: "current" }, requiresDoc: true },

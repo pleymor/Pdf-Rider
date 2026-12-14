@@ -166,15 +166,28 @@ export class PdfPageView {
     }
   }
 
-  /** Remove rendered content while preserving placeholder dimensions. */
+  /**
+   * Remove rendered content while preserving placeholder dimensions. The
+   * canvases go back to 0×0 so their memory is released (a cleared canvas
+   * keeps its full-size buffer otherwise).
+   */
   clear(): void {
-    const ctx = this.canvas.getContext("2d");
-    if (ctx) ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.canvas.width = 0;
+    this.canvas.height = 0;
+    this.annotationCanvas.width = 0;
+    this.annotationCanvas.height = 0;
     this.textLayer.innerHTML  = "";
     this.linkLayer.innerHTML  = "";
     this.formLayer.innerHTML  = "";
     this.overlay.syncToPage(this.pageNum, 1, 841, []);
     this.rendered = false;
+    this.renderedScale = NaN;
+  }
+
+  /** The view is dropped (new layout, closed document): release everything. */
+  destroy(): void {
+    this.clear();
+    this.overlay.destroy();
   }
 
   // ── Text layer ──────────────────────────────────────────────────────────────
@@ -513,6 +526,13 @@ export class PdfPageView {
 
 // ── PdfViewer ─────────────────────────────────────────────────────────────────
 
+/** How a document is shown: zoom (internal scale), unsaved rotation, page. */
+export interface ViewState {
+  scale: number;
+  rotation: number;
+  page: number;
+}
+
 export class PdfViewer {
   private pdfDoc: PDFDocumentProxy | null = null;
   private _currentPage = 1;
@@ -536,9 +556,12 @@ export class PdfViewer {
   private resizeTimer: ReturnType<typeof setTimeout> | null = null;
   private scrollEl: HTMLElement;
 
-  constructor() {
-    this.scrollEl = document.getElementById("viewer-scroll") as HTMLElement;
+  /** `scrollEl`: the scroller the pages go in (each tab has its own). */
+  constructor(scrollEl?: HTMLElement) {
+    this.scrollEl = scrollEl ?? document.getElementById("viewer-scroll") as HTMLElement;
   }
+
+  get scroller(): HTMLElement { return this.scrollEl; }
 
   // ── Accessors ───────────────────────────────────────────────────────────────
 
@@ -584,15 +607,20 @@ export class PdfViewer {
 
   // ── Load ────────────────────────────────────────────────────────────────────
 
-  async load(filePath: string): Promise<void> {
-    await this._openDoc(convertFileSrc(filePath) + `?t=${Date.now()}`);
+  async load(filePath: string, view?: ViewState): Promise<void> {
+    await this._openDoc(convertFileSrc(filePath) + `?t=${Date.now()}`, undefined, view);
   }
 
-  async loadWithPassword(filePath: string, password: string): Promise<void> {
-    await this._openDoc(convertFileSrc(filePath) + `?t=${Date.now()}`, password);
+  async loadWithPassword(filePath: string, password: string, view?: ViewState): Promise<void> {
+    await this._openDoc(convertFileSrc(filePath) + `?t=${Date.now()}`, password, view);
   }
 
-  private async _openDoc(url: string, password?: string): Promise<void> {
+  /** Zoom, rotation and page, to reopen a document as it was left. */
+  get viewState(): ViewState {
+    return { scale: this._scale, rotation: this._rotation, page: this._currentPage };
+  }
+
+  private async _openDoc(url: string, password?: string, view?: ViewState): Promise<void> {
     if (this.pdfDoc) {
       await this.pdfDoc.destroy();
       this.pdfDoc = null;
@@ -605,7 +633,8 @@ export class PdfViewer {
     this._pageCount   = this.pdfDoc.numPages;
     this._currentPage = 1;
     this._focusedPage = 1;
-    this._rotation    = 0;
+    this._rotation    = view?.rotation ?? 0;
+    if (view) this._scale = view.scale;
 
     // Pre-fetch page dimensions (T010)
     this.pageDimensions = [];
@@ -617,6 +646,7 @@ export class PdfViewer {
 
     this.buildLayout();
     this.setupResizeObserver();
+    if (view && view.page > 1) this.goToPage(view.page, "instant");
   }
 
   // ── Layout (T011 + T018-T019) ────────────────────────────────────────────────
@@ -624,8 +654,7 @@ export class PdfViewer {
   buildLayout(): void {
     this.observer?.disconnect();
     if (this._scrollHandler) { this.scrollEl.removeEventListener("scroll", this._scrollHandler); this._scrollHandler = null; }
-    this.scrollEl.innerHTML = "";
-    this.pageViews = [];
+    this.destroyPageViews();
 
     if (!this.pdfDoc || this.pageDimensions.length === 0) return;
 
@@ -842,6 +871,8 @@ export class PdfViewer {
   private setupResizeObserver(): void {
     this.resizeObserver?.disconnect();
     this.resizeObserver = new ResizeObserver(() => {
+      // A hidden tab's scroller has no size: lay it out when it shows again.
+      if (this.scrollEl.clientWidth === 0) return;
       if (this.resizeTimer) clearTimeout(this.resizeTimer);
       this.resizeTimer = setTimeout(() => {
         // onResizeCb may call setScale (which includes reflow), so only
@@ -934,12 +965,24 @@ export class PdfViewer {
 
   isLoaded(): boolean { return this.pdfDoc !== null; }
 
+  /** Gives back the memory of every drawn page (the tab is hidden); they draw again when shown. */
+  releasePages(): void {
+    for (const pv of this.pageViews) if (pv.rendered) pv.clear();
+  }
+
+  /** Drops the page views; their overlays stop listening and release their canvases. */
+  private destroyPageViews(): void {
+    for (const pv of this.pageViews) pv.destroy();
+    this.scrollEl.innerHTML = "";
+    this.pageViews = [];
+  }
+
   async close(): Promise<void> {
     this.observer?.disconnect();
     if (this._scrollHandler) { this.scrollEl.removeEventListener("scroll", this._scrollHandler); this._scrollHandler = null; }
     this.resizeObserver?.disconnect();
-    this.scrollEl.innerHTML = "";
-    this.pageViews = [];
+    if (this.resizeTimer) clearTimeout(this.resizeTimer);
+    this.destroyPageViews();
     if (this.pdfDoc) {
       await this.pdfDoc.destroy();
       this.pdfDoc = null;
