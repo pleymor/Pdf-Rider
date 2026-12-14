@@ -1,10 +1,11 @@
 // Small page images for the side sheets: the first page of each file in the
 // Merge list, and the pages of each file the Split preview will create.
-// Rendered with pdf.js (the viewer already sets up its worker).
+// Rendered with pdf.js, on the app's shared worker.
 
 import * as pdfjs from "pdfjs-dist";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { pdfWorker } from "./pdf-worker";
 
 /** Renders `pageNum` of `doc` to a PNG data URL `width` CSS pixels wide (2× for sharpness). */
 export async function renderPageThumbnail(doc: PDFDocumentProxy, pageNum: number, width: number): Promise<string> {
@@ -37,7 +38,7 @@ export function fileThumbnail(path: string, width = 38): Promise<string | null> 
       let doc: PDFDocumentProxy | null = null;
       try {
         // Bypass the WebView cache: the file may have been saved since.
-        doc = await pdfjs.getDocument({ url: `${convertFileSrc(path)}?t=${Date.now()}` }).promise;
+        doc = await pdfjs.getDocument({ url: `${convertFileSrc(path)}?t=${Date.now()}`, worker: pdfWorker() }).promise;
         return await renderPageThumbnail(doc, 1, width);
       } catch {
         return null;

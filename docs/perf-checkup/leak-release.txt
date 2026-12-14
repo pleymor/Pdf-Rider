@@ -1,0 +1,5 @@
+## text-200p.pdf PROTO={"release":true}
+opened                             canvases alive   401 (in the page   400), sized  396, holding    15 MiB
+scrolled to the end                canvases alive   401 (in the page   400), sized  400, holding    46 MiB
+opened again (#1)                  canvases alive   802 (in the page   400), sized  796, holding    61 MiB
+opened again (#2)                  canvases alive  1203 (in the page   400), sized 1192, holding    76 MiB

@@ -1,0 +1,5 @@
+## text-200p.pdf
+opened                             canvases alive   401 (in the page   400), sized    2, holding    15 MiB
+scrolled to the end                canvases alive   408 (in the page   400), sized  398, holding  3041 MiB
+opened again (#1)                  canvases alive   808 (in the page   400), sized  400, holding  3056 MiB
+opened again (#2)                  canvases alive  1209 (in the page   400), sized  402, holding  3071 MiB

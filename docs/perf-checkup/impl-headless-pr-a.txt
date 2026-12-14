@@ -1,0 +1,70 @@
+
+## a0-vector.pdf — 1 pages, DPR 1.5, PR A
+open: worker start-up alone 274 ms | getDocument 17 ms (incl. worker) | page-size loop 1 ms (2 getPage) | buildLayout 1 ms | _openDoc 19 ms | first canvas painted 192 ms | page 1: canvas 149 ms, text 159.5, link 138.2, form 2.4 | all layers done 764 ms
+      initial renders 1, max in flight 1, long tasks 5 (longest 194 ms), canvas 245.2 MiB, browser RSS 1814 MiB, JS heap 14.3 MiB
+worker calls alone (page 1): getPageAgain 0.0, getOperatorList 69.2, getTextContent 40.2, getTextContentAgain 39.5, getAnnotations 0.3, getAnnotationsDisplay 0.1 ms
+
+## annotated-200p.pdf — 200 pages, DPR 1.5, PR A
+open: worker start-up alone 270 ms | getDocument 27 ms (incl. worker) | page-size loop 1 ms (202 getPage) | buildLayout 14 ms | _openDoc 46 ms | first canvas painted 126 ms | page 1: canvas 42 ms, text 25.0, link 7.6, form 26.2 | all layers done 152 ms
+      initial renders 2, max in flight 2, long tasks 0 (longest 0 ms), canvas 30.6 MiB, browser RSS 1183 MiB, JS heap 4.9 MiB
+scroll 1500 px/s, 8016 ms: 12 pages entered, latency to canvas median 0 / p95 0 / max 0 ms, never drawn while scrolling 0; blank in 0 % of frames (0 % of viewport area)
+      renders 11 (11 done far off-screen), max in flight 1; canvas phase median 20 / p95 26 ms, text 62.7 (of which waiting getTextContent 60.1), link 18.7, form 12.2 ms (getAnnotations wait 12.6); long tasks 0 (0 ms, longest 0); canvas max 92 MiB, after 92 MiB (6 canvases still sized); heap Δ 3.3 MiB; browser RSS after 1726 MiB
+scroll 6000 px/s, 8017 ms: 43 pages entered, latency to canvas median 0 / p95 0 / max 0 ms, never drawn while scrolling 0; blank in 0 % of frames (0 % of viewport area)
+      renders 42 (22 done far off-screen), max in flight 1; canvas phase median 20 / p95 31 ms, text 66.7 (of which waiting getTextContent 64.1), link 18.6, form 10.6 ms (getAnnotations wait 15.8); long tasks 0 (0 ms, longest 0); canvas max 92 MiB, after 76 MiB (5 canvases still sized); heap Δ 3.9 MiB; browser RSS after 1685 MiB
+worker calls alone (page 5): getPageAgain 0.0, getOperatorList 2.9, getTextContent 2.3, getTextContentAgain 1.9, getAnnotations 0.1, getAnnotationsDisplay 0.2 ms
+jump to page 200: drawn after 69 ms, 2 renders started, max in flight 2
+
+## invoice-1p.pdf — 1 pages, DPR 1.5, PR A
+open: worker start-up alone 259 ms | getDocument 9 ms (incl. worker) | page-size loop 1 ms (2 getPage) | buildLayout 1 ms | _openDoc 10 ms | first canvas painted 77 ms | page 1: canvas 39 ms, text 17.4, link 1.8, form 0.2 | all layers done 74 ms
+      initial renders 1, max in flight 1, long tasks 0 (longest 0 ms), canvas 15.3 MiB, browser RSS 1102 MiB, JS heap 4.6 MiB
+worker calls alone (page 1): getPageAgain 0.1, getOperatorList 2.0, getTextContent 3.3, getTextContentAgain 2.5, getAnnotations 1.3, getAnnotationsDisplay 0.2 ms
+
+## mixed-120p.pdf — 120 pages, DPR 1.5, PR A
+open: worker start-up alone 265 ms | getDocument 18 ms (incl. worker) | page-size loop 1 ms (122 getPage) | buildLayout 9 ms | _openDoc 29 ms | first canvas painted 108 ms | page 1: canvas 43 ms, text 37.4, link 32.7, form 3.0 | all layers done 151 ms
+      initial renders 2, max in flight 2, long tasks 0 (longest 0 ms), canvas 30.6 MiB, browser RSS 1153 MiB, JS heap 4.5 MiB
+scroll 1500 px/s, 8000 ms: 13 pages entered, latency to canvas median 0 / p95 0 / max 0 ms, never drawn while scrolling 0; blank in 0 % of frames (0 % of viewport area)
+      renders 11 (11 done far off-screen), max in flight 1; canvas phase median 20 / p95 27 ms, text 60.2 (of which waiting getTextContent 56.7), link 17.9, form 12.0 ms (getAnnotations wait 12.8); long tasks 0 (0 ms, longest 0); canvas max 114 MiB, after 84 MiB (5 canvases still sized); heap Δ 2.6 MiB; browser RSS after 1670 MiB
+scroll 6000 px/s, 8002 ms: 45 pages entered, latency to canvas median 0 / p95 0 / max 0 ms, never drawn while scrolling 0; blank in 0 % of frames (0 % of viewport area)
+      renders 44 (22 done far off-screen), max in flight 1; canvas phase median 26 / p95 41 ms, text 58.3 (of which waiting getTextContent 55.9), link 17.0, form 11.2 ms (getAnnotations wait 12.7); long tasks 0 (0 ms, longest 0); canvas max 114 MiB, after 84 MiB (5 canvases still sized); heap Δ 3.6 MiB; browser RSS after 1731 MiB
+worker calls alone (page 5): getPageAgain 0.0, getOperatorList 2.4, getTextContent 2.1, getTextContentAgain 2.1, getAnnotations 0.2, getAnnotationsDisplay 0.1 ms
+jump to page 120: drawn after 202 ms, 3 renders started, max in flight 2
+
+## scan-20p.pdf — 20 pages, DPR 1.5, PR A
+open: worker start-up alone 267 ms | getDocument 537 ms (incl. worker) | page-size loop 2 ms (22 getPage) | buildLayout 3 ms | _openDoc 541 ms | first canvas painted 647 ms | page 1: canvas 100 ms, text 306.6, link 0.6, form 0.3 | all layers done 1259 ms
+      initial renders 2, max in flight 2, long tasks 0 (longest 0 ms), canvas 30.6 MiB, browser RSS 1346 MiB, JS heap 4.5 MiB
+scroll 1500 px/s, 8016 ms: 12 pages entered, latency to canvas median 0 / p95 787 / max 787 ms, never drawn while scrolling 0; blank in 17 % of frames (8 % of viewport area)
+      renders 11 (7 done far off-screen), max in flight 2; canvas phase median 395 / p95 1384 ms, text 14.7 (of which waiting getTextContent 14.6), link 13.7, form 0.2 ms (getAnnotations wait 0.6); long tasks 0 (0 ms, longest 0); canvas max 76 MiB, after 92 MiB (6 canvases still sized); heap Δ 0.6 MiB; browser RSS after 2012 MiB
+scroll 6000 px/s, 3683 ms: 20 pages entered, latency to canvas median 624 / p95 1524 / max 1524 ms, never drawn while scrolling 6; blank in 94 % of frames (90 % of viewport area)
+      renders 12 (11 done far off-screen), max in flight 2; canvas phase median 400 / p95 763 ms, text 337.6 (of which waiting getTextContent 337.6), link -, form - ms (getAnnotations wait 2.0); long tasks 0 (0 ms, longest 0); canvas max 46 MiB, after 61 MiB (4 canvases still sized); heap Δ -0.6 MiB; browser RSS after 1854 MiB
+worker calls alone (page 5): getPageAgain 0.0, getOperatorList 380.0, getTextContent 1.5, getTextContentAgain 0.3, getAnnotations 0.2, getAnnotationsDisplay 0.0 ms
+jump to page 20: drawn after 0 ms, 0 renders started, max in flight 0
+
+## text-1000p.pdf — 1000 pages, DPR 1.5, PR A
+open: worker start-up alone 262 ms | getDocument 86 ms (incl. worker) | page-size loop 1 ms (980 getPage) | buildLayout 72 ms | _openDoc 162 ms | first canvas painted 279 ms | page 1: canvas 61 ms, text 28.1, link 31.2, form 6.0 | all layers done 300 ms
+      initial renders 2, max in flight 2, long tasks 1 (longest 73 ms), canvas 30.6 MiB, browser RSS 1266 MiB, JS heap 6.8 MiB
+scroll 1500 px/s, 8028 ms: 12 pages entered, latency to canvas median 0 / p95 0 / max 0 ms, never drawn while scrolling 0; blank in 0 % of frames (0 % of viewport area)
+      renders 11 (11 done far off-screen), max in flight 1; canvas phase median 21 / p95 31 ms, text 69.9 (of which waiting getTextContent 67.4), link 21.1, form 14.3 ms (getAnnotations wait 15.6); long tasks 0 (0 ms, longest 0); canvas max 92 MiB, after 92 MiB (6 canvases still sized); heap Δ 0.8 MiB; browser RSS after 1863 MiB
+scroll 6000 px/s, 8002 ms: 43 pages entered, latency to canvas median 0 / p95 0 / max 0 ms, never drawn while scrolling 0; blank in 0 % of frames (0 % of viewport area)
+      renders 42 (3 done far off-screen), max in flight 2; canvas phase median 51 / p95 63 ms, text 76.1 (of which waiting getTextContent 73.6), link 19.5, form 13.1 ms (getAnnotations wait 15.4); long tasks 0 (0 ms, longest 0); canvas max 92 MiB, after 76 MiB (5 canvases still sized); heap Δ -2.3 MiB; browser RSS after 1803 MiB
+worker calls alone (page 5): getPageAgain 0.0, getOperatorList 2.3, getTextContent 2.0, getTextContentAgain 2.7, getAnnotations 0.1, getAnnotationsDisplay 0.1 ms
+jump to page 1000: drawn after 71 ms, 2 renders started, max in flight 2
+
+## text-200p.pdf — 200 pages, DPR 1.5, PR A
+open: worker start-up alone 261 ms | getDocument 26 ms (incl. worker) | page-size loop 1 ms (202 getPage) | buildLayout 14 ms | _openDoc 41 ms | first canvas painted 136 ms | page 1: canvas 59 ms, text 31.3, link 27.8, form 6.7 | all layers done 173 ms
+      initial renders 2, max in flight 2, long tasks 0 (longest 0 ms), canvas 30.6 MiB, browser RSS 1227 MiB, JS heap 4.9 MiB
+scroll 1500 px/s, 8015 ms: 12 pages entered, latency to canvas median 0 / p95 0 / max 0 ms, never drawn while scrolling 0; blank in 0 % of frames (0 % of viewport area)
+      renders 11 (11 done far off-screen), max in flight 1; canvas phase median 21 / p95 26 ms, text 62.1 (of which waiting getTextContent 58.7), link 18.9, form 12.3 ms (getAnnotations wait 13.0); long tasks 0 (0 ms, longest 0); canvas max 92 MiB, after 92 MiB (6 canvases still sized); heap Δ 0.9 MiB; browser RSS after 1778 MiB
+scroll 6000 px/s, 8011 ms: 43 pages entered, latency to canvas median 0 / p95 0 / max 0 ms, never drawn while scrolling 0; blank in 0 % of frames (0 % of viewport area)
+      renders 42 (22 done far off-screen), max in flight 1; canvas phase median 20 / p95 31 ms, text 66.6 (of which waiting getTextContent 64.0), link 17.7, form 10.9 ms (getAnnotations wait 14.9); long tasks 0 (0 ms, longest 0); canvas max 92 MiB, after 76 MiB (5 canvases still sized); heap Δ 2.8 MiB; browser RSS after 1767 MiB
+worker calls alone (page 5): getPageAgain 0.0, getOperatorList 2.8, getTextContent 2.0, getTextContentAgain 2.5, getAnnotations 0.1, getAnnotationsDisplay 0.2 ms
+jump to page 200: drawn after 68 ms, 2 renders started, max in flight 2
+
+## text-30p.pdf — 30 pages, DPR 1.5, PR A
+open: worker start-up alone 256 ms | getDocument 12 ms (incl. worker) | page-size loop 2 ms (32 getPage) | buildLayout 3 ms | _openDoc 17 ms | first canvas painted 102 ms | page 1: canvas 40 ms, text 37.4, link 31.7, form 2.9 | all layers done 134 ms
+      initial renders 2, max in flight 2, long tasks 0 (longest 0 ms), canvas 30.6 MiB, browser RSS 1216 MiB, JS heap 4.4 MiB
+scroll 1500 px/s, 8014 ms: 12 pages entered, latency to canvas median 0 / p95 0 / max 0 ms, never drawn while scrolling 0; blank in 0 % of frames (0 % of viewport area)
+      renders 11 (11 done far off-screen), max in flight 1; canvas phase median 21 / p95 26 ms, text 56.4 (of which waiting getTextContent 53.2), link 18.0, form 11.9 ms (getAnnotations wait 12.0); long tasks 0 (0 ms, longest 0); canvas max 92 MiB, after 92 MiB (6 canvases still sized); heap Δ 1.0 MiB; browser RSS after 1753 MiB
+scroll 6000 px/s, 5600 ms: 30 pages entered, latency to canvas median 0 / p95 0 / max 0 ms, never drawn while scrolling 0; blank in 0 % of frames (0 % of viewport area)
+      renders 28 (23 done far off-screen), max in flight 1; canvas phase median 20 / p95 24 ms, text 60.6 (of which waiting getTextContent 58.1), link 18.5, form 10.3 ms (getAnnotations wait 15.6); long tasks 0 (0 ms, longest 0); canvas max 92 MiB, after 61 MiB (4 canvases still sized); heap Δ 3.1 MiB; browser RSS after 1727 MiB
+worker calls alone (page 5): getPageAgain 0.0, getOperatorList 2.7, getTextContent 2.4, getTextContentAgain 2.0, getAnnotations 0.1, getAnnotationsDisplay 0.1 ms
+jump to page 30: drawn after 0 ms, 0 renders started, max in flight 0
