@@ -47,6 +47,18 @@ export function buildRows(pageCount: number, columnCount: number): number[][] {
   return rows;
 }
 
+/** Runs `fn` once the next frame has been painted. */
+function afterPaint(fn: () => void): void {
+  requestAnimationFrame(() => setTimeout(fn, 0));
+}
+
+/** Runs `fn` when the main thread is idle, or after 300 ms at the latest. */
+function whenIdle(fn: () => void): void {
+  const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  if (ric) ric(fn, { timeout: 300 });
+  else setTimeout(fn, 50);
+}
+
 // ── PdfPageView ───────────────────────────────────────────────────────────────
 
 export class PdfPageView {
@@ -68,6 +80,8 @@ export class PdfPageView {
   private _viewport: PageViewport | null = null;
   /** Bumped by clear(): a render started before stops at its next step. */
   private gen = 0;
+  /** Bumped by each render: only the latest one builds the text/link/form layers. */
+  private layerToken = 0;
   private renderTask: RenderTask | null = null;
   /** Something was drawn, or is being drawn, since the last clear(). */
   private dirty = false;
@@ -186,27 +200,32 @@ export class PdfPageView {
           this.wrapper.style.height !== `${Math.round(viewport.height)}px`) this.keepInPlace(resize);
       else resize();
 
-      // Build overlay layers (text first — link layer scans text spans)
-      await this.buildTextLayer(page, viewport, current);
-      if (!current()) return;
-      await this.buildLinkLayer(page, viewport, current);
-      if (!current()) return;
-      await this.buildFormLayer(page, viewport, formValues, onFormChange, current);
-      if (!current()) return;
-
-      // Sync annotation overlay
-      this.overlay.syncToPage(
-        this.pageNum,
-        scale,
-        viewport.height / scale,
-        store.getForPage(this.pageNum),
-        viewport
-      );
-
       this.renderedScale    = scale;
       this.renderedRotation = rotation;
       this.renderedDpr      = dpr;
       this.rendered = true;
+
+      // The page shows first. PDF Rider's annotations follow on the next
+      // frame; text (selection), links and form fields once the main thread
+      // and the pdf.js worker are free, so that the next pages' images come
+      // first while scrolling. A newer render or clear() drops both.
+      const token = ++this.layerToken;
+      const stillWanted = () => current() && token === this.layerToken;
+      afterPaint(() => {
+        if (!stillWanted()) return;
+        this.overlay.syncToPage(
+          this.pageNum,
+          scale,
+          viewport.height / scale,
+          store.getForPage(this.pageNum),
+          viewport
+        );
+        whenIdle(() => {
+          if (!stillWanted()) return;
+          void this.buildLayers(page, viewport, formValues, onFormChange, stillWanted)
+            .catch((e) => { if (stillWanted()) console.error(e); });
+        });
+      });
     } finally {
       if (current()) this.rendering = false;
     }
@@ -242,6 +261,26 @@ export class PdfPageView {
   destroy(): void {
     this.clear();
     this.overlay.destroy();
+  }
+
+  /** Text, link and form layers of the page drawn at `viewport`. */
+  private async buildLayers(
+    page: PDFPageProxy,
+    viewport: PageViewport,
+    formValues: Map<string, string>,
+    onFormChange: (name: string, val: string) => void,
+    current: () => boolean
+  ): Promise<void> {
+    // Text first: the link layer scans the text spans. One getAnnotations for
+    // both the links and the form fields.
+    await this.buildTextLayer(page, viewport, current);
+    if (!current()) return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const annotations: any[] = await (page as any).getAnnotations({ intent: "display" });
+    if (!current()) return;
+    await this.buildLinkLayer(page, viewport, annotations);
+    if (!current()) return;
+    await this.buildFormLayer(page, viewport, annotations, formValues, onFormChange);
   }
 
   // ── Text layer ──────────────────────────────────────────────────────────────
@@ -302,7 +341,8 @@ export class PdfPageView {
 
   // ── Link layer ──────────────────────────────────────────────────────────────
 
-  private async buildLinkLayer(page: PDFPageProxy, viewport: PageViewport, current: () => boolean = () => true): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private async buildLinkLayer(_page: PDFPageProxy, viewport: PageViewport, annotations: any[]): Promise<void> {
     this.linkLayer.innerHTML = "";
     this.linkLayer.style.width  = `${viewport.width}px`;
     this.linkLayer.style.height = `${viewport.height}px`;
@@ -421,9 +461,6 @@ export class PdfPageView {
     }
 
     // Formal PDF link annotations
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const annotations: any[] = await (page as any).getAnnotations();
-    if (!current()) return;
     const addedUrls = new Set<string>();
 
     const addLink = (url: string, rects: Rect[]) => {
@@ -471,19 +508,17 @@ export class PdfPageView {
   // ── Form layer ──────────────────────────────────────────────────────────────
 
   private async buildFormLayer(
-    page: PDFPageProxy,
+    _page: PDFPageProxy,
     viewport: PageViewport,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    annotations: any[],
     storedValues: Map<string, string>,
-    onChange: (name: string, val: string) => void,
-    current: () => boolean = () => true
+    onChange: (name: string, val: string) => void
   ): Promise<void> {
     this.formLayer.innerHTML = "";
     this.formLayer.style.width  = `${viewport.width}px`;
     this.formLayer.style.height = `${viewport.height}px`;
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const annotations: any[] = await (page as any).getAnnotations({ intent: "display" });
-    if (!current()) return;
     const fieldEls: { el: HTMLElement; top: number }[] = [];
 
     for (const a of annotations) {

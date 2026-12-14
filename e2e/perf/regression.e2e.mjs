@@ -9,6 +9,9 @@
 //   sizes    mixed-120p (pages of five sizes) opened at page 80: the pages
 //            are laid out before all sizes are read; once read, every page has
 //            its real size and the page on screen has not moved
+//   layers   form-1p (text, a link, a form field): the text, link and form
+//            layers, built after the page is drawn, are there; after three
+//            quick zooms there is one set of them, at the final size
 //
 //   node e2e/perf/regression.e2e.mjs
 // Env: CHROMIUM (browser binary), DPR (default 1.5).
@@ -27,7 +30,7 @@ const MAX_SHIFT_PX = 2;
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const fixtureDir = join(root, "e2e/out/perf-fixtures");
-const needed = ["text-200p.pdf", "mixed-120p.pdf"];
+const needed = ["text-200p.pdf", "mixed-120p.pdf", "form-1p.pdf"];
 if (needed.some((f) => !existsSync(join(fixtureDir, f)))) {
   execFileSync(process.execPath, [join(root, "e2e/perf/make-fixtures.mjs"), ...needed], { stdio: "inherit" });
 }
@@ -95,6 +98,50 @@ try {
     }, [`${base}__doc.pdf?t=0`, 80]);
     check(r.wrong === 0, `mixed-120p: ${r.pages - r.wrong} of ${r.pages} pages laid out at their real size`);
     check(r.maxShift <= MAX_SHIFT_PX, `mixed-120p opened at page 80: the page moved by ${r.maxShift.toFixed(1)} px while sizes were read (max ${MAX_SHIFT_PX})`);
+    await page.close();
+  }
+
+  // ── text, link and form layers (built after the page is drawn) ─────────────
+  {
+    const page = await openPage("form-1p.pdf");
+    const r = await page.evaluate(async (url) => {
+      const viewer = window.viewer;
+      const idle = async () => {
+        const frame = () => new Promise((res) => requestAnimationFrame(res));
+        let quiet = 0;
+        for (const t = performance.now(); performance.now() - t < 20000 && quiet < 30;) {
+          await frame();
+          quiet = (viewer.queue?.size ?? 0) === 0 && (viewer.active ?? 0) === 0 ? quiet + 1 : 0;
+        }
+        await new Promise((res) => setTimeout(res, 800)); // layers wait for an idle moment (≤ 300 ms)
+      };
+      const layers = () => {
+        const v = viewer.pageViews[0];
+        return {
+          text: v.textLayer.textContent.includes("INVOICE 2026-0042"),
+          spans: v.textLayer.querySelectorAll("span").length,
+          // Link areas (no href: a click opens the URL), as page fractions.
+          links: [...v.linkLayer.querySelectorAll("a")].map((a) => [a.style.left, a.style.top, a.style.width]
+            .map((x, k) => (parseFloat(x) / (k === 1 ? v.wrapper.clientHeight : v.wrapper.clientWidth)).toFixed(2)).join(",")).join(" "),
+          fields: [...v.formLayer.querySelectorAll("input, textarea, select")].map((f) => f.value).join(" "),
+          width: Math.round(parseFloat(v.textLayer.style.width) || v.textLayer.getBoundingClientRect().width),
+          pageWidth: Math.round(v.wrapper.getBoundingClientRect().width),
+        };
+      };
+      await viewer._openDoc(url, undefined, { scale: 1, rotation: 0, page: 1 });
+      await idle();
+      const once = layers();
+      // Zoom three times without waiting: only the last render may build them.
+      void viewer.setScale(1.2); void viewer.setScale(1.4); void viewer.setScale(1.6);
+      await idle();
+      return { once, zoomed: layers() };
+    }, `${base}__doc.pdf?t=0`);
+    check(r.once.text && r.once.spans > 0, `form-1p: text layer built (${r.once.spans} spans)`);
+    check(r.once.links !== "", `form-1p: link layer built (areas ${r.once.links || "none"})`);
+    check(r.once.fields === "2026-0042", `form-1p: form layer built (field value "${r.once.fields}")`);
+    check(r.zoomed.spans === r.once.spans && r.zoomed.links === r.once.links && r.zoomed.fields === r.once.fields,
+      `after three quick zooms: one set of layers (${r.zoomed.spans} spans, links ${r.zoomed.links === r.once.links ? "at the same place" : `moved: ${r.zoomed.links}`}, fields "${r.zoomed.fields}")`);
+    check(Math.abs(r.zoomed.width - r.zoomed.pageWidth) <= 2, `after three quick zooms: text layer at the final size (${r.zoomed.width} px for a ${r.zoomed.pageWidth} px page)`);
     await page.close();
   }
 } finally {
