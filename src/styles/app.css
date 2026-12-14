@@ -30,7 +30,8 @@
  * public/theme-boot.js, then kept up to date by src/theme.ts.
  * The frame (title bar + tool rail) wraps the window: light Mica grey in the
  * light theme, plum ink in the dark one. In the light theme every surface is
- * white or near-white; the only grey is around the pages (--viewer). Crimson, evolved from the logo's red, marks the one primary action, the
+ * white or near-white; the only grey is around the pages (--viewer).
+ * Crimson, evolved from the logo's red, marks the one primary action, the
  * active tool and selections. PDF pages, signature pads and form fields drawn
  * on pages keep their own colours in both themes.
  * src/__tests__/theme-tokens.test.ts checks the set and its contrast. */
@@ -986,6 +987,7 @@ kbd {
   background: var(--chip);
   color: var(--chip-text);
   box-shadow: inset 0 0 0 1px var(--chip-stroke), var(--shadow-toast);
+  --on-status: var(--chip); /* the tick and "!" inside the status icons (icons.ts) */
 }
 #app.no-rail ~ .toast { left: 24px; max-width: min(620px, calc(100vw - 48px)); }
 .toast.hidden { display: none; }
@@ -1005,7 +1007,7 @@ kbd {
 .toast-x { width: 34px; height: 34px; display: grid; place-items: center; border: none; border-radius: 17px; background: transparent; opacity: 0.8; }
 .toast-x:hover { opacity: 1; background: var(--chip-hover); }
 .toast :focus-visible { outline-color: var(--chip-focus); }
-.toast.err { background: var(--surface); color: var(--text); border: 1px solid var(--danger); box-shadow: var(--shadow-toast); }
+.toast.err { background: var(--surface); color: var(--text); border: 1px solid var(--danger); box-shadow: var(--shadow-toast); --on-status: var(--surface); }
 .toast.err .toast-icon { color: var(--danger); }
 .toast.err .toast-msg { cursor: pointer; }
 .toast.err .toast-act { background: var(--canvas); border: 1px solid var(--stroke-strong); }

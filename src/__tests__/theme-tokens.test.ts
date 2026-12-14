@@ -110,6 +110,11 @@ describe("theme tokens", () => {
     expect(contrast(light, "--selected-stroke", "--selected")).toBeGreaterThanOrEqual(3);
   });
 
+  it("gives the toast status icons (icons.ts) the colour of the toast behind them", () => {
+    expect(rules).toMatch(/\.toast\s*\{[^}]*--on-status:\s*var\(--chip\)/);
+    expect(rules).toMatch(/\.toast\.err\s*\{[^}]*--on-status:\s*var\(--surface\)/);
+  });
+
   it("does not paint the light theme with the dark frame colours", () => {
     for (const token of ["--frame", "--frame-raised", "--chip", "--selected", "--canvas", "--viewer"]) {
       expect(light.get(token), token).not.toBe(dark.get(token));
