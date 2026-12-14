@@ -244,6 +244,15 @@ After changing how the viewer renders pages (pre-rendering, releasing far pages,
 npm run e2e:perf
 ```
 
+It also checks that the text, link and form layers, built just after a page is drawn, are there, and that after quick zooms there is one set of them at the final size.
+
+JPEG images are decoded by the browser's decoder, behind a guard (`src/jpeg-decoder-guard.ts`) for the cases where it would draw differently from pdf.js. After changing the guard or upgrading pdf.js, compare the rendering of 16 kinds of JPEG (grayscale, CMYK, progressive, ICC profiles, EXIF orientation, masks…) with pdf.js's own decoder. It needs Python with Pillow:
+
+```bash
+python3 e2e/perf/jpeg-variants.py e2e/out/jpeg-variants   # once
+node e2e/perf/jpeg-decoder.e2e.mjs
+```
+
 The **CI** workflow (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: on Windows, in two parallel jobs, the frontend tests and build with `cargo clippy -- -D warnings`, and `cargo test` (including the printing tests against the real print spooler); on Linux the five browser end-to-end checks above (the signature check's `draw` stage only, the `stamp` stage needs the Rust writer).
 
 ### Releasing

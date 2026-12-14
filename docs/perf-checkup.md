@@ -334,3 +334,38 @@ Le banc a été rendu équitable : chaque vitesse de défilement repart d'un doc
 Canvas tenus après un parcours complet de text-200p (`leak.e2e.mjs`) : 3010 → 61 Mio.
 
 Contrôle de non-régression : `npm run e2e:perf` (`e2e/perf/regression.e2e.mjs`). Il échoue sur main (26 % d'images avec page blanche, 2934 Mio) et passe avec le lot A. Tableau avant/après à partir de deux sorties JSON : `node e2e/perf/compare.mjs avant.json après.json`.
+
+### Lot B : recommandations 1 et 6
+
+- **1. Décodeur JPEG du navigateur.** Le worker pdf.js de chaque document est lancé par `src/pdf-jpeg-worker.ts`, qui installe une garde sur `ImageDecoder` (`src/jpeg-decoder-guard.ts`) avant de charger le worker de pdf.js ; `isImageDecoderSupported` n'est activé que pour ce worker. pdf.js écarte déjà lui-même du décodeur du navigateur les JPEG CMJN, ceux avec `/Decode`, les masques souples et les masques par couleur. La garde corrige les deux cas où le décodeur du navigateur dessine autrement que pdf.js :
+  - **profil ICC incorporé** (Chromium convertit les couleurs, un PDF ne le doit pas) : `colorSpaceConversion: "none"` ;
+  - **orientation EXIF** (Chromium tourne l'image, un PDF ne le doit pas) : un JPEG dont l'orientation EXIF est > 1 est laissé au décodeur de pdf.js.
+  Si le module de la garde ne se charge pas, les documents suivants prennent le worker ordinaire de pdf.js (décodeur JavaScript).
+- **Vérification visuelle** (`e2e/perf/jpeg-decoder.e2e.mjs`, variantes produites par `jpeg-variants.py`, Pillow requis) : 16 JPEG (RVB 4:2:0 et 4:4:4, progressif, gris, gris avec `/Decode` inversé, CMJN Adobe avec et sans `/Decode`, profils ICC Lab, gamut large et sRGB, orientation EXIF, masque souple, masque par couleur, scan gris A4, taille impaire) rendus par pdf.js seul, par le décodeur du navigateur sans garde et par le worker de l'app, comparés pixel à pixel (`impl-jpeg-variants.txt`). Sans garde : faux sur le profil gamut large (écart moyen 24,6, max 144) et sur l'orientation EXIF (image tournée). Avec le worker de l'app : les 16 identiques à pdf.js (écart moyen ≤ 0,49, max ≤ 4, arrondis du décodage).
+- **6. Couches après l'image.** Une page est affichée dès son image dessinée ; les annotations de PDF Rider suivent à l'image suivante, puis le texte (sélection), les liens et les champs de formulaire quand la fenêtre et le worker sont libres (`requestIdleCallback`, 300 ms au plus). Un rendu plus récent ou la libération de la page annule une construction en attente. `npm run e2e:perf` vérifie que les trois couches sont construites et qu'après trois zooms rapides il n'en reste qu'un jeu, à la taille finale (`form-1p.pdf`).
+
+**Headless (Chrome for Testing 156, DPR 1,5), lot A → lot B** (`impl-headless-pr-b.txt`) :
+
+| Fichier | 1er canvas (ms) | getDocument (ms) | tailles des pages (ms) | 1500 px/s : blanc % ; latence p95 | 6000 px/s : blanc % ; latence p95 | Canvas max pendant le défilement (Mio) |
+|---|---|---|---|---|---|---|
+| a0-vector | 191 → 195 | 18 → 17 | 1 → 1 | – | – | – |
+| annotated-200p | 137 → 119 | 28 → 29 | 1 → 1 | 0 → 0 ; 0 → 0 | 0 → 0 ; 0 → 0 | 92 → 92 |
+| invoice-1p | 52 → 70 | 9 → 9 | 1 → 1 | – | – | – |
+| scan-20p | 659 → 718 | 546 → 542 | 2 → 2 | 16 → 0 ; 774 → 0 | 94 → 0 ; 3139 → 0 | 76 → 92 |
+| text-1000p | 259 → 266 | 89 → 88 | 1 → 1 | 0 → 0 ; 0 → 0 | 0 → 0 ; 0 → 0 | 92 → 92 |
+| text-200p | 129 → 129 | 28 → 29 | 1 → 1 | 0 → 0 ; 0 → 0 | 0 → 0 ; 0 → 0 | 92 → 92 |
+| text-30p | 96 → 98 | 12 → 13 | 2 → 2 | 0 → 0 ; 0 → 0 | 0 → 0 ; 0 → 0 | 92 → 92 |
+
+Le « 1er canvas » du scan monte en headless (le premier décodage par le navigateur y coûte plus) mais baisse sur l'app réelle, ci-dessous.
+
+**App réelle (Windows, WebView2, DPR 1, 1280×800), lot A → lot B** (`impl-app-pr-b.txt`) :
+
+| Fichier | À froid (ms) | Nouvel onglet (ms) | 1500 px/s : blanc % ; p95 (ms) | 6000 px/s : blanc % | Working set après défilement (Mio) |
+|---|---|---|---|---|---|
+| invoice-1p | 468 → 548 * | 65 → 76 | – | – | – |
+| text-200p | 494 → 579 * | 94 → 112 | 0 → 0 | 0 → 0 | 520 → 516 |
+| text-1000p | 603 → 623 | 236 → 231 | 0 → 0 | 0 → 0 | 592 → 594 |
+| scan-20p | 1019 → 755 | 617 → 341 | 31 → 0 ; 938 → 0 | 91 → 0 | 662 → 637 |
+| a0-vector | 576 → 588 | 186 → 196 | – | – | – |
+
+\* Dans cette série la navigation WebView2 démarrait 35 à 45 ms plus tard qu'avec le lot A. Mesurés en alternance (A, B, A, B, 3 lancements chacun) : invoice-1p à froid 467/460 → 467/477 ms, text-200p 491/484 → 508/505 ms, nouvel onglet identique (63 → 64-66 ms, 96-100 → 95 ms). Le lot B coûte donc 10 à 20 ms au lancement à froid d'un document sans image (le worker démarre en module) et en fait gagner 260 sur un scan.
