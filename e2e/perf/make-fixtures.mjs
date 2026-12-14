@@ -7,6 +7,7 @@
 //
 // Fixtures (all A4 unless said otherwise):
 //   invoice-1p.pdf      1 page: header, 40-row table with rules, a link
+//   form-1p.pdf         the same with a text form field
 //   text-30p.pdf        30 pages of dense text (~330 text runs a page)
 //   text-200p.pdf       200 pages of the same
 //   text-1000p.pdf      1000 pages (to show what scales with the page count)
@@ -120,7 +121,8 @@ function textDoc(count, opts) {
   return makeDoc(count, (_pdf, i) => ({ content: textPage(i) }), opts);
 }
 
-function invoice() {
+function invoice({ field = false } = {}) {
+  let widget = 0;
   return makeDoc(1, (pdf) => {
     const ops = ["BT /F2 22 Tf 50 790 Td (INVOICE 2026-0042) Tj ET", "BT /F1 10 Tf 50 770 Td (ACME Supplies - 12 rue Exemple - 75000 Paris) Tj ET"];
     ops.push("0.5 w 0.6 G");
@@ -132,8 +134,9 @@ function invoice() {
     }
     ops.push("BT /F2 12 Tf 400 90 Td (Total: 10 250.00 EUR) Tj ET", "BT /F1 9 Tf 50 60 Td (Pay at https://example.org/pay/2026-0042) Tj ET");
     const link = pdf.add("<< /Type /Annot /Subtype /Link /Rect [50 55 300 70] /Border [0 0 0] /A << /S /URI /URI (https://example.org/pay/2026-0042) >> >>");
-    return { content: ops.join("\n"), annots: `${link} 0 R` };
-  });
+    if (field) widget = pdf.add("<< /Type /Annot /Subtype /Widget /FT /Tx /T (reference) /V (2026-0042) /Rect [400 755 545 775] /F 4 /DA (/F1 10 Tf 0 g) >>");
+    return { content: ops.join("\n"), annots: field ? `${link} 0 R ${widget} 0 R` : `${link} 0 R` };
+  }, field ? { onPages: () => `/AcroForm << /Fields [${widget} 0 R] /DA (/F1 10 Tf 0 g) >>` } : {});
 }
 
 function a0Vector() {
@@ -205,6 +208,7 @@ function annotated(count) {
 
 const fixtures = {
   "invoice-1p.pdf": () => invoice(),
+  "form-1p.pdf": () => invoice({ field: true }),
   "text-30p.pdf": () => textDoc(30),
   "text-200p.pdf": () => textDoc(200),
   "text-1000p.pdf": () => textDoc(1000),

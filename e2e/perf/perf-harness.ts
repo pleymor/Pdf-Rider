@@ -53,22 +53,32 @@ P.render = async function (this: PdfPageView, ...a: unknown[]) {
   inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
   try { return await origRender.apply(this, a); }
   finally {
+    // With the layers deferred, render() returns right after the blit: the
+    // page is visible (a no-op if the size change or the text layer came first).
+    if ((this as unknown as { rendered: boolean }).rendered) markPainted(this);
     inFlight--;
     rec.end = now();
     const r = this.wrapper.getBoundingClientRect();
     const s = scrollEl.getBoundingClientRect();
     rec.nearViewportAtEnd = r.bottom > s.top - 200 && r.top < s.bottom + 200;
     renders.push(rec);
-    if (this.pageNum === 1 && !open.page1Done) open.page1Done = rec.end;
   }
 };
+// Layers may be built after render() has returned (deferred): they count as
+// work in flight, and page 1's layers are done when its form layer is.
+let layersInFlight = 0;
 const wrapPhase = (name: string, key: "text" | "link" | "form", markCanvas = false) => {
   const orig = P[name];
   P[name] = async function (this: PdfPageView, ...a: unknown[]) {
     const rec = cur.get(this);
     if (markCanvas) markPainted(this);
     const t = now();
-    try { return await orig.apply(this, a); } finally { if (rec) rec[key] = now() - t; }
+    layersInFlight++;
+    try { return await orig.apply(this, a); } finally {
+      layersInFlight--;
+      if (rec) rec[key] = now() - t;
+      if (key === "form" && this.pageNum === 1 && !open.page1Done) open.page1Done = now();
+    }
   };
 };
 /** The canvas has just been blitted: the page is visible from here. */
@@ -153,8 +163,9 @@ async function waitIdle(timeout = 60000): Promise<void> {
   let quiet = 0;
   while (now() - t < timeout) {
     await frame();
-    quiet = inFlight === 0 ? quiet + 1 : 0;
-    if (quiet > 10) return;
+    // Deferred layers start within 300 ms of their page's render.
+    quiet = inFlight === 0 && layersInFlight === 0 ? quiet + 1 : 0;
+    if (quiet > 25) return;
   }
 }
 
