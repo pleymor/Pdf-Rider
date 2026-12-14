@@ -15,7 +15,8 @@ import {
   type ToolKind,
 } from "./models";
 import { lockedResize } from "./locked-resize";
-import { drawSignatureVector, type SignatureVector } from "./signature-ink";
+import { type SignatureVector } from "./signature-ink";
+import { drawAnnotation, loadSignatureImage, textFont, wrapLines, type AnnotationGeometry } from "./annotation-draw";
 
 /** Selection outline and handles: the C crimson (drawn on the white page in both themes). */
 const SELECTION_COLOR = "#b3133d";
@@ -448,109 +449,31 @@ export class CanvasOverlay {
   private textLineCount(ann: TextAnnotation): number {
     const { scale } = this;
     const saved = this.ctx.font;
-    this.ctx.font = `${ann.italic ? "italic" : "normal"} ${ann.bold ? "bold" : "300"} ${ann.fontSize * scale}px Segoe UI, Helvetica, Arial, sans-serif`;
-    const count = this.wrapLines(this.ctx, ann.content, ann.width * scale).length;
+    this.ctx.font = textFont(ann, scale);
+    const count = wrapLines(this.ctx, ann.content, ann.width * scale).length;
     this.ctx.font = saved;
     return count;
   }
 
-  /** Split text on explicit newlines then word-wrap each paragraph to maxWidth. */
-  private wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
-    const result: string[] = [];
-    for (const para of text.split("\n")) {
-      if (!para) { result.push(""); continue; }
-      const words = para.split(" ");
-      let line = "";
-      for (const word of words) {
-        const candidate = line ? `${line} ${word}` : word;
-        if (line && ctx.measureText(candidate).width > maxWidth) {
-          result.push(line);
-          line = word;
-        } else {
-          line = candidate;
-        }
-      }
-      result.push(line);
-    }
-    return result;
+  /** The page's current geometry, frozen (an image signature is drawn later, once decoded). */
+  private get geometry(): AnnotationGeometry {
+    const { viewport, scale, pageHeightPt } = this;
+    const toCanvas = (x: number, y: number): [number, number] => {
+      if (viewport) { const r = viewport.convertToViewportPoint(x, y); return [r[0], r[1]]; }
+      const c = pdfToCanvas(x, y, scale, pageHeightPt);
+      return [c.x, c.y];
+    };
+    return { toCanvas, scale, rotation: this.viewportRotation, lineScale: 1 };
   }
 
   private drawAnnotation(ann: Annotation): void {
-    const ctx = this.ctx;
-    const { scale } = this;
-
-    if (ann.kind === "rect") {
-      const [x1, y1] = this.toCanvas(ann.x, ann.y + ann.height); // PDF top-left
-      const [x2, y2] = this.toCanvas(ann.x + ann.width, ann.y);  // PDF bottom-right
-      ctx.strokeStyle = rgbToCss(ann.color);
-      ctx.lineWidth   = ann.strokeWidth;
-      ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
-
-    } else if (ann.kind === "circle") {
-      const [x1, y1] = this.toCanvas(ann.x, ann.y + ann.height);
-      const [x2, y2] = this.toCanvas(ann.x + ann.width, ann.y);
-      const cx = (x1 + x2) / 2;
-      const cy = (y1 + y2) / 2;
-      ctx.strokeStyle = rgbToCss(ann.color);
-      ctx.lineWidth   = ann.strokeWidth;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, Math.PI * 2);
-      ctx.stroke();
-
-    } else if (ann.kind === "text") {
-      const [x, y] = this.toCanvas(ann.x, ann.y);
-      const rotRad = (this.viewportRotation * Math.PI) / 180;
-      ctx.save();
-      ctx.translate(x, y);
-      if (rotRad !== 0) ctx.rotate(rotRad);
-      ctx.fillStyle = rgbToCss(ann.color);
-      ctx.font      = `${ann.italic ? "italic" : "normal"} ${ann.bold ? "bold" : "300"} ${ann.fontSize * scale}px Segoe UI, Helvetica, Arial, sans-serif`;
-      ctx.textAlign = ann.alignment as CanvasTextAlign;
-      const lineH   = ann.fontSize * scale * 1.2;
-      const maxW    = ann.width * scale;
-      const tx      = ann.alignment === "left" ? 0 : ann.alignment === "right" ? maxW : maxW / 2;
-      const lines   = this.wrapLines(ctx, ann.content, maxW);
-      lines.forEach((line, i) => {
-        const ly = i * lineH;
-        ctx.fillText(line, tx, ly);
-        if (ann.underline) {
-          const w      = ctx.measureText(line).width;
-          const ulY    = ly + ann.fontSize * scale * 0.12;
-          const startX = ann.alignment === "left" ? 0 : ann.alignment === "right" ? tx - w : tx - w / 2;
-          ctx.strokeStyle = rgbToCss(ann.color);
-          ctx.lineWidth   = 1;
-          ctx.beginPath();
-          ctx.moveTo(startX, ulY);
-          ctx.lineTo(startX + w, ulY);
-          ctx.stroke();
-        }
-      });
-      ctx.restore();
-
-    } else if (ann.kind === "signature") {
-      const [x, y] = this.toCanvas(ann.x, ann.y + ann.height); // PDF top-left → canvas anchor
-      const rotRad = (this.viewportRotation * Math.PI) / 180;
-      const w = ann.width * scale;
-      const h = ann.height * scale;
-      if (ann.vector) {
-        // Vector signature: paths, sharp at any zoom.
-        this.ctx.save();
-        this.ctx.translate(x, y);
-        if (rotRad !== 0) this.ctx.rotate(rotRad);
-        drawSignatureVector(this.ctx, ann.vector, 0, 0, w);
-        this.ctx.restore();
-        return;
-      }
-      const img = new Image();
-      img.onload = () => {
-        this.ctx.save();
-        this.ctx.translate(x, y);
-        if (rotRad !== 0) this.ctx.rotate(rotRad);
-        this.ctx.drawImage(img, 0, 0, w, h);
-        this.ctx.restore();
-      };
-      img.src = `data:image/png;base64,${ann.imageData}`;
+    if (ann.kind === "signature" && !ann.vector) {
+      // Image signature: drawn once decoded.
+      const geo = this.geometry;
+      void loadSignatureImage(ann.imageData).then(img => drawAnnotation(this.ctx, ann, geo, img), () => {});
+      return;
     }
+    drawAnnotation(this.ctx, ann, this.geometry);
   }
 
   private drawLivePreview(curX: number, curY: number): void {

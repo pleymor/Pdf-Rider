@@ -11,6 +11,7 @@ import { CompressModal } from "./compress-modal";
 import { PrintModal } from "./print-modal";
 import { SignatureModal } from "./signature-modal";
 import { isPdfPrinter } from "./print-preview";
+import { pdfToCopyForPrint } from "./print-to-pdf";
 import { signatureStampSize, type SignatureVector } from "./signature-ink";
 import { SignatureStore } from "./signature-store";
 import { SettingsModal } from "./settings";
@@ -693,7 +694,16 @@ printModal.onConfirm(async (settings) => {
       const out = await savePdfDialog(filePath);
       if (!out) return;
       try {
-        await extractPdfPages(filePath, out, settings.pageRange);
+        // The pages as shown: with the annotations and form values of the app.
+        const fv: FormFieldValue[] = [...formValues.entries()].map(([name, value]) => ({ name, value }));
+        const source = await pdfToCopyForPrint(
+          { filePath, displayFilePath, annotations: store.getAll(), rotation: viewer.rotation, formFields: fv },
+          {
+            tempPath: async () => `${await tempDir()}pdf-rider-print-${await basename(filePath!)}`,
+            saveAnnotated: (input, output) => saveAnnotatedPdf(input, output, store.getAll(), viewer.rotation, fv),
+          },
+        );
+        await extractPdfPages(source, out, settings.pageRange);
       } catch (err) {
         showToast(`Could not save the PDF to ${out}: ${errorText(err)}. Check that the folder exists and is writable, and that the file is not open in another program.`, true);
         return;

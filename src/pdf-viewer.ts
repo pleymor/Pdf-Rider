@@ -7,6 +7,8 @@ import { CanvasOverlay } from "./canvas-overlay";
 import { AnnotationStore } from "./annotation-store";
 import { defaultToolState, type ActiveToolState, CSS_UNITS } from "./models";
 import { openUrl } from "./tauri-bridge";
+import { drawAnnotations } from "./annotation-draw";
+import { formStorageEntries, type WidgetData } from "./print-form-values";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -871,35 +873,61 @@ export class PdfViewer {
   async renderPageForPreview(n: number, widthPx: number): Promise<HTMLCanvasElement | null> {
     if (!this.pdfDoc || n < 1 || n > this._pageCount) return null;
     const page = await this.pdfDoc.getPage(n);
-    const rotation = (page.rotate + this._rotation) % 360;
-    const base = page.getViewport({ scale: 1, rotation });
-    const viewport = page.getViewport({ scale: widthPx / base.width, rotation });
+    const base = page.getViewport({ scale: 1, rotation: (page.rotate + this._rotation) % 360 });
+    return this.renderPageAsPrinted(n, widthPx / base.width);
+  }
+
+  async renderPagesForPrint(pageNumbers: number[], dpi = 200): Promise<string[]> {
+    if (!this.pdfDoc) return [];
+    const results: string[] = [];
+    for (const i of pageNumbers) {
+      if (i < 1 || i > this._pageCount) continue;
+      const canvas = await this.renderPageAsPrinted(i, dpi / 72);
+      if (canvas) results.push(canvas.toDataURL("image/jpeg", 0.92).split(",")[1]);
+    }
+    return results;
+  }
+
+  /**
+   * Page `n` as it prints, `scale` canvas pixels per point, on white: the PDF
+   * with its own annotations (print intent: those not flagged for printing
+   * are left out), the form fields with the values filled in the app, and
+   * PDF Rider's annotations on top, drawn by the same code as the overlay.
+   * The displayed PDF has PDF Rider's saved annotations stripped (the overlay
+   * draws them from the store), so they would be missing otherwise.
+   * The print preview and the printout both come from here.
+   */
+  private async renderPageAsPrinted(n: number, scale: number): Promise<HTMLCanvasElement | null> {
+    const doc = this.pdfDoc;
+    if (!doc) return null;
+    const page = await doc.getPage(n);
+    const viewport = page.getViewport({ scale, rotation: (page.rotate + this._rotation) % 360 });
     const canvas = document.createElement("canvas");
     canvas.width = Math.ceil(viewport.width);
     canvas.height = Math.ceil(viewport.height);
     const ctx = canvas.getContext("2d")!;
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: ctx, viewport }).promise;
-    return canvas;
-  }
 
-  async renderPagesForPrint(pageNumbers: number[], dpi = 200): Promise<string[]> {
-    if (!this.pdfDoc) return [];
-    const scale   = dpi / 72;
-    const results: string[] = [];
-    for (const i of pageNumbers) {
-      if (i < 1 || i > this._pageCount) continue;
-      const page     = await this.pdfDoc.getPage(i);
-      const viewport = page.getViewport({ scale, rotation: (page.rotate + this._rotation) % 360 });
-      const canvas   = document.createElement("canvas");
-      canvas.width   = viewport.width;
-      canvas.height  = viewport.height;
-      const ctx = canvas.getContext("2d")!;
-      await page.render({ canvasContext: ctx, viewport }).promise;
-      results.push(canvas.toDataURL("image/jpeg", 0.92).split(",")[1]);
+    if (this._formValues.size > 0) {
+      const widgets = await page.getAnnotations({ intent: "print" }) as WidgetData[];
+      for (const [id, entry] of formStorageEntries(widgets, this._formValues)) doc.annotationStorage.setValue(id, entry);
     }
-    return results;
+    await page.render({
+      canvasContext: ctx,
+      viewport,
+      intent: "print",
+      annotationMode: AnnotationMode.ENABLE_STORAGE,
+      printAnnotationStorage: doc.annotationStorage.print,
+    }).promise;
+
+    await drawAnnotations(ctx, this._store.getForPage(n), {
+      toCanvas: (x, y) => viewport.convertToViewportPoint(x, y) as [number, number],
+      scale,
+      rotation: viewport.rotation,
+      lineScale: scale,
+    });
+    return canvas;
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────────
