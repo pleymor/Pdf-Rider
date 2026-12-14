@@ -953,6 +953,25 @@ mod tests {
 
     /// Helper: create a minimal valid PDF document with a catalog that has a Root
     /// entry in the trailer.
+    /// Compress PDF runs `Document::compress()`, which Flate-encodes the
+    /// CCAnnot JSON stream: the annotations must still read back as editable.
+    #[test]
+    fn test_load_meta_reads_a_flate_encoded_ccannot_stream() {
+        use crate::pdf::models::{RectAnnotation, RgbColor};
+        let (mut doc, _) = make_doc_with_catalog();
+        let mut meta = AnnotationMeta::default();
+        meta.annotations = vec![Annotation::Rect(RectAnnotation {
+            page: 1, x: 10.0, y: 20.0, width: 30.0, height: 40.0,
+            color: RgbColor { r: 255, g: 0, b: 0 }, stroke_width: 2.0,
+        })];
+        save_meta(&mut doc, &meta).unwrap();
+        doc.compress();
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        let reloaded = Document::load_mem(&bytes).unwrap();
+        assert_eq!(load_meta(&reloaded).annotations.len(), 1);
+    }
+
     fn make_doc_with_catalog() -> (Document, ObjectId) {
         use lopdf::dictionary;
         let mut doc = Document::new();
