@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { TABS_EN, TABS_TRANSLATIONS, type TabStrings } from "../i18n-tabs";
 import { LANGUAGES } from "../settings";
 import { getTranslations } from "../i18n";
+import { RIDER_EN } from "../i18n-rider";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -34,6 +35,7 @@ describe("tab strings and the other strings", () => {
     const src = readFileSync(resolve(__dirname, "../i18n.ts"), "utf8");
     const clashes = KEYS.filter((k) => new RegExp(`^\\s+${k}\\??:`, "m").test(src));
     expect(clashes).toEqual([]);
+    expect(KEYS.filter((k) => k in RIDER_EN)).toEqual([]);
   });
 
   it("reach every language as written", () => {
