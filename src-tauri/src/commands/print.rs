@@ -825,6 +825,20 @@ mod windows_print_tests {
         assert!(err.contains("Windows error"), "message should carry the Windows error code: {err}");
     }
 
+    /// The PDF the spooler writes to `out`, once complete. The spooler writes
+    /// it asynchronously, one job at a time: with the tests printing in
+    /// parallel on a busy CI runner, that has taken more than 10 s.
+    fn wait_for_spooled_pdf(out: &std::path::Path) -> Vec<u8> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            let bytes = std::fs::read(out).unwrap_or_default();
+            if bytes.trim_ascii_end().ends_with(b"%%EOF") || std::time::Instant::now() >= deadline {
+                return bytes;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+
     /// End-to-end GDI path on the built-in "Microsoft Print to PDF" printer,
     /// spooled to a file so no dialog is shown.
     #[test]
@@ -839,15 +853,7 @@ mod windows_print_tests {
             }
             Err(e) => panic!("{e}"),
         }
-        // The spooler writes the file asynchronously
-        let mut bytes = Vec::new();
-        for _ in 0..100 {
-            bytes = std::fs::read(&out).unwrap_or_default();
-            if bytes.ends_with(b"%%EOF\n") || bytes.ends_with(b"%%EOF") || bytes.ends_with(b"%%EOF\r\n") {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
+        let bytes = wait_for_spooled_pdf(&out);
         let _ = std::fs::remove_file(&out);
         assert!(bytes.starts_with(b"%PDF"), "no PDF produced ({} bytes)", bytes.len());
         let doc = lopdf::Document::load_mem(&bytes).expect("spooled output is a valid PDF");
@@ -875,13 +881,9 @@ mod windows_print_tests {
             Err(e) if e.kind == PrintErrorKind::PrinterNotFound => return None,
             Err(e) => panic!("{e}"),
         }
-        let mut bytes = Vec::new();
-        for _ in 0..100 {
-            bytes = std::fs::read(&out).unwrap_or_default();
-            if bytes.trim_ascii_end().ends_with(b"%%EOF") { break; }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
+        let bytes = wait_for_spooled_pdf(&out);
         let _ = std::fs::remove_file(&out);
+        assert!(bytes.starts_with(b"%PDF"), "no PDF produced within 60 s ({} bytes)", bytes.len());
         let doc = lopdf::Document::load_mem(&bytes).expect("spooled output is a valid PDF");
         Some(doc.get_pages().values().map(|&id| {
             // /MediaBox may be inherited from the page tree
