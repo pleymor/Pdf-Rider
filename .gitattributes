@@ -1,2 +1,7 @@
 # Normalize line endings
 * text=auto
+
+# Scripts that start with a shebang: a CRLF checkout (Windows) leaves "\r"
+# after it, which Node and vitest reject as an invalid token.
+*.js  text eol=lf
+*.mjs text eol=lf
