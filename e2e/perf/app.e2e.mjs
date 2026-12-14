@@ -8,16 +8,18 @@
 // For each PDF:
 //   cold   launch the exe with the file, time from spawn to page 1's canvas
 //          being drawn; the PDF fetch and Tauri IPC calls from resource timing
-//   second with the app open, launch the exe again with the file, as a
-//          double-click in Explorer does (a new process and window per file)
+//   tab    with the app open, open a copy of the file from "Explorer" (the
+//          exe again with the file, as a double-click does): it opens as a
+//          new tab of the running window; time to its page 1 being drawn
 //   scroll scroll down at 1500 and 6000 px/s: time from a page entering the
 //          viewport to its canvas being drawn, frames showing a blank page
 //   memory working set of the WebView2 processes before/after scrolling
 // The app is driven over WebView2's remote debugging port (CDP).
 // Env: RUNS (default 3), ANON=1 (print sizes instead of file names), PORT.
 import { spawn, execSync } from "node:child_process";
-import { statSync, writeFileSync } from "node:fs";
-import { basename } from "node:path";
+import { statSync, writeFileSync, copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { basename, join } from "node:path";
+import { tmpdir } from "node:os";
 import { chromium } from "playwright-core";
 
 const [exe, ...files] = process.argv.slice(2);
@@ -113,6 +115,18 @@ const INIT = () => {
     },
   });
 };
+// In-page: resolves with Date.now() once a tab beyond the `before` first ones
+// shows its page 1 drawn.
+const WAIT_NEW_TAB = (before) => new Promise((resolve) => {
+  const tick = () => {
+    const all = document.querySelectorAll(".viewer-scroll");
+    const el = all.length > before ? [...all].find((e) => e.clientWidth > 0) : null;
+    const c = el?.querySelector('.page-wrapper[data-page="1"] canvas.page-canvas');
+    if (c && c.width > 0 && c.width !== 300 && el !== all[0]) requestAnimationFrame(() => resolve(Date.now()));
+    else requestAnimationFrame(tick);
+  };
+  tick();
+});
 const RESOURCES = () => performance.getEntriesByType("resource")
   .filter((e) => /asset\.localhost|ipc\.localhost|^asset:|^ipc:|pdf\.worker/.test(e.name))
   .map((e) => ({ name: e.name.replace(/\?.*$/, "").replace(/^.*\//, ""), start: performance.timeOrigin + e.startTime, end: performance.timeOrigin + e.responseEnd, dur: e.duration }));
@@ -188,6 +202,8 @@ if (process.env.PROTO) await setProtoFlag(process.env.PROTO);
 const watchdog = (ms) => setTimeout(() => { console.error("timed out"); killApp(); process.exit(3); }, ms);
 let dog = null;
 const results = [];
+const tmpDir = mkdtempSync(join(tmpdir(), "pdf-rider-perf-"));
+process.on("exit", () => { try { rmSync(tmpDir, { recursive: true, force: true }); } catch { /* in use */ } });
 for (const [i, file] of files.entries()) {
   const name = process.env.ANON ? `real-${i + 1} (${(statSync(file).size / 1048576).toFixed(1)} MiB)` : basename(file);
   clearTimeout(dog); dog = watchdog(Number(process.env.FILE_TIMEOUT_MS || 240000));
@@ -206,24 +222,19 @@ for (const [i, file] of files.entries()) {
     res = await page.evaluate(RESOURCES);
     const nav = await page.evaluate(() => performance.timeOrigin);
     cold.push({ total: tCanvas - t0, webviewNav: nav - t0, connected: tConnected - t0, res: res.map((r) => ({ ...r, start: r.start - t0, end: r.end - t0 })) });
-    // Second window: with this one open, open the file again from Explorer.
-    // Opening a file starts a new process (one window per file); it shares
-    // the WebView2 browser process of the first window.
+    // New tab: with this window open, open a copy of the file from Explorer
+    // (the same file would only bring its tab forward). The new process hands
+    // the file to the running window, which opens it in a new tab.
     await sleep(1000);
+    const copy = join(tmpDir, `tab-${run}-${basename(file)}`);
+    copyFileSync(file, copy);
+    const tabs0 = await page.evaluate(() => document.querySelectorAll(".viewer-scroll").length);
     const w0 = Date.now();
-    if (run === 0) await page.context().addInitScript(INIT);
-    const newPage = page.context().waitForEvent("page", { timeout: 30000 });
-    const pid2 = launch(file);
-    const p2 = await newPage;
-    while (!/tauri\.localhost/.test(p2.url())) await sleep(5);
-    await p2.waitForLoadState("domcontentloaded");
-    const wEnd = await p2.evaluate(WAIT_CANVAS);
-    const wNav = await p2.evaluate(() => performance.timeOrigin);
-    const wres = await p2.evaluate(RESOURCES);
-    const trace = await p2.evaluate(() => ({ ev: window.__perf ?? [], canvasAt: performance.now() }));
-    log("second window drawn");
-    warm.push({ trace: trace.ev.map((e) => ({ ...e, t: e.t + wNav - w0 })), total: wEnd - w0, webviewNav: wNav - w0, res: wres.map((r) => ({ ...r, start: r.start - w0, end: r.end - w0 })) });
-    try { execSync(`taskkill /F /T /PID ${pid2}`, { stdio: "ignore" }); } catch { /* gone */ }
+    const nav0 = await page.evaluate(() => performance.timeOrigin + performance.now());
+    launch(copy);
+    const wEnd = await page.evaluate(WAIT_NEW_TAB, tabs0);
+    log("new tab drawn");
+    warm.push({ total: wEnd - w0, webviewNav: nav0 - w0, res: [] });
     await browser.close();
   }
   // Scroll and memory, on a fresh launch.
@@ -235,10 +246,24 @@ for (const [i, file] of files.entries()) {
   const pages = await page.evaluate(() => document.querySelectorAll(".page-wrapper").length);
   const mem0 = webviewWorkingSetMiB();
   const scrolls = [];
-  if (pages > 1) for (const speed of [1500, 6000]) scrolls.push(await page.evaluate(SCROLL, [speed, 8000]));
-  await sleep(1500);
-  const mem1 = webviewWorkingSetMiB();
-  await browser.close();
+  let mem1 = NaN;
+  if (pages > 1) {
+    scrolls.push(await page.evaluate(SCROLL, [1500, 8000]));
+    await sleep(1500);
+    mem1 = webviewWorkingSetMiB();
+    // A fresh launch for the fast scroll: no page left drawn by the first one.
+    await browser.close();
+    killApp(); await sleep(800);
+    appPid = launch(file);
+    const again = await connect();
+    await again.page.evaluate(WAIT_CANVAS);
+    await sleep(1000);
+    scrolls.push(await again.page.evaluate(SCROLL, [6000, 8000]));
+    await again.browser.close();
+  } else {
+    mem1 = webviewWorkingSetMiB();
+    await browser.close();
+  }
   killApp();
 
   const f = (v) => (Number.isFinite(v) ? v.toFixed(0) : "-");
@@ -248,12 +273,9 @@ for (const [i, file] of files.entries()) {
   console.log(`cold launch → page 1 drawn: ${f(coldTotal)} ms (runs ${cold.map((c) => f(c.total)).join("/")}); WebView2 navigation started at ${f(median(cold.map((c) => c.webviewNav)))} ms`);
   const last = cold.at(-1);
   console.log(`  resources (last cold run, ms from spawn): ${last.res.map((r) => `${r.name} ${f(r.start)}→${f(r.end)}`).join(", ")}`);
-  console.log(`second window (app already open) → page 1 drawn: ${f(warmTotal)} ms, WebView2 navigation at ${f(median(warm.map((c) => c.webviewNav)))} ms (runs ${warm.map((c) => f(c.total)).join("/")})`);
-  console.log(`  resources (last warm run, ms from spawn): ${warm.at(-1).res.map((r) => `${r.name} ${f(r.start)}→${f(r.end)}`).join(", ")}`);
-  const tr = warm.at(-1).trace;
-  if (tr?.length) console.log(`  in-page events (second window, ms from spawn): ${tr.map((e) => `${e.name}${e.src ? `(${e.src})` : ""} @${f(e.t)}${e.dur ? ` +${f(e.dur)}` : ""}`).join(", ")}`);
+  console.log(`new tab (app already open, a copy of the file opened from Explorer) → page 1 drawn: ${f(warmTotal)} ms (runs ${warm.map((c) => f(c.total)).join("/")})`);
   for (const s of scrolls) console.log(`scroll ${s.speed} px/s (DPR ${s.dpr}, ${s.vw}×${s.vh}): ${s.pages} pages entered, latency median ${f(s.latMedian)} / p95 ${f(s.latP95)} / max ${f(s.latMax)} ms, blank page in ${f(s.blankPct)} % of frames, long tasks ${s.longTasks} (${f(s.longTaskMs)} ms)`);
-  console.log(`WebView2 working set: ${f(mem0)} MiB after open → ${f(mem1)} MiB after scrolling`);
+  console.log(`WebView2 working set: ${f(mem0)} MiB after open → ${f(mem1)} MiB after scrolling at 1500 px/s`);
   results.push({ file: name, pages, cold, warm, scrolls, mem0, mem1 });
 }
 clearTimeout(dog);
