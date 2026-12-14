@@ -35,6 +35,7 @@ export class ScanSheet {
   }
 
   onRecognize(cb: () => void): void { this.button("scan-ocr-btn", cb); }
+  onClean(cb: () => void): void { this.button("scan-clean-btn", cb); }
   onExport(cb: () => void): void { this.button("scan-export-btn", cb); }
   onChangeLanguage(cb: () => void): void { this.button("scan-lang-btn", cb); }
 

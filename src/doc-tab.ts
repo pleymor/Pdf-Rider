@@ -64,6 +64,8 @@ export class DocTab {
   ocrDismissed = false;
   /** Text recognition under way: how to stop it, and how far it is. */
   ocr: { ctrl: AbortController; progress: { done: number; total: number } | null } | null = null;
+  /** "Clean up the scan" under way on this tab (the tab stays loaded meanwhile); aborting it cancels. */
+  cleaning: AbortController | null = null;
 
   readonly store = new AnnotationStore();
   readonly history = new AnnotationHistory();

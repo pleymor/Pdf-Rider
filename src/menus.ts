@@ -17,6 +17,7 @@ export type ToolbarEvent =
   | { type: "flatten" }
   | { type: "compress" }
   | { type: "ocr" }
+  | { type: "clean-scan" }
   | { type: "export-text" }
   | { type: "rotate" }
   | { type: "zoom-in" }
@@ -72,6 +73,7 @@ export const MENUS: readonly MenuDef[] = [
       { label: "menuMerge", event: { type: "merge" }, icon: ICON_FEAT_MERGE },
       null,
       { label: "menuOcr", event: { type: "ocr" }, icon: ICON_FEAT_SCAN, requiresDoc: true },
+      { label: "menuCleanScan", event: { type: "clean-scan" }, requiresDoc: true },
       { label: "menuExportText", event: { type: "export-text" }, requiresDoc: true },
       null,
       { label: "menuPrint", shortcut: "Ctrl+P", event: { type: "print" }, icon: ICON_FEAT_PRINT, requiresDoc: true },

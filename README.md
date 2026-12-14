@@ -79,6 +79,12 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 - The language is chosen in **Settings › Text recognition (OCR)** among the languages installed in Windows; *Add a language…* opens Windows' language settings
 - Characters outside Western European scripts are selectable after recognition but are not yet kept when saving; a page scanned sideways must be turned first (*Pages › Rotate*)
 
+### Clean up the scan
+- **File › Clean up the scan…** (or *Scan › Clean up the scan…*) makes a scan easy to read **and keeps its layout**: pages straightened, yellowed or unevenly lit paper made white, ink darkened, specks and the scanner's dark edges removed
+- Stamps, logos, signatures and drawings stay where they are; colours are kept by default, or choose *Gray* or *Black & white* (smaller files)
+- A **before / after preview** of the page in view, then *Clean up and save as…*: the result is always a **new file**, "*name* (cleaned).pdf" next to the original, which is never changed; it opens in a new tab
+- The text of the cleaned pages is read again (Windows' OCR, as above), so it is selectable and searchable; pages that are not scans are copied as they are
+
 ### Merge
 - **File › Merge PDFs…**, *Merge* in the tool rail or *Merge PDFs…* on the start screen : add PDFs with the file picker or by dropping them, put them in order by dragging or with the arrows, then *Merge & Save As…*; the merged file opens in the viewer
 - Pages are copied as they are — text stays text, page sizes and orientation are unchanged
@@ -175,6 +181,8 @@ pdf-rider/
 │   ├── compress-modal.ts       # Compress sheet (likewise *-modal.ts for each tool)
 │   ├── ocr.ts                  # OCR: scanned pages, rendering for the engine, word placement, text export
 │   ├── ocr-bar.ts              # The bar over a scanned document (offer, progress, Cancel)
+│   ├── cleanup.ts              # Clean up the scan: scanned pages, rendering, placement, run
+│   ├── clean-sheet.ts          # The Clean up sheet (colours, before / after, progress)
 │   ├── signature-ink.ts        # Signature strokes: capture, smoothing, calligraphy nib, vector geometry
 │   ├── i18n.ts                 # 20-language translation table
 │   ├── i18n-rider*.ts          # Strings added by the redesign, in the 20 languages
@@ -186,6 +194,7 @@ pdf-rider/
 │   │   │   ├── compress.rs     # compress_pdf command
 │   │   │   ├── pdf.rs          # get_page_count, save_annotated_pdf, read_annotations
 │   │   │   ├── ocr.rs          # ocr_languages, ocr_page, add_ocr_text, text export
+│   │   │   ├── cleanup.rs      # clean_preview, clean_page, write_cleaned_pdf
 │   │   │   ├── dialog.rs       # open/save dialog commands
 │   │   │   └── shell.rs        # print, URL open, file association
 │   │   └── pdf/

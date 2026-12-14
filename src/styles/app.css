@@ -1777,3 +1777,22 @@ select.field-input option { background: var(--surface); color: var(--text); }
 .scan-action .btn { gap: 8px; }
 .scan-desc { color: var(--muted); font-size: 13px; margin: 0; }
 .scan-lang-btn { height: 28px; padding: 0 8px; color: var(--brand-text); }
+
+/* Clean up the scan: before / after preview */
+.clean-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.clean-preview figure { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.clean-preview img {
+  width: 100%;
+  aspect-ratio: 210 / 297;
+  object-fit: contain;
+  background: var(--viewer);
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+}
+.clean-preview img:not([src]) { visibility: hidden; }
+.clean-preview figcaption { font-size: 12px; color: var(--muted); text-align: center; }
+.clean-note { min-height: 1.4em; margin-top: 6px; }
+.clean-progress { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.clean-progress[hidden] { display: none; }
+.clean-progress progress { width: 100%; }
+.clean-progress span { font-size: 12px; color: var(--muted); }
