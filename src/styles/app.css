@@ -28,8 +28,9 @@
 /* ── Theme tokens (direction C, "Rider") ────────────────────────────────────
  * <html data-theme="dark|light"> is set before the first paint by
  * public/theme-boot.js, then kept up to date by src/theme.ts.
- * A plum-ink frame (title bar + tool rail) wraps the window in both themes;
- * crimson, evolved from the logo's red, marks the one primary action, the
+ * The frame (title bar + tool rail) wraps the window: light Mica grey in the
+ * light theme, plum ink in the dark one. In the light theme every surface is
+ * white or near-white; the only grey is around the pages (--viewer). Crimson, evolved from the logo's red, marks the one primary action, the
  * active tool and selections. PDF pages, signature pads and form fields drawn
  * on pages keep their own colours in both themes.
  * src/__tests__/theme-tokens.test.ts checks the set and its contrast. */
@@ -40,13 +41,14 @@
   --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-display: "Bricolage Grotesque", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 
-  --frame: #1e1823;            /* title bar + rail */
-  --frame-raised: #2b2331;
-  --frame-hover: rgba(255, 255, 255, 0.08);
-  --frame-text: #f4eff7;
-  --frame-muted: #b1a6b9;      /* 7.5:1 on frame */
-  --brand-on-frame: #ff6f8f;   /* active marker on the frame, 6.5:1 */
-  --focus-on-frame: #f4eff7;
+  --frame: #f3f3f3;            /* title bar + rail: Windows 11 light Mica */
+  --frame-raised: #e7e7e7;     /* open menu, active tool */
+  --frame-hover: rgba(30, 24, 35, 0.05);
+  --frame-text: #1e1823;       /* 15.6:1 on frame */
+  --frame-muted: #5d5466;      /* 6.6:1 on frame */
+  --brand-on-frame: #b3133d;   /* active marker on the frame, 6.0:1 */
+  --focus-on-frame: #1e1823;
+  --frame-edge: #e5e5e5;       /* hairline between the frame and the work area */
 
   --brand: #b3133d;            /* evolved from the logo's #B71C1C */
   --brand-hover: #9b0f34;
@@ -54,18 +56,19 @@
   --brand-text: #a3102f;
   --brand-tint: #fbe8ed;
 
-  --canvas: #f6f4f8;
+  --canvas: #fafafa;
   --surface: #ffffff;
-  --viewer: #e8e4eb;
+  --viewer: #eeeeee;           /* around the pages only: white pages stand out */
   --text: #1e1823;
   --muted: #5d5466;            /* 7.2:1 on surface */
-  --stroke: #e3dee7;
+  --stroke: #e5e5e5;
   --stroke-strong: #8f8597;    /* control borders: 3.6:1 on surface */
-  --stroke-soft: #c9c1cf;      /* dashed drop zones, disabled icons */
+  --stroke-soft: #c8c8c8;      /* dashed drop zones, disabled icons */
   --hover: rgba(30, 24, 35, 0.06);
   --pressed: rgba(30, 24, 35, 0.11);
-  --selected: #1e1823;         /* selected tools and segments: ink */
-  --on-selected: #f4eff7;
+  --selected: #fbe8ed;         /* selected tools and segments: crimson tint */
+  --on-selected: #a3102f;      /* 7.0:1 on --selected */
+  --selected-stroke: #b3133d;  /* the state stays visible: 5.9:1 on surface */
   --danger: #b3261e;
   --danger-tint: #fdecea;
   --success: #1f7a45;
@@ -74,7 +77,16 @@
   --shadow-sheet: -12px 0 32px rgba(30, 24, 35, 0.14);
   --shadow-page: 0 1px 2px rgba(30, 24, 35, 0.18), 0 10px 30px rgba(30, 24, 35, 0.10);
   --shadow-flyout: 0 18px 40px rgba(20, 10, 25, 0.22);
-  --shadow-toast: 0 14px 34px rgba(20, 10, 25, 0.35);
+  --shadow-toast: 0 14px 34px rgba(20, 10, 25, 0.18);
+
+  /* Chips floating over the work area: toasts, the page flag, thumbnail tags */
+  --chip: #ffffff;
+  --chip-text: #1e1823;
+  --chip-stroke: #dcdcdc;
+  --chip-hover: rgba(30, 24, 35, 0.06);
+  --chip-pressed: rgba(30, 24, 35, 0.11);
+  --chip-ok: #1f7a45;
+  --chip-focus: #1e1823;
 
   --radius-control: 10px;
   --radius-card: 14px;
@@ -95,6 +107,7 @@
   --frame-muted: #a79cae;
   --brand-on-frame: #ff6f8f;
   --focus-on-frame: #f4eff7;
+  --frame-edge: transparent;
 
   --brand: #f0466b;
   --brand-hover: #ff6383;
@@ -114,6 +127,7 @@
   --pressed: rgba(244, 239, 247, 0.12);
   --selected: #f4eff7;         /* the frame is too close to dark surfaces: invert */
   --on-selected: #0f0c12;
+  --selected-stroke: transparent;
   --danger: #ff8a80;
   --danger-tint: rgba(255, 138, 128, 0.12);
   --success: #7ee2a8;
@@ -123,6 +137,14 @@
   --shadow-page: 0 1px 3px rgba(0, 0, 0, 0.5), 0 10px 30px rgba(0, 0, 0, 0.4);
   --shadow-flyout: 0 18px 40px rgba(0, 0, 0, 0.5);
   --shadow-toast: 0 14px 34px rgba(0, 0, 0, 0.55);
+
+  --chip: #0f0c12;             /* = --frame: unchanged dark chips */
+  --chip-text: #f4eff7;
+  --chip-stroke: transparent;
+  --chip-hover: rgba(255, 255, 255, 0.1);
+  --chip-pressed: rgba(255, 255, 255, 0.18);
+  --chip-ok: #7ee2a8;
+  --chip-focus: #f4eff7;
 }
 
 /* Legacy names, mapped onto the C tokens while the components move over. */
@@ -132,7 +154,7 @@
   --bg-raised: var(--canvas);
   --bg-viewer: var(--viewer);
   --bg-welcome: var(--canvas);
-  --bg-toast: var(--frame);
+  --bg-toast: var(--chip);
   --text-strong: var(--text);
   --text-soft: var(--text);
   --text-label: var(--text);
@@ -187,8 +209,15 @@
     --brand-tint: Canvas;
     --selected: Highlight;
     --on-selected: HighlightText;
+    --selected-stroke: Highlight;
     --focus: Highlight;
     --focus-on-frame: Highlight;
+    --frame-edge: CanvasText;
+    --chip: Canvas;
+    --chip-text: CanvasText;
+    --chip-stroke: CanvasText;
+    --chip-ok: CanvasText;
+    --chip-focus: Highlight;
   }
 }
 
@@ -388,6 +417,10 @@ svg { flex-shrink: 0; }
   background: var(--canvas);
   border-top-left-radius: 14px;
   overflow: hidden;
+  /* A hairline where the near-white work area meets the light frame (Windows 11
+   * layers); transparent in the dark theme. Drawn over the content's edge. */
+  outline: 1px solid var(--frame-edge);
+  outline-offset: -1px;
 }
 .no-rail .work { border-top-left-radius: 0; }
 .doc-column { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -402,8 +435,9 @@ svg { flex-shrink: 0; }
   display: flex;
   align-items: center;
   border-radius: 14px;
-  background: var(--frame);
-  color: var(--frame-text);
+  background: var(--chip);
+  color: var(--chip-text);
+  box-shadow: inset 0 0 0 1px var(--chip-stroke);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -442,7 +476,7 @@ svg { flex-shrink: 0; }
 .ib:hover:not(:disabled), .icon-btn:hover:not(:disabled) { background: var(--hover); }
 .ib:active:not(:disabled) { background: var(--pressed); }
 .ib:disabled { color: var(--stroke-soft); }
-.ib.on { background: var(--selected); color: var(--on-selected); }
+.ib.on { background: var(--selected); color: var(--on-selected); box-shadow: inset 0 0 0 1px var(--selected-stroke); }
 
 .pill {
   height: 32px;
@@ -525,7 +559,7 @@ svg { flex-shrink: 0; }
   white-space: nowrap;
 }
 .seg-btn:hover:not(.on) { background: var(--hover); }
-.seg-btn.on { background: var(--selected); color: var(--on-selected); font-weight: 600; }
+.seg-btn.on { background: var(--selected); color: var(--on-selected); box-shadow: inset 0 0 0 1px var(--selected-stroke); font-weight: 600; }
 .color-group { gap: 6px; padding: 0 4px; }
 .swatch {
   width: 20px;
@@ -833,11 +867,13 @@ kbd {
 .tp { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); position: relative; }
 .tp input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .tp i { width: 76px; height: 50px; border-radius: 10px; border: 1px solid var(--stroke-strong); position: relative; overflow: hidden; }
-.tp i::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 16px; background: #1e1823; }
-.tp-light { background: #f6f4f8; }
+/* Miniatures of each theme, shown whatever the current theme: the frame strip
+ * and the work area, with the values of the light and dark tokens. */
+.tp i::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 16px; background: #f3f3f3; border-right: 1px solid #e5e5e5; }
+.tp-light { background: #fafafa; }
 .tp-dark { background: #18141b; }
-.tp-dark::before { background: #0f0c12 !important; }
-.tp-auto { background: linear-gradient(90deg, #f6f4f8 50%, #18141b 50%); }
+.tp-dark::before { background: #0f0c12 !important; border-right: none !important; }
+.tp-auto { background: linear-gradient(90deg, #fafafa 50%, #18141b 50%); }
 .tp:has(input:checked) { color: var(--text); font-weight: 600; }
 .tp:has(input:checked) i { outline: 2px solid var(--brand); outline-offset: 2px; }
 .tp:has(input:focus-visible) i { outline: 2px solid var(--focus); outline-offset: 4px; }
@@ -906,8 +942,9 @@ kbd {
   align-items: center;
   gap: 4px;
   border-radius: 11px;
-  background: var(--frame);
-  color: var(--frame-text);
+  background: var(--chip);
+  color: var(--chip-text);
+  box-shadow: inset 0 0 0 1px var(--chip-stroke);
   font-size: 11px;
 }
 .pm-tag[hidden], .pm-tag:empty { display: none; }
@@ -946,14 +983,13 @@ kbd {
   gap: 12px;
   padding: 8px 8px 8px 16px;
   border-radius: 16px;
-  background: var(--frame);
-  color: var(--frame-text);
-  box-shadow: var(--shadow-toast);
-  --on-status: var(--frame);
+  background: var(--chip);
+  color: var(--chip-text);
+  box-shadow: inset 0 0 0 1px var(--chip-stroke), var(--shadow-toast);
 }
 #app.no-rail ~ .toast { left: 24px; max-width: min(620px, calc(100vw - 48px)); }
 .toast.hidden { display: none; }
-.toast-icon { display: flex; color: #7ee2a8; }
+.toast-icon { display: flex; color: var(--chip-ok); }
 .toast-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .toast-msg b { font-weight: 700; }
 .toast-act {
@@ -961,15 +997,15 @@ kbd {
   padding: 0 14px;
   border: none;
   border-radius: 17px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--chip-hover);
   font-weight: 600;
   white-space: nowrap;
 }
-.toast-act:hover { background: rgba(255, 255, 255, 0.18); }
+.toast-act:hover { background: var(--chip-pressed); }
 .toast-x { width: 34px; height: 34px; display: grid; place-items: center; border: none; border-radius: 17px; background: transparent; opacity: 0.8; }
-.toast-x:hover { opacity: 1; background: rgba(255, 255, 255, 0.1); }
-.toast :focus-visible { outline-color: var(--focus-on-frame); }
-.toast.err { background: var(--surface); color: var(--text); border: 1px solid var(--danger); --on-status: var(--surface); }
+.toast-x:hover { opacity: 1; background: var(--chip-hover); }
+.toast :focus-visible { outline-color: var(--chip-focus); }
+.toast.err { background: var(--surface); color: var(--text); border: 1px solid var(--danger); box-shadow: var(--shadow-toast); }
 .toast.err .toast-icon { color: var(--danger); }
 .toast.err .toast-msg { cursor: pointer; }
 .toast.err .toast-act { background: var(--canvas); border: 1px solid var(--stroke-strong); }
@@ -1156,7 +1192,7 @@ select.field-input option { background: var(--surface); color: var(--text); }
   white-space: nowrap;
 }
 .seg-opt:hover span { background: var(--hover); }
-.seg-opt input:checked + span { background: var(--selected); color: var(--on-selected); font-weight: 600; }
+.seg-opt input:checked + span { background: var(--selected); color: var(--on-selected); box-shadow: inset 0 0 0 1px var(--selected-stroke); font-weight: 600; }
 .seg-opt input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* Option cards (Compress) */
@@ -1269,6 +1305,7 @@ select.field-input option { background: var(--surface); color: var(--text); }
   flex-shrink: 0;
   background: var(--selected);
   color: var(--on-selected);
+  box-shadow: inset 0 0 0 1px var(--selected-stroke);
   font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

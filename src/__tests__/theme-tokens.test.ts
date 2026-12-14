@@ -55,6 +55,8 @@ const TOKENS = [
   "--brand", "--brand-hover", "--on-brand", "--brand-text", "--brand-tint",
   "--canvas", "--surface", "--viewer", "--text", "--muted", "--stroke", "--stroke-strong",
   "--danger", "--success", "--scrim", "--focus", "--shadow-sheet", "--shadow-page", "--shadow-flyout",
+  "--frame-edge", "--selected", "--on-selected", "--selected-stroke",
+  "--chip", "--chip-text", "--chip-stroke", "--chip-hover", "--chip-pressed", "--chip-ok", "--chip-focus",
 ];
 
 describe("theme tokens", () => {
@@ -74,6 +76,9 @@ describe("theme tokens", () => {
       ["--frame-text", "--frame"],
       ["--frame-muted", "--frame"],
       ["--brand-on-frame", "--frame"],
+      ["--frame-text", "--frame-raised"],
+      ["--chip-text", "--chip"],
+      ["--on-selected", "--selected"],
     ];
     for (const [fg, bg] of pairs) {
       expect(contrast(theme, fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
@@ -84,6 +89,31 @@ describe("theme tokens", () => {
     expect(contrast(theme, "--focus", "--surface")).toBeGreaterThanOrEqual(3);
     expect(contrast(theme, "--focus", "--canvas")).toBeGreaterThanOrEqual(3);
     expect(contrast(theme, "--brand", "--surface")).toBeGreaterThanOrEqual(3);
+    expect(contrast(theme, "--focus-on-frame", "--frame")).toBeGreaterThanOrEqual(3);
+    expect(contrast(theme, "--chip-focus", "--chip")).toBeGreaterThanOrEqual(3);
+    expect(contrast(theme, "--chip-ok", "--chip")).toBeGreaterThanOrEqual(3);
+  });
+
+  // "Light mode isn't very light": every surface of the light theme, the frame
+  // (title bar + rail) and the chips (toasts, page flag) included, must be
+  // white or near-white. Only --viewer, around the pages, may be a light grey.
+  it("keeps every light-theme surface light", () => {
+    const surfaces = ["--frame", "--frame-raised", "--canvas", "--surface", "--chip", "--selected", "--brand-tint"];
+    for (const token of surfaces) {
+      expect(luminance(rgb(light.get(token)!)), token).toBeGreaterThanOrEqual(0.75);
+    }
+    expect(luminance(rgb(light.get("--viewer")!)), "--viewer").toBeGreaterThanOrEqual(0.7);
+  });
+
+  it("keeps a visible selection outline in the light theme", () => {
+    expect(contrast(light, "--selected-stroke", "--surface")).toBeGreaterThanOrEqual(3);
+    expect(contrast(light, "--selected-stroke", "--selected")).toBeGreaterThanOrEqual(3);
+  });
+
+  it("does not paint the light theme with the dark frame colours", () => {
+    for (const token of ["--frame", "--frame-raised", "--chip", "--selected", "--canvas", "--viewer"]) {
+      expect(light.get(token), token).not.toBe(dark.get(token));
+    }
   });
 
   it("keeps crimson apart from the destructive red", () => {
