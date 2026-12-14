@@ -217,6 +217,8 @@ After changing printing, annotation drawing or form fields, run the print check.
 npm run e2e:print-annotations
 ```
 
+The **CI** workflow (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: on Windows the frontend tests and build, `cargo clippy -- -D warnings` and `cargo test` (including the printing tests against the real print spooler); on Linux the three browser end-to-end checks above (the signature check's `draw` stage only, the `stamp` stage needs the Rust writer).
+
 ### Releasing
 
 GitHub > **Actions** > **Bump & Release** > **Run workflow**, choose `patch`, `minor` or `major`. The workflow builds the portable exe, the installer and the MSIX (`build-msix.ps1`), pushes the tag, creates the GitHub release with generated notes, then submits to the Microsoft Store (app `9NJD0V2MC740`) through the submission API (`scripts/store/store-submit.js`):
