@@ -1,5 +1,6 @@
 mod app_windows;
 mod commands;
+mod menu_theme;
 mod open_files;
 mod pdf;
 mod print_queue;

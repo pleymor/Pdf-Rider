@@ -76,6 +76,8 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEven
     let state = window.state::<AppState>();
     match event {
         WindowEvent::Focused(true) => state.router.lock().unwrap().focused(window.label()),
+        // Native menus (Alt+Space) follow the app theme, not Windows' mode.
+        WindowEvent::ThemeChanged(theme) => crate::menu_theme::apply(*theme),
         WindowEvent::Destroyed => {
             let role = state.router.lock().unwrap().role(window.label());
             state.router.lock().unwrap().remove_window(window.label());
