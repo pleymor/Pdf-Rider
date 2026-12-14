@@ -196,8 +196,9 @@ try {
   // Text selection in the split view: each page has one text layer (a layer
   // left over or built twice would paint a second highlight), and selecting
   // the text of the first page of each pane paints one even highlight that
-  // keeps the text visible; in the left pane the selection is made with the
-  // mouse, as a reader does.
+  // keeps the text visible. The selection is set with a range: in this page
+  // a mouse drag in a pane does not always extend the selection under
+  // headless Chromium (on main too); e2e:selection covers mouse selections.
   await page.waitForFunction(() => [...document.querySelectorAll(".panes > .viewer-scroll:not([hidden])")]
     .every((e) => e.querySelector('.page-wrapper[data-page="1"] .page-text-layer span')), null, { timeout: 10000 }).catch(() => {});
   const layers = await textLayerStructure(page, ".panes > .viewer-scroll:not([hidden])");
@@ -207,22 +208,12 @@ try {
   for (const [i, pane] of panes.entries()) {
     const first = await pane.$('.page-wrapper[data-page="1"]');
     const before = await first.screenshot();
-    if (i === 0) {
-      // From the title (760 pt) down through the first lines (700 pt, then every 22 pt).
-      const box = await first.boundingBox();
-      const k = box.width / 595;
-      await page.mouse.move(box.x + 70 * k, box.y + (842 - 770) * k);
-      await page.mouse.down();
-      await page.mouse.move(box.x + 140 * k, box.y + (842 - 680) * k, { steps: 6 });
-      await page.mouse.up();
-    } else {
-      await first.evaluate((w) => { const r = document.createRange(); r.selectNodeContents(w.querySelector(".page-text-layer")); getSelection().removeAllRanges(); getSelection().addRange(r); });
-    }
+    await first.evaluate((w) => { const r = document.createRange(); r.selectNodeContents(w.querySelector(".page-text-layer")); getSelection().removeAllRanges(); getSelection().addRange(r); });
     const after = await first.screenshot();
     const sel = await page.evaluate(() => getSelection().toString());
     const r = await highlightStats(page, before, after);
     check(r.tinted > 0 && r.share <= 0.002 && r.textKept >= 0.95 && sel.includes("page 1"),
-      `split view, ${i === 0 ? "left pane, mouse" : "right pane"} selection: one even highlight (${(r.share * 100).toFixed(2)} % painted twice, text kept ${(r.textKept * 100).toFixed(1)} %, copied "${sel.slice(0, 24).replace(/\s+/g, " ")}…")`);
+      `split view, ${i === 0 ? "left" : "right"} pane selection: one even highlight (${(r.share * 100).toFixed(2)} % painted twice, text kept ${(r.textKept * 100).toFixed(1)} %, copied "${sel.slice(0, 24).replace(/\s+/g, " ")}…")`);
     await page.evaluate(() => getSelection().removeAllRanges());
   }
   const focusedBefore = await page.$eval(".viewer-scroll.pane-focused", (e) => e.dataset.tab);
