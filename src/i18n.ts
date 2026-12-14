@@ -1,8 +1,9 @@
 ﻿import { RIDER_EN, RIDER_TRANSLATIONS, type RiderStrings } from "./i18n-rider";
+import { TABS_EN, TABS_TRANSLATIONS, type TabStrings } from "./i18n-tabs";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-export interface Translations extends Partial<RiderStrings> {
+export interface Translations extends Partial<RiderStrings>, Partial<TabStrings> {
   /** BCP-47 code of the language (set by getTranslations). */
   lang?: string;
   // Toolbar button labels
@@ -213,6 +214,7 @@ export interface Translations extends Partial<RiderStrings> {
 
 const EN: Translations = {
   ...RIDER_EN,
+  ...TABS_EN,
   btnOpen:           "Open",
   btnSave:           "Save",
   btnSaveAs:         "Save As\u2026",
@@ -2556,7 +2558,7 @@ export function getTranslations(lang: string): Translations {
   if (!t || t === EN) return EN;
   // Fill optional keys that the chosen language hasn't translated with the
   // English originals so UI elements never come up blank.
-  return { ...EN, ...t, ...RIDER_TRANSLATIONS[lang], lang } as Translations;
+  return { ...EN, ...t, ...RIDER_TRANSLATIONS[lang], ...TABS_TRANSLATIONS[lang], lang } as Translations;
 }
 
 /**

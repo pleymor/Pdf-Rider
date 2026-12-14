@@ -4,7 +4,8 @@
 // synthetic PDF. The driver (small-window.e2e.mjs) resizes it down to the
 // minimum window size and checks that every part stays usable.
 // Not part of the app build.
-import { PdfViewer } from "../src/pdf-viewer";
+import { DocTab } from "../src/doc-tab";
+import { TabStrip } from "../src/tab-strip";
 import { Toolbar } from "../src/toolbar";
 import { TitleBar, type WindowControls } from "../src/titlebar";
 import { ToolRail } from "../src/rail";
@@ -48,7 +49,19 @@ const fakeWindow: WindowControls = {
 const toolbar = new Toolbar();
 const titleBar = new TitleBar(fakeWindow);
 const rail = new ToolRail(document.getElementById("rail")!);
-const viewer = new PdfViewer();
+// One document in its tab, as main.ts shows it: its scroller in #panes, and a
+// second tab in the title bar's tab strip.
+const tab = new DocTab("harness-1", "C:\\Docs\\Synthetic report.pdf");
+document.getElementById("panes")!.prepend(tab.scrollEl);
+tab.scrollEl.hidden = false;
+const viewer = tab.viewer;
+const noop = () => {};
+new TabStrip(document.getElementById("tabstrip")!, {
+  activate: noop, close: noop, add: noop, move: noop, splitRight: noop, detach: noop, closeOthers: noop, showInFolder: noop,
+}).render([
+  { id: "harness-1", path: tab.filePath, dirty: true, active: true, shown: true },
+  { id: "harness-2", path: "C:\\Docs\\Another synthetic file.pdf", dirty: false, active: false, shown: false },
+]);
 viewer.onResizeCb = () => viewer.reflow();
 const settings = new SettingsModal();
 const pages = new PageManagerModal();

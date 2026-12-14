@@ -716,7 +716,24 @@ export class CanvasOverlay {
     }
   };
 
+  /**
+   * Stops listening and gives the canvas memory back. The overlay is not used
+   * after this (its page view was dropped by a new layout or a closed document).
+   */
+  destroy(): void {
+    window.removeEventListener("keydown", this.onKeyDown);
+    this.selected = null;
+    this.committed = [];
+    this.canvas.width = 0;
+    this.canvas.height = 0;
+  }
+
   private onKeyDown = (e: KeyboardEvent): void => {
+    // Only the document on screen reacts (other tabs keep their overlays).
+    if (!this.container.isConnected || this.container.offsetParent === null) return;
+    // Side by side: only the pane in use answers (Delete, arrows…).
+    const pane = this.container.closest(".viewer-scroll");
+    if (pane?.parentElement?.classList.contains("split") && !pane.classList.contains("pane-focused")) return;
     // Don't intercept keys while the user is typing in a form field
     const tag = (document.activeElement as HTMLElement)?.tagName ?? "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" ||
@@ -762,7 +779,7 @@ export class CanvasOverlay {
     `;
 
     const cleanup = (): void => {
-      const scrollEl = document.getElementById("viewer-scroll");
+      const scrollEl = this.container.closest<HTMLElement>(".viewer-scroll, #viewer-scroll");
       const savedScroll = scrollEl?.scrollTop ?? 0;
       const lock = () => { scrollEl!.scrollTop = savedScroll; };
       if (scrollEl) scrollEl.addEventListener("scroll", lock);
@@ -874,7 +891,7 @@ export class CanvasOverlay {
     `;
     const finish = (): void => {
       this.editingAnn = null;
-      const scrollEl = document.getElementById("viewer-scroll");
+      const scrollEl = this.container.closest<HTMLElement>(".viewer-scroll, #viewer-scroll");
       const savedScroll = scrollEl?.scrollTop ?? 0;
       const lock = () => { scrollEl!.scrollTop = savedScroll; };
       if (scrollEl) scrollEl.addEventListener("scroll", lock);

@@ -1,6 +1,9 @@
+mod app_windows;
 mod commands;
+mod open_files;
 mod pdf;
 mod print_queue;
+mod routing;
 
 use std::sync::Mutex;
 
@@ -9,6 +12,10 @@ pub use print_queue::StartupArgs;
 pub struct AppState {
     pub startup_args: Mutex<StartupArgs>,
     pub print_queue: Mutex<print_queue::PrintQueue>,
+    /// The file each tab holds, across all windows.
+    pub open_files: Mutex<open_files::OpenFiles>,
+    /// The windows and what each must do.
+    pub router: Mutex<routing::Router>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -16,22 +23,27 @@ pub fn run() {
     let cwd = std::env::current_dir().unwrap_or_default();
     let startup = print_queue::parse_args(std::env::args().skip(1), &cwd); // skip the executable name
 
-    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
-    if startup.should_print {
-        // Explorer starts one process per selected file: let the first one
-        // print them all. Only `--print` processes take part, so opening
-        // files keeps one window per file.
-        builder = builder.plugin(tauri_plugin_single_instance::init(print_queue::on_handover));
-    } else {
+    if !startup.should_print {
         // Keep Explorer's print verb pointing at this executable
         commands::shell::refresh_print_verb();
     }
 
-    builder
-        .manage(AppState {
-            print_queue: Mutex::new(print_queue::PrintQueue::new(startup.print_files.clone())),
-            startup_args: Mutex::new(startup),
-        })
+    let state = AppState {
+        print_queue: Mutex::new(print_queue::PrintQueue::new(startup.print_files.clone(), "main")),
+        startup_args: Mutex::new(startup),
+        open_files: Mutex::new(open_files::OpenFiles::default()),
+        router: Mutex::new(routing::Router::default()),
+    };
+    app_windows::init_main(&state);
+
+    // One process: Explorer starts one per opened or printed file, and each
+    // hands its command line to the first (files open as tabs; files to print
+    // join the print session).
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(app_windows::on_second_instance))
+        .plugin(tauri_plugin_dialog::init())
+        .manage(state)
+        .on_window_event(app_windows::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::compress::compress_pdf,
             commands::dialog::open_pdf_dialog,
@@ -53,7 +65,12 @@ pub fn run() {
             commands::print::printer_paper,
             print_queue::take_print_jobs,
             print_queue::finish_print_session,
-            commands::shell::get_startup_args,
+            app_windows::boot_window,
+            app_windows::take_inbox,
+            app_windows::claim_file,
+            app_windows::release_file,
+            app_windows::file_open_elsewhere,
+            app_windows::move_tab,
             commands::shell::check_pdf_association,
             commands::shell::register_pdf_handler,
             commands::shell::unregister_pdf_handler,

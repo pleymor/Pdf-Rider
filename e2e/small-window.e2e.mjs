@@ -102,7 +102,8 @@ function inspect() {
     if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) problems.push(`${name(bar[i])} overlaps ${name(bar[j])}`);
   }
   const more = [...document.querySelectorAll("#context-toolbar .ctx-more")].find(shown);
-  const viewer = document.getElementById("viewer-scroll").getBoundingClientRect();
+  // The document on screen (one scroller per tab, in #panes)
+  const viewer = document.querySelector(".panes > .viewer-scroll:not([hidden])").getBoundingClientRect();
   return { problems: [...new Set(problems)], hasMore: !!more, doc: `${Math.round(viewer.width)}×${Math.round(viewer.height)}` };
 }
 

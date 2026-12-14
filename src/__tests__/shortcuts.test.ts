@@ -41,6 +41,23 @@ describe("keyboard shortcuts", () => {
     for (const [e, action] of table) expect(shortcutFor(e), JSON.stringify(e)).toBe(action);
   });
 
+  it("switches, closes and splits tabs like Edge", () => {
+    const table: [KeyLike, ShortcutAction][] = [
+      [key("Tab", { ctrlKey: true }), "next-tab"],
+      [key("Tab", { ctrlKey: true, shiftKey: true }), "prev-tab"],
+      [key("PageDown", { ctrlKey: true }), "next-tab"],
+      [key("PageUp", { ctrlKey: true }), "prev-tab"],
+      [key("1", { ctrlKey: true }), "tab-1"],
+      [key("9", { ctrlKey: true }), "tab-9"],
+      [key("w", { ctrlKey: true }), "close-tab"],
+      [key("F4", { ctrlKey: true }), "close-tab"],
+      [key("\\", { ctrlKey: true }), "toggle-split"],
+      // AZERTY: the physical key, whatever it types
+      [key("*", { ctrlKey: true, code: "Backslash" }), "toggle-split"],
+    ];
+    for (const [e, action] of table) expect(shortcutFor(e), JSON.stringify(e)).toBe(action);
+  });
+
   it("ignores other keys and F5 with a modifier", () => {
     expect(shortcutFor(key("a"))).toBeNull();
     expect(shortcutFor(key("F5", { ctrlKey: true }))).toBeNull();
@@ -60,6 +77,7 @@ describe("keyboard shortcuts", () => {
     const toAction: Record<string, ShortcutAction> = {
       open: "open", save: "save", "save-as": "save-as", compress: "compress", print: "print",
       undo: "undo", redo: "redo", "zoom-in": "zoom-in", "zoom-out": "zoom-out", "zoom-set": "zoom-reset",
+      "close-tab": "close-tab", "toggle-split": "toggle-split",
     };
     let checked = 0;
     for (const menu of MENUS) {
@@ -71,16 +89,16 @@ describe("keyboard shortcuts", () => {
         checked++;
       }
     }
-    expect(checked).toBe(12);
+    expect(checked).toBe(14);
   });
 
   it("keeps the four menus and every entry", () => {
     expect(MENUS.map(m => m.id)).toEqual(["file", "edit", "view", "pages"]);
     const entries = MENUS.map(m => m.items.map(i => i?.label ?? "|"));
     expect(entries).toEqual([
-      ["btnOpen", "|", "btnSave", "btnSaveAs", "menuFlatten", "btnCompress", "menuMerge", "|", "menuPrint", "|", "menuSettings"],
+      ["btnOpen", "menuCloseTab", "|", "btnSave", "btnSaveAs", "menuFlatten", "btnCompress", "menuMerge", "|", "menuPrint", "|", "menuSettings"],
       ["menuUndo", "menuRedo"],
-      ["menuZoomIn", "menuZoomOut", "menuResetZoom", "|", "menuFitWidth", "menuFitHeight", "|", "menuRotate", "|", "menuSlideshowStart", "menuSlideshowCurrent"],
+      ["menuZoomIn", "menuZoomOut", "menuResetZoom", "|", "menuFitWidth", "menuFitHeight", "|", "menuRotate", "|", "menuSplitView", "|", "menuSlideshowStart", "menuSlideshowCurrent"],
       ["menuManagePages", "menuSplit"],
     ]);
   });

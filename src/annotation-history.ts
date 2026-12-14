@@ -34,6 +34,17 @@ export class AnnotationHistory {
     return next;
   }
 
+  /** The undo and redo steps, to move them with a tab to another window. */
+  exportState(): { undo: string[]; redo: string[] } {
+    return { undo: [...this.undoStack], redo: [...this.redoStack] };
+  }
+
+  importState(state: { undo: string[]; redo: string[] }): void {
+    this.undoStack = [...state.undo];
+    this.redoStack = [...state.redo];
+    this.onChange?.();
+  }
+
   clear(): void {
     this.undoStack = [];
     this.redoStack = [];

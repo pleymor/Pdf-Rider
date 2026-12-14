@@ -7,7 +7,9 @@ export type ShortcutAction =
   | "undo" | "redo"
   | "open" | "save" | "save-as" | "print" | "compress"
   | "zoom-in" | "zoom-out" | "zoom-reset"
-  | "page-next" | "page-prev";
+  | "page-next" | "page-prev"
+  | "close-tab" | "next-tab" | "prev-tab" | "toggle-split"
+  | `tab-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
 
 export interface KeyLike {
   key: string;
@@ -15,6 +17,8 @@ export interface KeyLike {
   metaKey: boolean;
   shiftKey: boolean;
   altKey: boolean;
+  /** Physical key (KeyboardEvent.code), for Ctrl+\ on layouts where "\" needs AltGr. */
+  code?: string;
 }
 
 /**
@@ -35,6 +39,14 @@ export function shortcutFor(e: KeyLike): ShortcutAction | null {
   const ctrl = e.ctrlKey || e.metaKey;
   const shift = e.shiftKey;
   const k = e.key;
+  // Tabs (as in Edge): Ctrl+Tab / Ctrl+PgDn next, Ctrl+Shift+Tab / Ctrl+PgUp
+  // previous, Ctrl+1…9, Ctrl+W or Ctrl+F4 close, Ctrl+\ split view.
+  if (ctrl && k === "Tab") return shift ? "prev-tab" : "next-tab";
+  if (ctrl && !shift && k === "PageDown") return "next-tab";
+  if (ctrl && !shift && k === "PageUp") return "prev-tab";
+  if (ctrl && !shift && !e.altKey && /^[1-9]$/.test(k)) return `tab-${Number(k) as 1}`;
+  if (ctrl && !shift && (k === "w" || k === "F4")) return "close-tab";
+  if (ctrl && (k === "\\" || e.code === "Backslash")) return "toggle-split";
   if (ctrl && !shift && k === "z") return "undo";
   if (ctrl && (k === "y" || (shift && k === "Z"))) return "redo";
   if (ctrl && !shift && k === "o") return "open";

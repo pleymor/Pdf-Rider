@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use tauri::AppHandle;
+use tauri::{AppHandle, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 fn filepath_to_string(p: FilePath) -> String {
@@ -9,13 +9,19 @@ fn filepath_to_string(p: FilePath) -> String {
     }
 }
 
+// Each dialog is owned by the window that asked for it (several windows can be open).
+// The commands are async so that they run off the main thread: a blocking
+// dialog with a parent window waits on the main thread, and a sync command runs
+// on it, so the app would hang as soon as the dialog opens.
+
 /// Opens a native file-picker dialog filtered to PDF files.
 /// Returns the selected absolute path, or null if cancelled.
 #[tauri::command]
-pub fn open_pdf_dialog(app: AppHandle) -> Result<Option<String>, String> {
+pub async fn open_pdf_dialog(app: AppHandle, window: WebviewWindow) -> Result<Option<String>, String> {
     let result = app
         .dialog()
         .file()
+        .set_parent(&window)
         .add_filter("PDF Files", &["pdf"])
         .blocking_pick_file();
 
@@ -25,10 +31,11 @@ pub fn open_pdf_dialog(app: AppHandle) -> Result<Option<String>, String> {
 /// Opens a native file-picker dialog filtered to PDF files, allowing several
 /// files to be selected. Returns the selected paths (empty if cancelled).
 #[tauri::command]
-pub fn open_pdfs_dialog(app: AppHandle) -> Result<Vec<String>, String> {
+pub async fn open_pdfs_dialog(app: AppHandle, window: WebviewWindow) -> Result<Vec<String>, String> {
     let result = app
         .dialog()
         .file()
+        .set_parent(&window)
         .add_filter("PDF Files", &["pdf"])
         .blocking_pick_files();
 
@@ -61,8 +68,9 @@ fn save_dialog_start(current_path: &str, in_original_folder: bool) -> (Option<Pa
 /// last folder the system remembers.
 /// Returns the chosen absolute path, or null if cancelled.
 #[tauri::command]
-pub fn save_pdf_dialog(
+pub async fn save_pdf_dialog(
     app: AppHandle,
+    window: WebviewWindow,
     current_path: String,
     in_original_folder: Option<bool>,
 ) -> Result<Option<String>, String> {
@@ -71,6 +79,7 @@ pub fn save_pdf_dialog(
     let mut dialog = app
         .dialog()
         .file()
+        .set_parent(&window)
         .add_filter("PDF Files", &["pdf"])
         .set_file_name(&default_name);
     if let Some(dir) = dir {
@@ -83,8 +92,8 @@ pub fn save_pdf_dialog(
 
 /// Opens a native folder-picker dialog. Returns the chosen path or null.
 #[tauri::command]
-pub fn pick_directory_dialog(app: AppHandle) -> Result<Option<String>, String> {
-    let result = app.dialog().file().blocking_pick_folder();
+pub async fn pick_directory_dialog(app: AppHandle, window: WebviewWindow) -> Result<Option<String>, String> {
+    let result = app.dialog().file().set_parent(&window).blocking_pick_folder();
     Ok(result.map(filepath_to_string))
 }
 

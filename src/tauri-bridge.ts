@@ -87,14 +87,59 @@ export async function readAnnotations(
   return invoke<Annotation[]>("read_annotations", { filePath });
 }
 
-export interface StartupArgs {
-  filePath: string | null;
-  shouldPrint: boolean;
+// ── Windows and tabs (src-tauri/src/app_windows.rs) ─────────────────────────
+
+/** What this window is for: tabs ("viewer") or Explorer's Print verb ("print"). */
+export interface Boot {
+  label: string;
+  role: "viewer" | "print";
 }
 
-/** Returns the CLI arguments parsed at startup (file path and print flag). */
-export async function getStartupArgs(): Promise<StartupArgs> {
-  return invoke<StartupArgs>("get_startup_args");
+export async function bootWindow(): Promise<Boot> {
+  return invoke<Boot>("boot_window");
+}
+
+/** Something Rust queued for this window. */
+export type InboxItem =
+  | { kind: "open"; path: string }
+  | { kind: "adopt"; tab: unknown }
+  | { kind: "focus"; tab: string };
+
+/** Takes what this window must do (files to open, tabs to adopt or show). */
+export async function takeInbox(): Promise<InboxItem[]> {
+  return invoke<InboxItem[]>("take_inbox");
+}
+
+/** Where a file is already open. */
+export interface OpenElsewhere {
+  window: string;
+  tab: string;
+}
+
+/**
+ * Records that `tab` holds the file. When another tab (of any window) already
+ * holds it, returns where; Rust brings another window's tab to the front.
+ */
+export async function claimFile(path: string, tab: string): Promise<OpenElsewhere | null> {
+  return invoke<OpenElsewhere | null>("claim_file", { path, tab });
+}
+
+/** The tab closed: its file may be opened again. */
+export async function releaseFile(tab: string): Promise<void> {
+  return invoke<void>("release_file", { tab });
+}
+
+/** Where the file is open, other than in `tab` (checked before Save As). */
+export async function fileOpenElsewhere(path: string, tab: string): Promise<OpenElsewhere | null> {
+  return invoke<OpenElsewhere | null>("file_open_elsewhere", { path, tab });
+}
+
+/**
+ * Moves a tab to the window under the screen point (physical pixels) where it
+ * was dropped, or to a new window there. Returns the adopting window's label.
+ */
+export async function moveTab(tab: string, snapshot: unknown, x: number, y: number, newWindow: boolean): Promise<string> {
+  return invoke<string>("move_tab", { tab, snapshot, point: { x, y }, newWindow });
 }
 
 /** `--print` mode: removes and returns the files waiting to be printed. */

@@ -56,7 +56,10 @@ describe("title-bar menus", () => {
     bar.setLoaded(true);
     menuBtn("file").click();
     key("ArrowDown");
+    expect(document.activeElement?.textContent).toMatch(/^Close tab/);
+    key("ArrowDown");
     expect(document.activeElement?.textContent).toMatch(/^Save/);
+    key("ArrowUp");
     key("ArrowUp");
     key("ArrowUp");
     expect(document.activeElement?.textContent).toMatch(/^Settings/);
@@ -93,7 +96,7 @@ describe("title-bar menus", () => {
 
   it("keeps the shortcut hints next to the entries", () => {
     expect(visibleEntries("file").map(b => b.querySelector(".shortcut")?.textContent ?? "")).toEqual(
-      ["Ctrl+O", "Ctrl+S", "Ctrl+Shift+S", "", "Ctrl+Shift+E", "", "Ctrl+P", ""]);
+      ["Ctrl+O", "Ctrl+W", "Ctrl+S", "Ctrl+Shift+S", "", "Ctrl+Shift+E", "", "Ctrl+P", ""]);
   });
 });
 
