@@ -12,6 +12,8 @@ use std::path::Path;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Runtime, State, WebviewWindow, WindowEvent};
 
 const VIEWER_SIZE: (f64, f64) = (1280.0, 800.0);
+/// The smallest viewer window, as for the first window (tauri.conf.json).
+const VIEWER_MIN_SIZE: (f64, f64) = (560.0, 360.0);
 
 /// Registers the first window, with the files given on the command line.
 pub fn init_main(state: &AppState) {
@@ -119,12 +121,15 @@ fn build_window<R: Runtime>(
     position: Option<PhysicalPosition<f64>>,
 ) -> tauri::Result<WebviewWindow<R>> {
     let (w, h) = if role == Role::Print { (480.0, 200.0) } else { VIEWER_SIZE };
-    let builder = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App("index.html".into()))
+    let mut builder = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App("index.html".into()))
         .title("PDF Rider")
         .inner_size(w, h)
         .resizable(true)
         .decorations(false)
         .visible(true);
+    if role == Role::Viewer {
+        builder = builder.min_inner_size(VIEWER_MIN_SIZE.0, VIEWER_MIN_SIZE.1);
+    }
     let window = builder.build()?;
     if let Some(p) = position {
         let _ = window.set_position(p);
