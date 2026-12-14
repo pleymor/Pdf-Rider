@@ -559,6 +559,36 @@ svg { flex-shrink: 0; }
 .size-input { width: 64px; margin-right: 4px; }
 .field-icon { display: flex; color: var(--muted); margin: 0 4px; }
 
+/* Annotate mode in a narrow window (Toolbar.fitAnnotateBar): controls keep
+   their size, and what does not fit goes into the "More" (…) panel or loses
+   its label, in steps. */
+.ctxbar[data-mode="annotate"] .ctx-section > :not(.ctx-spacer),
+.ctxbar[data-mode="annotate"] .ctx-group > * { flex-shrink: 0; }
+.ctx-more[hidden] { display: none; }
+.ctx-compact-tools .seg.tools .seg-btn { padding: 0 9px; }
+.ctx-compact-tools .seg.tools .seg-btn span,
+.ctx-compact-actions .ctx-section .btn > span:not(.dirty-dot) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.ctx-compact-actions .ctx-section .btn { padding: 0 11px; gap: 4px; }
+.ctx-compact-max .ctx-section .vsep { display: none; }
+.ctxbar.ctx-scroll { overflow-x: auto; scrollbar-width: thin; }
+.ctx-more-panel {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  padding: 8px;
+}
+.ctx-more-panel[hidden] { display: none; }
+.ctx-more-panel .ctx-group { display: flex; align-items: center; gap: 4px; }
+.ctx-more-panel .size-input { margin-right: 0; }
+
 /* Explorer "Print" verb: no frame, only the status line */
 /* The title bar stays: without native decorations it is how the window moves and closes. */
 body.print-mode .menus, body.print-mode .rail, body.print-mode .ctxbar { display: none; }

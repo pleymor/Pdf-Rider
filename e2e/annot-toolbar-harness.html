@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Annotation toolbar harness</title>
+  <link rel="stylesheet" href="/src/styles/app.css" />
+</head>
+<body>
+  <!-- The app's frame (index.html): title bar, tool rail, work area with the
+       context bar above the document. Only what lays out the context bar. -->
+  <div id="app" class="window">
+    <header id="titlebar" class="titlebar">
+      <div class="tb-brand"><span class="tb-name">PDF Rider</span></div>
+      <div id="menubar-row" class="menus"></div>
+      <div id="docname" class="docname">synthetic.pdf</div>
+    </header>
+    <div id="rail" class="rail"></div>
+    <main id="work" class="work">
+      <div id="doc-column" class="doc-column">
+        <div id="context-toolbar" class="ctxbar"></div>
+        <div id="viewer-area" class="viewer-area">
+          <div id="viewer-scroll" tabindex="0"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script type="module" src="/e2e/annot-toolbar-harness.ts"></script>
+</body>
+</html>

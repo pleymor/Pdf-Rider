@@ -24,7 +24,7 @@ import {
   ICON_RECT, ICON_CIRCLE, ICON_ALIGN_LEFT, ICON_ALIGN_CENTER, ICON_ALIGN_RIGHT,
   ICON_FIT_WIDTH, ICON_FIT_HEIGHT, ICON_ROTATE_CW,
   ICON_C_UNDO, ICON_C_REDO, ICON_C_SAVE, ICON_C_POINTER, ICON_C_BOLD, ICON_C_ITALIC,
-  ICON_C_UNDERLINE, ICON_C_LAYER_UP, ICON_C_LAYER_DOWN, ICON_C_CHECK, ICON_C_STROKE_WIDTH,
+  ICON_C_UNDERLINE, ICON_C_LAYER_UP, ICON_C_LAYER_DOWN, ICON_C_CHECK, ICON_C_STROKE_WIDTH, ICON_C_MORE,
 } from "./icons";
 
 export type { ToolbarEvent } from "./menus";
@@ -88,12 +88,21 @@ export class Toolbar {
   private textVisible = false;
   private shapeVisible = false;
 
+  // Narrow windows (annotate mode): what does not fit in the bar goes, step by
+  // step, into the "More" (…) panel, or loses its label (see fitAnnotateBar).
+  private moreBtn!: HTMLButtonElement;
+  private morePanel!: HTMLElement;
+  /** Controls that can go into the "More" panel, in bar order, with the step that moves them. */
+  private collapsible: { el: HTMLElement; step: number; home: Comment }[] = [];
+  private fitQueued = false;
+
   constructor() {
     this.menuBarEl = document.getElementById("menubar-row")!;
     this.contextEl = document.getElementById("context-toolbar")!;
     this.buildMenuBar();
     this.buildContextToolbar();
     this.setupMenuInteraction();
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => this.queueFit()).observe(this.contextEl);
   }
 
   on(handler: EventHandler): void {
@@ -111,12 +120,14 @@ export class Toolbar {
       if (!el.textContent?.trim() || el.tagName === "INPUT") el.setAttribute("aria-label", v);
     });
     if (t.annColorPresets) this.colorGroup.setAttribute("aria-label", t.annColorPresets);
+    if (t.annMore) this.morePanel.setAttribute("aria-label", t.annMore);
     COLOR_PRESETS.forEach(([, key], i) => {
       const v = t[key];
       if (typeof v === "string") { this.presetBtns[i].title = v; this.presetBtns[i].setAttribute("aria-label", v); }
     });
     this.renderSave();
     if (this.lastPage) this.updatePageInfo(...this.lastPage);
+    this.queueFit();
   }
 
   private reg(el: HTMLElement, text?: keyof Translations, title?: keyof Translations): void {
@@ -159,6 +170,7 @@ export class Toolbar {
 
   setLoaded(loaded: boolean): void {
     this.contextEl.style.display = loaded ? "flex" : "none";
+    if (!loaded) this.closeMore(false);
     for (const btn of this.docMenuEntries) {
       btn.disabled = !loaded;
     }
@@ -198,12 +210,14 @@ export class Toolbar {
     this.textVisible = true;
     this.textStyleSection.style.display = "flex";
     this.refreshColor();
+    this.fitAnnotateBar();
   }
 
   hideTextStyles(): void {
     this.textVisible = false;
     this.textStyleSection.style.display = "none";
     this.refreshColor();
+    this.fitAnnotateBar();
   }
 
   showShapeStyles(state: Pick<ActiveToolState, "color" | "strokeWidth">): void {
@@ -213,12 +227,14 @@ export class Toolbar {
     this.shapeVisible = true;
     this.shapeStyleSection.style.display = "flex";
     this.refreshColor();
+    this.fitAnnotateBar();
   }
 
   hideShapeStyles(): void {
     this.shapeVisible = false;
     this.shapeStyleSection.style.display = "none";
     this.refreshColor();
+    this.fitAnnotateBar();
   }
 
   /** Enters or leaves annotate mode (the rail's Read and Annotate tools, Done). */
@@ -235,6 +251,7 @@ export class Toolbar {
     } else {
       this.markTool(this.state.tool);
     }
+    this.fitAnnotateBar();
   }
 
   // ── Small builders ──────────────────────────────────────────────────────────
@@ -688,12 +705,150 @@ export class Toolbar {
 
     this.buildTextStyleSection(s);
     this.buildShapeStyleSection(s);
+    this.buildMore(s);
     s.append(this.spacer());
 
     const [undo] = this.historyButtons();
     const done = this.textBtn("btn", ICON_C_CHECK, "Done", "annDone");
     done.addEventListener("click", () => this.emit({ type: "annotate-done" }));
     s.append(undo, done, this.saveButton());
+    // Order in the bar; the step (fitAnnotateBar) at which each goes into "More".
+    this.collapsible.push({ el: this.colorGroup, step: 6, home: document.createComment("") });
+    // Undo also stays in the Edit menu and on Ctrl+Z.
+    this.collapsible.push({ el: undo, step: 8, home: document.createComment("") });
+  }
+
+  // ── "More" panel (annotate mode, narrow windows) ─────────────────────────────
+
+  private buildMore(s: HTMLElement): void {
+    this.moreBtn = this.iconBtn(ICON_C_MORE, "More style options", "annMore");
+    this.moreBtn.classList.add("ctx-more");
+    this.moreBtn.setAttribute("aria-haspopup", "true");
+    this.moreBtn.setAttribute("aria-expanded", "false");
+    this.moreBtn.hidden = true;
+    s.append(this.moreBtn);
+
+    // In <body>, so that the bar (overflow: hidden) does not clip it.
+    this.morePanel = document.createElement("div");
+    this.morePanel.className = "ctx-more-panel flyout";
+    this.morePanel.id = "ctx-more-panel";
+    this.morePanel.setAttribute("role", "group");
+    this.morePanel.setAttribute("aria-label", "More style options");
+    this.morePanel.hidden = true;
+    this.moreBtn.setAttribute("aria-controls", this.morePanel.id);
+    document.body.append(this.morePanel);
+
+    this.moreBtn.addEventListener("click", () => {
+      if (this.morePanel.hidden) this.openMore(); else this.closeMore(true);
+    });
+    document.addEventListener("mousedown", (e) => {
+      if (this.morePanel.hidden) return;
+      const t = e.target as Node;
+      if (this.morePanel.contains(t) || this.moreBtn.contains(t)) return;
+      this.closeMore(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (this.morePanel.hidden || e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.closeMore(true);
+    });
+    window.addEventListener("resize", () => { if (!this.morePanel.hidden) this.placeMore(); });
+  }
+
+  private openMore(): void {
+    this.morePanel.hidden = false;
+    this.moreBtn.setAttribute("aria-expanded", "true");
+    this.placeMore();
+    this.morePanel.querySelector<HTMLElement>("button, input")?.focus();
+  }
+
+  private closeMore(refocus: boolean): void {
+    if (this.morePanel.hidden) return;
+    this.morePanel.hidden = true;
+    this.moreBtn.setAttribute("aria-expanded", "false");
+    if (refocus) this.moreBtn.focus();
+  }
+
+  /** Under the "More" button, its right edge on the button's, shifted to stay in the window. */
+  private placeMore(): void {
+    const margin = 8;
+    const b = this.moreBtn.getBoundingClientRect();
+    const p = this.morePanel;
+    p.style.left = "0px";
+    p.style.top = "0px";
+    const w = p.offsetWidth, h = p.offsetHeight;
+    const left = Math.max(margin, Math.min(b.right - w, window.innerWidth - margin - w));
+    let top = b.bottom + 6;
+    if (top + h > window.innerHeight - margin && b.top - 6 - h >= margin) top = b.top - 6 - h;
+    p.style.left = `${Math.round(left)}px`;
+    p.style.top = `${Math.round(top)}px`;
+  }
+
+  private queueFit(): void {
+    if (this.fitQueued) return;
+    this.fitQueued = true;
+    requestAnimationFrame(() => { this.fitQueued = false; this.fitAnnotateBar(); });
+  }
+
+  /** Whether the annotate section's content is wider than the room it has. */
+  private annotateOverflows(): boolean {
+    const s = this.annotateSection;
+    const kids = Array.from(s.children) as HTMLElement[];
+    const shown = kids.filter(k => k.offsetParent !== null);
+    const gap = parseFloat(getComputedStyle(s).columnGap) || 0;
+    let need = gap * Math.max(0, shown.length - 1);
+    for (const k of shown) {
+      const cs = getComputedStyle(k);
+      const margins = parseFloat(cs.marginLeft) + parseFloat(cs.marginRight);
+      need += (k.classList.contains("ctx-spacer") ? parseFloat(cs.minWidth) || 0 : k.getBoundingClientRect().width) + margins;
+    }
+    return need > s.clientWidth + 0.5;
+  }
+
+  /**
+   * Fits annotate mode's bar to its width, giving up room in steps until
+   * everything left fits (the wide layout is step 0):
+   *   1 layer buttons into "More"     5 font size, line width into "More"
+   *   2 text alignment into "More"    6 colours into "More"
+   *   3 tools without labels          7 Done and Save without labels
+   *   4 bold, italic, underline       8 Undo into "More", no separator
+   * and, past the last step, the bar scrolls sideways.
+   */
+  private fitAnnotateBar(): void {
+    if (!this.annotateSection || !this.isAnnotationMode || this.contextEl.offsetParent === null) {
+      if (this.morePanel && !this.isAnnotationMode) this.closeMore(false);
+      return;
+    }
+    const bar = this.contextEl;
+    const wasOpen = !this.morePanel.hidden;
+    const focused = document.activeElement;
+    // Back to the wide layout
+    for (const c of this.collapsible) if (c.home.parentNode) c.home.replaceWith(c.el);
+    bar.classList.remove("ctx-compact-tools", "ctx-compact-actions", "ctx-compact-max", "ctx-scroll");
+    this.moreBtn.hidden = true;
+
+    const LAST = 8;
+    let step = 0;
+    while (step < LAST && this.annotateOverflows()) {
+      step++;
+      if (step === 3) bar.classList.add("ctx-compact-tools");
+      if (step === 7) bar.classList.add("ctx-compact-actions");
+      if (step === 8) bar.classList.add("ctx-compact-max");
+      const moving = this.collapsible.filter(c => c.step === step && c.el.offsetParent !== null);
+      for (const c of moving) c.el.replaceWith(c.home);
+      this.moreBtn.hidden = !this.collapsible.some(c => c.home.parentNode);
+    }
+    if (this.annotateOverflows()) bar.classList.add("ctx-scroll");
+
+    // The panel holds the moved controls in bar order.
+    const moved = this.collapsible.filter(c => c.home.parentNode)
+      .sort((a, b) => a.home.compareDocumentPosition(b.home) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)
+      .map(c => c.el);
+    this.morePanel.replaceChildren(...moved);
+    if (!moved.length) this.closeMore(false);
+    else if (wasOpen) this.placeMore();
+    if (focused instanceof HTMLElement && focused !== document.activeElement && focused.isConnected) focused.focus();
   }
 
   private pickColor(hex: string): void {
@@ -763,11 +918,20 @@ export class Toolbar {
       return b;
     });
 
-    this.textStyleSection.append(
-      this.sizeInput, this.boldBtn, this.italicBtn, this.underlineBtn,
-      ...this.alignBtns, ...this.layerButtons(),
-    );
+    const fmt = this.group("ctx-group");
+    fmt.append(this.boldBtn, this.italicBtn, this.underlineBtn);
+    const align = this.group("ctx-group");
+    align.append(...this.alignBtns);
+    const layers = this.group("ctx-group");
+    layers.append(...this.layerButtons());
+    this.textStyleSection.append(this.sizeInput, fmt, align, layers);
     container.append(this.textStyleSection);
+    this.collapsible.push(
+      { el: this.sizeInput, step: 5, home: document.createComment("") },
+      { el: fmt, step: 4, home: document.createComment("") },
+      { el: align, step: 2, home: document.createComment("") },
+      { el: layers, step: 1, home: document.createComment("") },
+    );
   }
 
   private layerButtons(): HTMLButtonElement[] {
@@ -801,8 +965,16 @@ export class Toolbar {
       if (!isNaN(sw) && sw > 0) { this.state.strokeWidth = sw; this.emitStyleChange(); }
     });
 
-    this.shapeStyleSection.append(strokeIcon, this.shapeStrokeInput, ...this.layerButtons());
+    const stroke = this.group("ctx-group");
+    stroke.append(strokeIcon, this.shapeStrokeInput);
+    const layers = this.group("ctx-group");
+    layers.append(...this.layerButtons());
+    this.shapeStyleSection.append(stroke, layers);
     container.append(this.shapeStyleSection);
+    this.collapsible.push(
+      { el: stroke, step: 5, home: document.createComment("") },
+      { el: layers, step: 1, home: document.createComment("") },
+    );
   }
 
   // ── Shared logic ────────────────────────────────────────────────────────────
