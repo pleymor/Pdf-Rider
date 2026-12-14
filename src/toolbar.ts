@@ -207,34 +207,46 @@ export class Toolbar {
     this.setPressed(this.underlineBtn, state.underline);
     this.alignBtns.forEach(b => this.setPressed(b, b.dataset["align"] === state.alignment));
 
+    // Refit only when the controls shown change: a refit moves them, which
+    // would drop the caret of a field being edited in the "More" panel.
+    const changed = this.textVisible !== true;
     this.textVisible = true;
     this.textStyleSection.style.display = "flex";
     this.refreshColor();
-    this.fitAnnotateBar();
+    if (changed) this.fitAnnotateBar();
   }
 
   hideTextStyles(): void {
+    // Refit only when the controls shown change: a refit moves them, which
+    // would drop the caret of a field being edited in the "More" panel.
+    const changed = this.textVisible !== false;
     this.textVisible = false;
     this.textStyleSection.style.display = "none";
     this.refreshColor();
-    this.fitAnnotateBar();
+    if (changed) this.fitAnnotateBar();
   }
 
   showShapeStyles(state: Pick<ActiveToolState, "color" | "strokeWidth">): void {
     this.state.color       = { ...state.color };
     this.state.strokeWidth = state.strokeWidth;
     this.shapeStrokeInput.value = String(state.strokeWidth);
+    // Refit only when the controls shown change: a refit moves them, which
+    // would drop the caret of a field being edited in the "More" panel.
+    const changed = this.shapeVisible !== true;
     this.shapeVisible = true;
     this.shapeStyleSection.style.display = "flex";
     this.refreshColor();
-    this.fitAnnotateBar();
+    if (changed) this.fitAnnotateBar();
   }
 
   hideShapeStyles(): void {
+    // Refit only when the controls shown change: a refit moves them, which
+    // would drop the caret of a field being edited in the "More" panel.
+    const changed = this.shapeVisible !== false;
     this.shapeVisible = false;
     this.shapeStyleSection.style.display = "none";
     this.refreshColor();
-    this.fitAnnotateBar();
+    if (changed) this.fitAnnotateBar();
   }
 
   /** Enters or leaves annotate mode (the rail's Read and Annotate tools, Done). */
