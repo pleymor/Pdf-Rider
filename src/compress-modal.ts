@@ -3,7 +3,12 @@ import { Sheet } from "./sheet";
 
 export type CompressLevel = "screen" | "ebook" | "print";
 
-type ConfirmHandler = (level: CompressLevel) => void;
+/** The path suggested for the compressed copy: "name - <suffix>.pdf", next to the original. */
+export function compressedCopyPath(originalPath: string, suffix: string): string {
+  return originalPath.replace(/\.pdf$/i, "") + ` - ${suffix}.pdf`;
+}
+
+type ConfirmHandler =(level: CompressLevel) => void;
 
 export class CompressModal {
   private backdrop: HTMLElement;

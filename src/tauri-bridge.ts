@@ -11,12 +11,18 @@ export async function openPdfsDialog(): Promise<string[]> {
   return invoke<string[]>("open_pdfs_dialog");
 }
 
-/** Opens a Save As dialog. Returns the chosen path or null. */
+/**
+ * Opens a Save As dialog suggesting `currentPath`'s file name. With
+ * `inOriginalFolder`, it opens in `currentPath`'s folder rather than the last
+ * folder Windows remembers. Returns the chosen path or null.
+ */
 export async function savePdfDialog(
-  currentPath: string
+  currentPath: string,
+  options: { inOriginalFolder?: boolean } = {},
 ): Promise<string | null> {
   return invoke<string | null>("save_pdf_dialog", {
     currentPath,
+    inOriginalFolder: options.inOriginalFolder ?? false,
   });
 }
 

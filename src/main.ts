@@ -7,7 +7,7 @@ import { renderPageThumbnail } from "./thumbnails";
 import { Sheet } from "./sheet";
 import { Toaster, runOrReport, type ToastOptions } from "./toast";
 import { shortcutFor, globalShortcutFor, isTyping, type ShortcutAction } from "./shortcuts";
-import { CompressModal } from "./compress-modal";
+import { CompressModal, compressedCopyPath } from "./compress-modal";
 import { PrintModal } from "./print-modal";
 import { SignatureModal } from "./signature-modal";
 import { isPdfPrinter } from "./print-preview";
@@ -579,7 +579,10 @@ async function flattenFile(): Promise<void> {
 
 compressModal.onConfirm(async (level) => {
   if (!filePath) return;
-  const out = await savePdfDialog(filePath);
+  // A copy next to the original, "name - compressed.pdf", so the default
+  // never replaces the original.
+  const suggested = compressedCopyPath(filePath, tr().compressSuffix ?? "compressed");
+  const out = await savePdfDialog(suggested, { inOriginalFolder: true });
   if (!out) return;
   try {
     const result = await compressPdf(filePath, out, level);
