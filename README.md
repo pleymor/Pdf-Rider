@@ -59,6 +59,7 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 - **Three quality presets**: Screen (smallest), Ebook (balanced), Print (high quality)
 - JPEG re-encoding, FlateDecode stream compression, metadata stripping, dead object pruning
 - Typical result: **35% size reduction** with no visible quality loss
+- Saves a copy: the Save As dialog opens in the original's folder and suggests "name - compressed.pdf" (the suffix follows the app's language), so the original is kept unless you choose to replace it
 
 ![Compress PDF side sheet with the three presets](docs/screenshots/compression.png)
 

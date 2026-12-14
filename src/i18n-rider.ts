@@ -51,6 +51,7 @@ export interface RiderStrings {
   signResize: string;
   menuFlatten: string;
   flattenSuffix: string;
+  compressSuffix: string;
   flattenDone: string;
   flattenFailed: string;
   flattenUnsafe: string;
@@ -160,6 +161,7 @@ export const RIDER_EN: RiderStrings = {
   signResize: "Resize the panel (left and right arrow keys)",
   menuFlatten: "Flatten annotations…",
   flattenSuffix: "flattened",
+  compressSuffix: "compressed",
   flattenDone: "Flattened copy saved: its annotations and form fields can no longer be edited.",
   flattenFailed: "Could not flatten the PDF.",
   flattenUnsafe: "This PDF could not be flattened safely. Nothing was written; the original is untouched.",
