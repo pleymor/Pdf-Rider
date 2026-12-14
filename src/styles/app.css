@@ -46,8 +46,8 @@
   --frame-raised: #e7e7e7;     /* open menu, active tool */
   --frame-hover: rgba(30, 24, 35, 0.05);
   --frame-text: #1e1823;       /* 15.6:1 on frame */
-  --frame-muted: #5d5466;      /* 6.6:1 on frame */
-  --brand-on-frame: #b3133d;   /* active marker on the frame, 6.0:1 */
+  --frame-muted: #5d5466;      /* 6.5:1 on frame */
+  --brand-on-frame: #b3133d;   /* active marker on the frame, 6.1:1 */
   --focus-on-frame: #1e1823;
   --frame-edge: #e5e5e5;       /* hairline between the frame and the work area */
 
@@ -68,8 +68,8 @@
   --hover: rgba(30, 24, 35, 0.06);
   --pressed: rgba(30, 24, 35, 0.11);
   --selected: #fbe8ed;         /* selected tools and segments: crimson tint */
-  --on-selected: #a3102f;      /* 7.0:1 on --selected */
-  --selected-stroke: #b3133d;  /* the state stays visible: 5.9:1 on surface */
+  --on-selected: #a3102f;      /* 6.7:1 on --selected */
+  --selected-stroke: #b3133d;  /* the state stays visible: 6.8:1 on surface */
   --danger: #b3261e;
   --danger-tint: #fdecea;
   --success: #1f7a45;
