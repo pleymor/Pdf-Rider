@@ -48,8 +48,9 @@ fn absolute(arg: &str, cwd: &Path) -> String {
 #[derive(Debug, Default)]
 pub struct PrintQueue {
     pending: VecDeque<String>,
-    /// A print window is printing the queue.
-    active: bool,
+    /// The print window printing the queue, while a session runs. A window
+    /// whose session ended may still be closing when the next one starts.
+    owner: Option<String>,
 }
 
 /// What to do with files handed over by another `--print` process.
@@ -62,18 +63,21 @@ pub enum Handover {
 }
 
 impl PrintQueue {
-    /// The queue of a session that starts with `files` (none: no session).
-    pub fn new(files: Vec<String>) -> Self {
-        let active = !files.is_empty();
-        Self { pending: files.into(), active }
+    /// The queue of a session that starts with `files` in window `window`
+    /// (no files: no session).
+    pub fn new(files: Vec<String>, window: &str) -> Self {
+        let owner = (!files.is_empty()).then(|| window.to_string());
+        Self { pending: files.into(), owner }
     }
 
-    pub fn hand_over(&mut self, files: Vec<String>) -> Handover {
+    /// `files` join the running session, or start one in a new window,
+    /// `new_window`, which the caller then opens.
+    pub fn hand_over(&mut self, files: Vec<String>, new_window: &str) -> Handover {
         self.pending.extend(files);
-        if self.active {
+        if self.owner.is_some() {
             Handover::Queued
         } else {
-            self.active = true;
+            self.owner = Some(new_window.to_string());
             Handover::Start
         }
     }
@@ -87,15 +91,18 @@ impl PrintQueue {
     pub fn finish(&mut self) -> Vec<String> {
         let rest = self.take();
         if rest.is_empty() {
-            self.active = false;
+            self.owner = None;
         }
         rest
     }
 
-    /// The print window closed before the end: drop what it had not printed.
-    pub fn abort(&mut self) {
-        self.pending.clear();
-        self.active = false;
+    /// Print window `window` is gone: if the session was still its own
+    /// (closed before the end), drop what it had not printed.
+    pub fn abort(&mut self, window: &str) {
+        if self.owner.as_deref() == Some(window) {
+            self.pending.clear();
+            self.owner = None;
+        }
     }
 }
 
@@ -134,30 +141,46 @@ mod tests {
 
     #[test]
     fn queue_collects_handovers_until_finished() {
-        let mut q = PrintQueue::new(args(&["a"]));
+        let mut q = PrintQueue::new(args(&["a"]), "main");
         assert_eq!(q.take(), args(&["a"]));
-        assert_eq!(q.hand_over(args(&["b"])), Handover::Queued);
-        assert_eq!(q.hand_over(args(&["c"])), Handover::Queued);
+        assert_eq!(q.hand_over(args(&["b"]), "print1"), Handover::Queued);
+        assert_eq!(q.hand_over(args(&["c"]), "print1"), Handover::Queued);
         // Files that arrive before finishing are returned, the queue stays open
         assert_eq!(q.finish(), args(&["b", "c"]));
-        assert_eq!(q.hand_over(args(&["d"])), Handover::Queued);
+        assert_eq!(q.hand_over(args(&["d"]), "print1"), Handover::Queued);
         assert_eq!(q.take(), args(&["d"]));
         // Nothing left: the session ends, later files start a new one
         assert!(q.finish().is_empty());
-        assert_eq!(q.hand_over(args(&["e"])), Handover::Start);
-        assert_eq!(q.hand_over(args(&["f"])), Handover::Queued);
+        assert_eq!(q.hand_over(args(&["e"]), "print1"), Handover::Start);
+        assert_eq!(q.hand_over(args(&["f"]), "print1"), Handover::Queued);
         assert_eq!(q.take(), args(&["e", "f"]));
+    }
+
+    /// The window of a finished session is still closing when the next
+    /// session starts: its end must not drop the files of the new one.
+    #[test]
+    fn a_closing_print_window_leaves_the_next_session_alone() {
+        let mut q = PrintQueue::new(args(&["a"]), "main");
+        assert_eq!(q.take(), args(&["a"]));
+        assert!(q.finish().is_empty());
+        assert_eq!(q.hand_over(args(&["b"]), "print1"), Handover::Start);
+        q.abort("main");
+        assert_eq!(q.take(), args(&["b"]));
+        assert_eq!(q.hand_over(args(&["c"]), "print2"), Handover::Queued);
+        q.abort("print1");
+        assert!(q.take().is_empty());
+        assert_eq!(q.hand_over(args(&["d"]), "print3"), Handover::Start);
     }
 
     #[test]
     fn no_session_until_files_arrive() {
-        let mut q = PrintQueue::new(vec![]);
-        assert_eq!(q.hand_over(args(&["a"])), Handover::Start);
-        assert!(!PrintQueue::new(args(&["a"])).hand_over(args(&["b"])).eq(&Handover::Start));
-        let mut q = PrintQueue::new(args(&["a"]));
-        q.abort();
+        let mut q = PrintQueue::new(vec![], "main");
+        assert_eq!(q.hand_over(args(&["a"]), "print1"), Handover::Start);
+        assert!(!PrintQueue::new(args(&["a"]), "main").hand_over(args(&["b"]), "print1").eq(&Handover::Start));
+        let mut q = PrintQueue::new(args(&["a"]), "main");
+        q.abort("main");
         assert!(q.take().is_empty());
-        assert_eq!(q.hand_over(args(&["b"])), Handover::Start);
+        assert_eq!(q.hand_over(args(&["b"]), "print1"), Handover::Start);
     }
 }
 

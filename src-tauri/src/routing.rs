@@ -68,6 +68,22 @@ impl Router {
         self.inbox.remove(label);
     }
 
+    /// Puts `item` in the inbox of viewer window `target`, or, when there is
+    /// none (or it closed meanwhile), of a new viewer window registered here.
+    /// Returns the window's label and whether the caller must open it.
+    pub fn deliver(&mut self, target: Option<&str>, item: InboxItem) -> (String, bool) {
+        let (label, new) = match target {
+            Some(l) if self.role(l) == Some(Role::Viewer) => (l.to_string(), false),
+            _ => {
+                let l = self.new_label("w");
+                self.add_window(&l, Role::Viewer);
+                (l, true)
+            }
+        };
+        self.push(&label, item);
+        (label, new)
+    }
+
     pub fn role(&self, label: &str) -> Option<Role> {
         self.roles.get(label).copied()
     }
@@ -150,6 +166,24 @@ mod tests {
         r.push("w1", InboxItem::Open { path: "b.pdf".into() });
         r.remove_window("w1");
         assert!(r.take("w1").is_empty());
+    }
+
+    #[test]
+    fn a_tab_for_a_window_that_closed_meanwhile_goes_to_a_new_window() {
+        let mut r = Router::default();
+        let w = r.new_label("w");
+        r.add_window(&w, Role::Viewer);
+        let item = || InboxItem::Focus { tab: "t".into() };
+        assert_eq!(r.deliver(Some(&w), item()), (w.clone(), false));
+        r.remove_window(&w);
+        let (label, new) = r.deliver(Some(&w), item());
+        assert!(new);
+        assert_ne!(label, w);
+        assert_eq!(r.role(&label), Some(Role::Viewer));
+        assert_eq!(r.take(&label).len(), 1);
+        // A print window never adopts a tab
+        r.add_window("print9", Role::Print);
+        assert!(r.deliver(Some("print9"), item()).1);
     }
 
     #[test]

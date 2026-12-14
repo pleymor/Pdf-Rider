@@ -36,9 +36,9 @@ pub fn on_second_instance<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>, cwd
         if args.print_files.is_empty() {
             return;
         }
-        let handover = state.print_queue.lock().unwrap().hand_over(args.print_files);
+        let label = state.router.lock().unwrap().new_label("print");
+        let handover = state.print_queue.lock().unwrap().hand_over(args.print_files, &label);
         if handover == Handover::Start {
-            let label = state.router.lock().unwrap().new_label("print");
             state.router.lock().unwrap().add_window(&label, Role::Print);
             spawn_window(app, label, Role::Print, None);
         }
@@ -79,7 +79,7 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEven
             state.router.lock().unwrap().remove_window(window.label());
             state.open_files.lock().unwrap().release_window(window.label());
             if role == Some(Role::Print) {
-                state.print_queue.lock().unwrap().abort();
+                state.print_queue.lock().unwrap().abort(window.label());
             }
         }
         _ => {}
@@ -235,24 +235,29 @@ pub async fn move_tab(
             .collect();
         window_at(&frames, x, y, &source)
     };
-    let label = match target {
-        Some(l) => l,
-        None => {
-            let l = state.router.lock().unwrap().new_label("w");
-            state.router.lock().unwrap().add_window(&l, Role::Viewer);
-            l
-        }
+    // Checked, queued and the file handed over under the router's lock (taken
+    // before the open files', as when a window is destroyed): a target closed
+    // meanwhile is replaced by a new window, and one closing right after
+    // frees the claim with its other files.
+    let (label, new) = {
+        let mut router = state.router.lock().unwrap();
+        let (label, new) = router.deliver(target.as_deref(), InboxItem::Adopt { tab: snapshot });
+        state.open_files.lock().unwrap().move_tab(&tab, &label);
+        (label, new)
     };
-    state.open_files.lock().unwrap().move_tab(&tab, &label);
-    state.router.lock().unwrap().push(&label, InboxItem::Adopt { tab: snapshot });
-    if app.get_webview_window(&label).is_some() {
+    if !new {
         notify(&app, &label);
         bring_to_front(&app, &label);
     } else {
         // The new window's top-left corner a little above-left of the pointer,
         // so the tab lands under it.
         let pos = PhysicalPosition::new(x - 120.0, y - 16.0);
-        build_window(&app, &label, Role::Viewer, Some(pos)).map_err(|e| e.to_string())?;
+        if let Err(e) = build_window(&app, &label, Role::Viewer, Some(pos)) {
+            // The tab stays where it was: undo the move.
+            state.router.lock().unwrap().remove_window(&label);
+            state.open_files.lock().unwrap().move_tab(&tab, &source);
+            return Err(e.to_string());
+        }
     }
     Ok(label)
 }

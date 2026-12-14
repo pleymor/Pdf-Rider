@@ -1,8 +1,8 @@
 //! "Never open the same file twice": which file each tab holds, across every
 //! window of the app, and how two paths are recognized as the same file.
 //!
-//! A file is identified by its identity on disk (volume serial + file index on
-//! Windows, device + inode elsewhere), so the same file reached through
+//! A file is identified by its identity on disk (volume serial + 128-bit file
+//! id on Windows, so ReFS too; device + inode elsewhere), so the same file reached through
 //! another path (other letter case, a mapped drive or UNC path, a link, an
 //! 8.3 short name), or renamed/moved on the same volume while open, is still
 //! recognized. When the identity cannot be read, the normalized full path is
@@ -10,8 +10,8 @@
 
 use std::path::{Component, Path};
 
-/// Identity of a file on disk: (volume, file index).
-pub type FileId = (u64, u64);
+/// Identity of a file on disk: (volume, file id).
+pub type FileId = (u64, u128);
 
 /// How a file is recognized: its identity on disk when readable, and its
 /// normalized path.
@@ -39,23 +39,46 @@ impl FileKey {
 #[cfg(windows)]
 fn file_id(path: &Path) -> Option<FileId> {
     use std::os::windows::io::AsRawHandle;
-    use winapi::um::fileapi::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
+    use winapi::um::fileapi::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_ID_INFO};
+    use winapi::um::minwinbase::FileIdInfo;
+    use winapi::um::winbase::GetFileInformationByHandleEx;
     // File::open shares read, write and delete: it never blocks another program.
     let file = std::fs::File::open(path).ok()?;
-    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
-    let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, &mut info) };
-    if ok == 0 {
-        return None;
+    let handle = file.as_raw_handle() as _;
+    // The 128-bit id: the 64-bit index of ReFS (Dev Drives) is not unique.
+    let mut ex: FILE_ID_INFO = unsafe { std::mem::zeroed() };
+    let ok = unsafe {
+        GetFileInformationByHandleEx(handle, FileIdInfo, &mut ex as *mut _ as _, std::mem::size_of::<FILE_ID_INFO>() as u32)
+    };
+    let (volume, id) = if ok != 0 {
+        (ex.VolumeSerialNumber, u128::from_le_bytes(ex.FileId.Identifier))
+    } else {
+        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+        if unsafe { GetFileInformationByHandle(handle, &mut info) } == 0 {
+            return None;
+        }
+        let index = ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64;
+        (info.dwVolumeSerialNumber as u64, index as u128)
+    };
+    usable_id(volume, id)
+}
+
+/// Some network shares answer 0 (or all ones) for every file: such an id
+/// says nothing, the path is compared instead.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn usable_id(volume: u64, id: u128) -> Option<FileId> {
+    if id == 0 || id == u128::MAX || id == u64::MAX as u128 {
+        None
+    } else {
+        Some((volume, id))
     }
-    let index = ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64;
-    Some((info.dwVolumeSerialNumber as u64, index))
 }
 
 #[cfg(unix)]
 fn file_id(path: &Path) -> Option<FileId> {
     use std::os::unix::fs::MetadataExt;
     let m = std::fs::metadata(path).ok()?;
-    Some((m.dev(), m.ino()))
+    Some((m.dev(), m.ino() as u128))
 }
 
 #[cfg(not(any(windows, unix)))]
@@ -82,7 +105,7 @@ pub fn fold_windows_path(path: &str) -> String {
     let p = path.replace('/', "\\");
     let p = if let Some(rest) = p.strip_prefix(r"\\?\UNC\") {
         format!(r"\\{rest}")
-    } else if let Some(rest) = p.strip_prefix(r"\\?\") {
+    } else if let Some(rest) = p.strip_prefix(r"\\?\").or_else(|| p.strip_prefix(r"\\.\")) {
         rest.to_string()
     } else {
         p
@@ -220,6 +243,23 @@ mod tests {
     }
 
     #[test]
+    fn device_path_prefix_folds_away() {
+        assert_eq!(fold_windows_path(r"\\.\C:\Docs\a.pdf"), r"c:\docs\a.pdf");
+    }
+
+    /// A share answering 0 for every file must not make two files "the same".
+    #[test]
+    fn an_empty_file_id_is_unknown() {
+        assert_eq!(usable_id(7, 0), None);
+        assert_eq!(usable_id(7, u64::MAX as u128), None);
+        assert_eq!(usable_id(7, u128::MAX), None);
+        assert_eq!(usable_id(7, 42), Some((7, 42)));
+        let a = FileKey { id: usable_id(7, 0), path: r"x:\a.pdf".into() };
+        let b = FileKey { id: usable_id(7, 0), path: r"x:\b.pdf".into() };
+        assert!(!a.same_file(&b));
+    }
+
+    #[test]
     fn same_file_through_other_spellings_of_its_path() {
         let d = tmpdir("spell");
         fs::create_dir_all(d.join("sub")).unwrap();
@@ -262,7 +302,7 @@ mod tests {
     }
 
     fn key(id: u64, path: &str) -> FileKey {
-        FileKey { id: Some((1, id)), path: path.into() }
+        FileKey { id: Some((1, id.into())), path: path.into() }
     }
 
     #[test]

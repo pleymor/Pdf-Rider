@@ -29,7 +29,7 @@ pub fn run() {
     }
 
     let state = AppState {
-        print_queue: Mutex::new(print_queue::PrintQueue::new(startup.print_files.clone())),
+        print_queue: Mutex::new(print_queue::PrintQueue::new(startup.print_files.clone(), "main")),
         startup_args: Mutex::new(startup),
         open_files: Mutex::new(open_files::OpenFiles::default()),
         router: Mutex::new(routing::Router::default()),
