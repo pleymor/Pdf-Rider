@@ -837,11 +837,21 @@ body.print-mode .menus, body.print-mode .rail, body.print-mode .ctxbar { display
   left: 0;
   overflow: clip;
   z-index: 1;
+  /* The selection highlight is multiplied onto the page, like a highlighter
+     pen: the page's text shows through it at full contrast. Like a pen, it
+     tints white and light areas and leaves black ones black. */
+  mix-blend-mode: multiply;
 }
 
-/* Highlight colour when text is selected */
+/* Highlight colour when text is selected. Opaque on purpose: the selection
+   boxes of neighbouring spans overlap (each span ends with a line-end box a
+   space wide, lines set tighter than the font's height overlap, the
+   superscript sits on the line), and a translucent colour drawn twice there
+   shows darker, so the highlight looked doubled. Opaque, an overlap paints
+   the same colour, and the blend above keeps the text visible: one even
+   highlight. The colour is the brand red at 22 % over white, as before. */
 .page-text-layer ::selection {
-  background: rgba(179, 19, 61, 0.22);
+  background: rgb(238, 203, 212);
   color: transparent;
 }
 
