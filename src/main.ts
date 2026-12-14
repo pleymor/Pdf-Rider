@@ -285,6 +285,10 @@ async function syncView(): Promise<void> {
       }
     }
     t.scrollEl.classList.toggle("pane-focused", split && t === cur);
+    const inPane = split && pane !== null;
+    if (inPane && !t.inSplitPane) t.fitOnSplit = true;
+    if (!inPane && t.inSplitPane) await leaveSplitPane(t);
+    t.inSplitPane = inPane;
   }
   setWelcomeVisible(docs.size === 0);
   renderTabs();
@@ -300,7 +304,46 @@ async function syncView(): Promise<void> {
   for (const id of model.visible()) {
     const t = docs.get(id);
     if (t && !t.viewer.isLoaded() && !t.loading) void ensureLoaded(t);
+    else if (t) {
+      if (t.pendingScale !== null && t.viewer.isLoaded()) {
+        const s = t.pendingScale;
+        t.pendingScale = null;
+        await t.viewer.setScale(s);
+        if (t === cur) toolbar.updateZoom(s);
+      }
+      await fitToPane(t);
+    }
   }
+}
+
+/**
+ * Side by side, a document placed in a pane at a zoom where its page is wider
+ * than the pane is fitted to the pane's width (a page cut off at 100 % in half
+ * a window). Once, when it arrives: zooming in the pane afterwards is kept.
+ */
+async function fitToPane(tab: DocTab): Promise<void> {
+  if (!tab.fitOnSplit || !tab.viewer.isLoaded() || tab.scrollEl.clientWidth === 0) return;
+  tab.fitOnSplit = false;
+  if (tab.fitMode !== "none") return;
+  const v = tab.viewer;
+  if (v.pageWidthPt * v.scale <= tab.scrollEl.clientWidth - 40) return;
+  tab.splitRestore = { scale: v.scale };
+  tab.fitMode = "fit-width";
+  await applyFitMode(tab);
+  if (tab === cur) toolbar.updateFitMode(tab.fitMode);
+}
+
+/** Out of the side-by-side view: the zoom it had before being fitted to its pane, unless changed since. */
+async function leaveSplitPane(tab: DocTab): Promise<void> {
+  tab.fitOnSplit = false;
+  const restore = tab.splitRestore;
+  tab.splitRestore = null;
+  if (!restore || tab.fitMode !== "fit-width") return;
+  tab.fitMode = "none";
+  if (!tab.viewer.isLoaded()) tab.view = { ...tab.view, scale: restore.scale };
+  else if (tab.scrollEl.hidden) tab.pendingScale = restore.scale;
+  else await tab.viewer.setScale(restore.scale);
+  if (tab === cur) { toolbar.updateFitMode(tab.fitMode); toolbar.updateZoom(tab.viewer.scale); }
 }
 
 /** Opens a tab's document again (it was unloaded, or the tab came from another window). */
@@ -312,6 +355,7 @@ function ensureLoaded(tab: DocTab): Promise<void> {
         if (tab.password) await tab.viewer.loadWithPassword(tab.loadPath, tab.password, tab.view);
         else await tab.viewer.load(tab.loadPath, tab.view);
         if (tab.fitMode !== "none") await applyFitMode(tab);
+        await fitToPane(tab);
       } catch (err) {
         showToast(`Could not open file: ${errorText(err)}`, true);
       } finally {

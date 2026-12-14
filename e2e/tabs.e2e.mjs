@@ -139,7 +139,7 @@ try {
   const visibleScrollers = () => page.$$eval(".panes > .viewer-scroll", (els) => els.filter((e) => !e.hidden).map((e) => ({
     tab: e.dataset.tab, col: e.style.gridColumn, pages: e.querySelectorAll(".page-wrapper").length,
     drawn: [...e.querySelectorAll(".page-canvas")].filter((c) => c.width > 0).length,
-    width: e.querySelector(".page-wrapper")?.getBoundingClientRect().width ?? 0, scrollTop: e.scrollTop,
+    width: e.querySelector(".page-wrapper")?.getBoundingClientRect().width ?? 0, scrollTop: e.scrollTop, paneWidth: e.clientWidth,
   })));
   const sendInbox = (items) => page.evaluate((items) => { window.__e2e.inbox.push(...items); window.__e2e.emit("inbox"); }, items);
   const settle = () => page.waitForTimeout(700);
@@ -182,6 +182,7 @@ try {
   await page.click(".tab[data-id] >> nth=0");
   await settle();
   await page.locator(".panes > .viewer-scroll:not([hidden])").first().focus();
+  const fullWidth = (await visibleScrollers())[0].width;
   await page.keyboard.press("Control+\\");
   await settle();
   v = await visibleScrollers();
@@ -189,6 +190,7 @@ try {
   v = await visibleScrollers();
   check(v.length === 2 && v[0].col !== v[1].col && v.every((x) => x.drawn > 0), `Ctrl+\\ shows two documents side by side, both drawn (${v.map((x) => `${x.col}:${x.drawn}`).join(" ")})`);
   check(await page.$eval("#panes", (e) => e.classList.contains("split")), "the panes are in split mode");
+  check(v.every((x) => x.width <= x.paneWidth), `each page fits its pane, not cut off (${v.map((x) => `${Math.round(x.width)}/${x.paneWidth}`).join(" ")} px)`);
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "tabs-split.png") });
   const focusedBefore = await page.$eval(".viewer-scroll.pane-focused", (e) => e.dataset.tab);
   const widthsBefore = Object.fromEntries(v.map((x) => [x.tab, x.width]));
@@ -213,6 +215,9 @@ try {
   await settle();
   v = await visibleScrollers();
   check(v.length === 1 && !(await page.$eval("#panes", (e) => e.classList.contains("split"))), "the close button ends the split view");
+  // Its zoom from before the split comes back, unless it was zoomed in the pane
+  const expected = v[0].tab === focusedBefore ? grew.width : fullWidth;
+  check(Math.abs(v[0].width - expected) < 2, `out of the split view, the zoom set before comes back (${Math.round(v[0].width)} px, expected ${Math.round(expected)})`);
 
   // 5. Memory: only the visible tab and the last used ones stay loaded (3)
   await sendInbox([{ kind: "open", path: path("delta") }, { kind: "open", path: path("epsilon") }]);

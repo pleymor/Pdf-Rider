@@ -978,7 +978,9 @@ export class PdfViewer {
 
   /** Gives back the memory of every drawn page (the tab is hidden); they draw again when shown. */
   releasePages(): void {
-    for (const pv of this.pageViews) if (pv.rendered) pv.clear();
+    // Every page, not only those marked rendered: a page being drawn again (at
+    // a new zoom) still shows, and holds, its previous drawing.
+    for (const pv of this.pageViews) pv.clear();
   }
 
   /** Drops the page views; their overlays stop listening and release their canvases. */

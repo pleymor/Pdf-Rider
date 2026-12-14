@@ -46,6 +46,14 @@ export class DocTab {
   view: ViewState = { scale: CSS_UNITS, rotation: 0, page: 1 };
   /** Scroll offset kept while the tab is hidden. */
   scrollTop = 0;
+  /** Side by side: just placed in a pane, its page still to be fitted to it (`fitToPane`). */
+  fitOnSplit = false;
+  /** Shown in a pane of the side-by-side view. */
+  inSplitPane = false;
+  /** The zoom it had before the side-by-side view fitted it to its pane. */
+  splitRestore: { scale: number } | null = null;
+  /** A zoom to set when the tab is shown again (set while hidden, it would draw pages for nothing). */
+  pendingScale: number | null = null;
   /** Closed: a load still under way must not ask anything for it. */
   closed = false;
   /** The document is being opened. */
