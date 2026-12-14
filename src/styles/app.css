@@ -306,6 +306,8 @@ svg { flex-shrink: 0; }
 /* ── Tabs (src/tab-strip.ts) ─────────────────────────────────────────────── */
 
 #tabstrip { flex: 1; min-width: 0; display: flex; align-items: flex-end; align-self: stretch; gap: 2px; }
+/* Tabs shrink first; when they cannot shrink further the bar scrolls (wheel,
+   or the active tab brought into view), with no visible scrollbar. */
 .tabs {
   position: relative;
   display: flex;
@@ -313,12 +315,15 @@ svg { flex-shrink: 0; }
   gap: 2px;
   min-width: 0;
   height: 100%;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
+.tabs::-webkit-scrollbar { display: none; }
 .tab {
   position: relative;
   flex: 0 1 220px;
-  min-width: 56px;
+  min-width: 72px;
   height: 34px;
   display: flex;
   align-items: center;
@@ -376,6 +381,10 @@ svg { flex-shrink: 0; }
 .tab.insert-before { box-shadow: inset 2px 0 0 var(--focus-on-frame); }
 .tab.insert-after { box-shadow: inset -2px 0 0 var(--focus-on-frame); }
 body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; }
+/* A narrow tab keeps its room for the name: the close button only on the
+   active tab and under the pointer (middle-click and Ctrl+W still close). */
+.tabs.narrow .tab:not(.active):not(:hover) .tab-close { display: none; }
+.tabs.narrow .tab.active { min-width: 112px; }
 .tab-add {
   width: 30px;
   height: 30px;

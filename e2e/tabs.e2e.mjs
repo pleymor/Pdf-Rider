@@ -226,6 +226,19 @@ try {
   check(mem.length === 5 && loaded <= 3, `5 tabs open, ${loaded} documents loaded (at most 3)`);
   check(mem.filter((m) => m.hidden).every((m) => m.held === 0), `hidden tabs hold no canvas memory (${mem.filter((m) => m.hidden).map((m) => m.heldWhat || "0").join(" | ")})`);
 
+  // 5b. A narrow window: the active tab stays in full view (the bar scrolls)
+  await page.setViewportSize({ width: 760, height: 800 });
+  await page.keyboard.press("Control+5");
+  await settle();
+  const fit = await page.evaluate(() => {
+    const l = document.querySelector("#tabstrip .tabs").getBoundingClientRect();
+    const a = document.querySelector(".tab.active").getBoundingClientRect();
+    return { inView: a.left >= l.left - 1 && a.right <= l.right + 1, width: Math.round(a.width), scrolls: document.querySelector("#tabstrip .tabs").scrollWidth > document.querySelector("#tabstrip .tabs").clientWidth };
+  });
+  check(fit.inView && fit.width >= 72, `narrow window: the active tab stays in full view (${fit.width} px wide, bar scrolls: ${fit.scrolls})`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await settle();
+
   // 6. Unsaved changes: the dot, and the prompt when closing (Cancel keeps it, Don't save closes)
   await page.click(".menubar-item:has-text('View')");
   await page.click(".menu-entry:has-text('Rotate')");

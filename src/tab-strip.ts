@@ -67,6 +67,7 @@ export function dropAction(
 const CLOSE_ICON = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7m0-7-7 7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
 const PLUS_ICON = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
 
+
 export class TabStrip {
   private readonly list: HTMLElement;
   private readonly addBtn: HTMLButtonElement;
@@ -109,6 +110,13 @@ export class TabStrip {
     window.addEventListener("blur", () => this.hideMenu());
 
     this.list.addEventListener("keydown", (e) => this.onKey(e));
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => this.fitTabs()).observe(this.list);
+    // More tabs than room: the wheel scrolls them.
+    this.list.addEventListener("wheel", (e) => {
+      if (this.list.scrollWidth <= this.list.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      this.list.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }, { passive: false });
     this.applyTranslations({});
   }
 
@@ -126,7 +134,30 @@ export class TabStrip {
     if (this.drag) return; // redrawn when the drag ends
     const focusedId = (document.activeElement as HTMLElement | null)?.closest?.(".tab")?.getAttribute("data-id");
     this.list.replaceChildren(...tabs.map(tab => this.tabEl(tab)));
+    this.fitTabs();
     if (focusedId) this.list.querySelector<HTMLElement>(`.tab[data-id="${CSS.escape(focusedId)}"]`)?.focus();
+  }
+
+  /**
+   * Narrow tabs keep their room for the name (`narrow`: the close button only
+   * on the active tab and under the pointer), and the active one is scrolled
+   * into full view.
+   */
+  private fitTabs(): void {
+    // Measured without the class (it makes the tabs smaller): narrow when the
+    // tabs do not fit at their natural width.
+    this.list.classList.remove("narrow");
+    this.list.classList.toggle("narrow", this.list.scrollWidth > this.list.clientWidth + 1);
+    this.revealActive();
+  }
+
+  /** Scrolls the bar so the active tab is in full view. */
+  private revealActive(): void {
+    const a = this.list.querySelector<HTMLElement>(".tab.active");
+    if (!a) return;
+    const l = this.list;
+    if (a.offsetLeft < l.scrollLeft) l.scrollLeft = a.offsetLeft;
+    else if (a.offsetLeft + a.offsetWidth > l.scrollLeft + l.clientWidth) l.scrollLeft = a.offsetLeft + a.offsetWidth - l.clientWidth;
   }
 
   private tabEl(tab: TabView): HTMLElement {
