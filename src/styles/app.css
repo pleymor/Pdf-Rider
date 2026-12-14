@@ -838,8 +838,8 @@ body.print-mode .menus, body.print-mode .rail, body.print-mode .ctxbar { display
   overflow: clip;
   z-index: 1;
   /* The selection highlight is multiplied onto the page, like a highlighter
-     pen: the page's text shows through it, and it reads the same over light
-     and dark parts of the page. */
+     pen: the page's text shows through it at full contrast. Like a pen, it
+     tints white and light areas and leaves black ones black. */
   mix-blend-mode: multiply;
 }
 
