@@ -420,10 +420,11 @@ const scenes = {
 };
 
 const scanDir = mkdtempSync(join(tmpdir(), "pdf-rider-shots-scan-"));
+const docRoot = mkdtempSync(join(tmpdir(), "pdf-rider-shots-docs-"));
 try {
   // Copy the documents under their short names (tab titles stay whole)
   // A folder named "Documents": the Merge sheet shows each file's folder
-  const docDir = join(mkdtempSync(join(tmpdir(), "pdf-rider-shots-docs-")), "Documents");
+  const docDir = join(docRoot, "Documents");
   mkdirSync(docDir);
   const src = {
     en: { report: "garden-annual-report-2026.pdf", guide: "spring-trail-guide.pdf", quote: "quote-kitchen-renovation.pdf", minutes: "minutes-general-meeting.pdf", budget: "budget-2027.pdf", slides: "open-day-2027.pdf" },
@@ -459,5 +460,5 @@ try {
   await browser?.close().catch(() => {});
   for (const pid of pids) { try { execSync(`taskkill /F /T /PID ${pid}`, { stdio: "ignore" }); } catch { /* gone */ } }
   await sleep(500);
-  rmSync(scanDir, { recursive: true, force: true });
+  for (const d of [scanDir, docRoot, profile]) { try { rmSync(d, { recursive: true, force: true, maxRetries: 5 }); } catch { /* still locked by WebView2 */ } }
 }

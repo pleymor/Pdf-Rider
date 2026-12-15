@@ -75,10 +75,10 @@ up), then set under their caption. Three scripts in `scripts/store/screenshots/`
 Windows' node and Chrome:
 
 ```bash
+# in a copy of the source, first set another "identifier" in src-tauri/tauri.conf.json (for
+# instance com.pdfrider.app.storeshots): the single-instance lock is keyed on it, so the
+# capture never hands its files to a PDF Rider already running, and its settings stay apart
 npm run build && cd src-tauri && cargo build --release --features tauri/custom-protocol
-# first set a different "identifier" in the tauri.conf.json of that build (for instance
-# com.pdfrider.app.storeshots): the single-instance lock is keyed on it, so the capture
-# never hands its files to a PDF Rider already running, and its settings stay apart
 node scripts/store/screenshots/make-docs.mjs <docs>                    # synthetic PDFs, en and fr
 node scripts/store/screenshots/capture.mjs <exe> <docs> <raw> en       # then fr; "de settings" for the README
 node scripts/store/screenshots/compose.mjs <raw> store/listing docs/screenshots
