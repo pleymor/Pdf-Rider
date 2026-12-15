@@ -121,6 +121,10 @@ jobs:
       - name: Signature pad
         run: node e2e/signature.e2e.mjs --stage draw --out "${{ runner.temp }}/signature"
 
+      # On screen only: the save stage needs the Rust writer (npm run e2e:rotation)
+      - name: Signatures and text on rotated pages
+        run: node e2e/rotation.e2e.mjs --stage place --out "${{ runner.temp }}/rotation"
+
       - name: Tabs, side by side and moving tabs
         run: npm run e2e:tabs
 
