@@ -3,13 +3,19 @@
 # PDF Rider
 
 **A fast, lightweight, open-source PDF reader for Windows.**
-Read, annotate, sign, fill forms, and compress — all in a single 5.5 MB portable executable. No installer. No subscription. No telemetry.
+Read, annotate, sign, fill forms, compress, and turn scans into text — all in a single 5.5 MB portable executable. No installer. No subscription. No telemetry.
 
 [![Latest Release](https://img.shields.io/github/v/release/pleymor/pdf-rider?style=flat-square&label=Download)](https://github.com/pleymor/pdf-rider/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange?style=flat-square)](https://www.rust-lang.org/)
 
-![PDF Rider main view](docs/screenshots/main-page.png)
+![PDF Rider main view: documents in tabs, dark theme](docs/screenshots/main-page.png)
+
+| Side by side | Scans become text (OCR) |
+|:---:|:---:|
+| ![Two documents side by side](docs/screenshots/side-by-side.png) | ![A scanned invoice after text recognition, its text selected](docs/screenshots/ocr.png) |
+| **Clean up the scan** | **Print preview, annotations included** |
+| ![The Clean up sheet with its before / after preview](docs/screenshots/clean-up.png) | ![The Print sheet: a signed quote with a note, as it will print](docs/screenshots/print-preview.png) |
 
 </div>
 
@@ -56,7 +62,9 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 - **Layer management** — bring to front / send to back
 - Annotations are saved as PDF metadata and **fully re-editable** on reopen
 
-![Annotate mode: the context bar shows the tools, colour presets and text styles](docs/screenshots/annotations.png)
+![Annotate mode: a rectangle, a circle and a text note on a report](docs/screenshots/annotations.png)
+
+![Sign sheet: a signature drawn with the calligraphy nib, next to the quote it goes on](docs/screenshots/signature.png)
 
 ### Fill forms
 - **Interactive form support** — text fields, checkboxes, radio buttons

@@ -45,8 +45,8 @@ Without release notes, the current "What's new" of each language is kept.
 
 ## Media and fallback
 
-`store.json` lists the media slots (paths relative to `<lang>/media/`): 7 screenshots
-(`Screenshot`, 1366x768 to 3840x2160 PNG), the 1:1 box art (`StoreLogoSquare`, 1080 or 2160),
+`store.json` lists the media slots (paths relative to `<lang>/media/`): 10 screenshots, the
+Store's maximum (`Screenshot`, 1366x768 to 3840x2160 PNG; ours are 1920x1080), the 1:1 box art (`StoreLogoSquare`, 1080 or 2160),
 the 2:3 poster art (`StoreLogo9x16`, 720x1080 or 1440x2160), the 1:1 app tile icon (`Icon`,
 300x300), the 16:9 super hero art (`PromotionalArt16x9`, 1920x1080 or 3840x2160) and a trailer
 (`trailer/trailer.mp4`, 1920x1080, with `trailer/thumbnail.png`, 1920x1080).
@@ -55,7 +55,8 @@ the 2:3 poster art (`StoreLogo9x16`, 720x1080 or 1440x2160), the 1:1 app tile ic
 otherwise the `en-us` one. The upload zip holds each file once, shared by every language that
 falls back to it (the way Microsoft's StoreBroker does it). Today:
 
-- `en-us`: every slot, English interface (Store kit, `marketing/store-submission/en/`).
+- `en-us`: every slot, English interface (screenshots from `scripts/store/screenshots/`, see
+  below; logos, hero art and trailer from the Store kit, `marketing/store-submission/en/`).
 - `fr-fr`: its own screenshots, box art, poster art and trailer (French interface,
   `marketing/store-submission/fr/`); the tile icon and super hero art, identical in both
   languages, come from `en-us`.
@@ -65,6 +66,28 @@ falls back to it (the way Microsoft's StoreBroker does it). Today:
 The `en-us` and `fr-fr` texts follow the Store kit (`store-listing.txt`, `fiche-store.txt`);
 its "What's new" section is not copied, since it comes from the release notes.
 A `<lang>/media/PLACEHOLDER.md` file marks placeholder media: the dry run warns while it exists.
+
+### Regenerating the screenshots
+
+The screenshots are the real app on Windows, driven over WebView2's debugging port (CDP) at
+1280 × 800 and a 200 % scale, on synthetic documents (every name, place and figure is made
+up), then set under their caption. Three scripts in `scripts/store/screenshots/`, run with
+Windows' node and Chrome:
+
+```bash
+# in a copy of the source, first set another "identifier" in src-tauri/tauri.conf.json (for
+# instance com.pdfrider.app.storeshots): the single-instance lock is keyed on it, so the
+# capture never hands its files to a PDF Rider already running, and its settings stay apart
+npm run build && cd src-tauri && cargo build --release --features tauri/custom-protocol
+node scripts/store/screenshots/make-docs.mjs <docs>                    # synthetic PDFs, en and fr
+node scripts/store/screenshots/capture.mjs <exe> <docs> <raw> en       # then fr; "de settings" for the README
+node scripts/store/screenshots/compose.mjs <raw> store/listing docs/screenshots
+```
+
+`compose.mjs` takes each headline and the line under it from `screenshotCaptions` of `en-us`
+and `fr-fr` (the first sentence, with any one- or two-word sentences after it, is the
+headline), so change a caption, then compose again. The OCR scenes need an OCR language
+installed in Windows. Printer names are replaced by a generic one in the Print sheet.
 
 ## Check offline
 
