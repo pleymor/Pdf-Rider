@@ -466,7 +466,7 @@ try {
   writeFileSync(join(scanDir, F.scan), await scanPdf(page, docLang));
   if (!run.has("home")) for (const f of [F.report, F.guide, F.quote]) await open(f);
   for (const name of order) {
-    if (name === "end") {
+    if (name === "end" && run.has("end")) {
       // A fresh start, light, on the home screen (closing documents with
       // annotations would ask to save them)
       await stop();
