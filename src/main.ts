@@ -1,3 +1,4 @@
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import { PdfViewer, PdfPageView } from "./pdf-viewer";
 import { DocTab, newTabId, type TabSnapshot } from "./doc-tab";
 import { TabModel } from "./tab-model";
@@ -11,6 +12,13 @@ import { Sheet } from "./sheet";
 import { Toaster, runOrReport, type ToastOptions } from "./toast";
 import { shortcutFor, globalShortcutFor, isTyping, type ShortcutAction } from "./shortcuts";
 import { CompressModal, compressedCopyPath } from "./compress-modal";
+import { OcrBar, ocrBarState } from "./ocr-bar";
+import { ScanSheet } from "./scan-sheet";
+import { CleanSheet } from "./clean-sheet";
+import {
+  scannedPages, renderRgb, rgbToDataUrl, cleanDocument, cleanedCopyPath, samePath, PREVIEW_DPI,
+} from "./cleanup";
+import { looksScanned, recognizeDocument, documentText, OCR_NO_LANGUAGE, OCR_UNAVAILABLE } from "./ocr";
 import { PrintModal } from "./print-modal";
 import { SignatureModal } from "./signature-modal";
 import { isPdfPrinter } from "./print-preview";
@@ -27,7 +35,7 @@ import { Slideshow } from "./slideshow";
 import { fileNameOf, defaultMergedName } from "./merge-list";
 import { errorText, isPrintCancelled, describeLoadError } from "./print-errors";
 import { runPrintSession, failureReport, fileName } from "./print-session";
-import { getTranslations, applyTranslationsToDOM, plural } from "./i18n";
+import { getTranslations, applyTranslationsToDOM, plural, fill } from "./i18n";
 import {
   defaultToolState,
   type Annotation,
@@ -61,6 +69,15 @@ import {
   mergePdfs,
   pickDirectoryDialog,
   showInFolder,
+  ocrPage,
+  addOcrText,
+  cleanPreview,
+  cleanPage,
+  writeCleanedPdf,
+  dropCleanSession,
+  saveTextDialog,
+  writeTextFile,
+  openLanguageSettings,
 } from "./tauri-bridge";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { tempDir, basename } from "@tauri-apps/api/path";
@@ -131,6 +148,9 @@ const slideshowModal     = new SlideshowModal();
 const slideshow          = new Slideshow();
 const titleBar           = new TitleBar(appWindow);
 const rail               = new ToolRail(document.getElementById("rail")!);
+const ocrBar             = new OcrBar(document.getElementById("ocr-bar")!);
+const scanSheet          = new ScanSheet();
+const cleanSheet         = new CleanSheet();
 
 const panesEl = document.getElementById("panes")!;
 const tabStrip = new TabStrip(document.getElementById("tabstrip")!, {
@@ -248,6 +268,7 @@ function refreshChrome(): void {
     toolbar.updatePageInfo(v.currentPage, v.pageCount);
     toolbar.updateZoom(v.scale);
   }
+  refreshOcrBar();
 }
 
 /**
@@ -296,7 +317,7 @@ async function syncView(): Promise<void> {
 
   for (const t of docs.values()) {
     // Asked again each time: a tab may have been shown during an await.
-    if (!model.loaded().has(t.id) && t !== presenting && t.viewer.isLoaded() && !t.loading) {
+    if (!model.loaded().has(t.id) && t !== presenting && !t.ocr && !t.cleaning && t.viewer.isLoaded() && !t.loading) {
       t.view = t.viewer.viewState;
       await t.viewer.close();
     }
@@ -356,6 +377,7 @@ function ensureLoaded(tab: DocTab): Promise<void> {
         else await tab.viewer.load(tab.loadPath, tab.view);
         if (tab.fitMode !== "none") await applyFitMode(tab);
         await fitToPane(tab);
+        void detectScan(tab);
       } catch (err) {
         showToast(`Could not open file: ${errorText(err)}`, true);
       } finally {
@@ -474,6 +496,8 @@ async function closeOtherTabs(id: string): Promise<void> {
 /** Removes a tab without asking (closed, or moved to another window: then its file stays claimed). */
 async function discardTab(tab: DocTab, release = true): Promise<void> {
   tab.closed = true;
+  tab.ocr?.ctrl.abort();
+  tab.cleaning?.abort();
   model.remove(tab.id);
   docs.delete(tab.id);
   if (release) void releaseFile(tab.id).catch(() => {});
@@ -647,6 +671,7 @@ function wirePageOverlay(pv: PdfPageView, tab: DocTab): void {
   slideshow.applyTranslations(t);
   sigModal.applyTranslations(t);
   applyTranslationsToDOM(t);
+  ocrBar.applyTranslations(t);
   fitHeadline();
 }
 settingsModal.onChange(s => {
@@ -665,6 +690,7 @@ settingsModal.onChange(s => {
   slideshow.applyTranslations(t);
   sigModal.applyTranslations(t);
   applyTranslationsToDOM(t);
+  ocrBar.applyTranslations(t);
   fitHeadline();
 });
 
@@ -923,6 +949,8 @@ async function openDocument(tab: DocTab, path: string, asPath: string = path): P
     tab.history.clear();
     setDirty(false, tab);
     if (tab.fitMode !== "none") await applyFitMode(tab);
+    tab.scanned = null;
+    void detectScan(tab);
     return true;
   } catch (err: unknown) {
     showToast(`Could not open file: ${String(err)}`, true);
@@ -1033,6 +1061,298 @@ compressModal.onConfirm(async (level) => {
     showToast(`Compression failed: ${err}`, true);
   }
 });
+
+// ── Text recognition (OCR) ────────────────────────────────────────────────────
+
+/**
+ * Checks, once the first page is shown, whether the tab's document looks
+ * scanned (its first pages are images without text): the OCR bar offers to
+ * recognize the text. Nothing runs without a click.
+ */
+async function detectScan(tab: DocTab): Promise<void> {
+  const doc = tab.viewer.document;
+  if (!doc || tab.scanned !== null) return;
+  // After the first pages are drawn: their operator lists are cached then.
+  await new Promise<void>(r => (window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 200)))(() => r(), { timeout: 1500 }));
+  if (tab.closed || tab.viewer.document !== doc) return;
+  try {
+    tab.scanned = await looksScanned(doc);
+  } catch {
+    // Unloaded meanwhile: checked again when it is shown. Otherwise unreadable: no offer.
+    if (tab.viewer.document === doc) tab.scanned = false;
+  }
+  if (tab === cur) refreshOcrBar();
+}
+
+function refreshOcrBar(): void {
+  const tab = cur;
+  ocrBar.show(tab === noTab || !tab.viewer.isLoaded() ? { kind: "hidden" } : ocrBarState({
+    scanned: tab.scanned,
+    ocrDismissed: tab.ocrDismissed,
+    ocrRunning: !!tab.ocr,
+    ocrProgress: tab.ocr?.progress ?? null,
+  }));
+  scanSheet.setBusy(!!tab.ocr);
+}
+
+ocrBar.onRun(() => void recognizeText(cur));
+ocrBar.onCancel(() => cur.ocr?.ctrl.abort());
+ocrBar.onDismiss(() => { cur.ocrDismissed = true; refreshOcrBar(); });
+
+/** Explains an OCR failure, with the way out when there is one. */
+function reportOcrError(err: unknown): void {
+  const t = tr();
+  const msg = errorText(err);
+  if (msg.includes(OCR_NO_LANGUAGE)) {
+    showToast(t.ocrNoLanguage ?? msg, true, {
+      action: { label: t.ocrOpenLanguageSettings ?? "Open language settings", run: () => void openLanguageSettings().catch(() => {}) },
+    });
+  } else if (msg.includes(OCR_UNAVAILABLE)) {
+    showToast(t.ocrUnavailable ?? msg, true);
+  } else {
+    showToast(msg, true, { lead: t.ocrFailed ?? "Text recognition failed." });
+  }
+}
+
+/**
+ * Recognizes the text of the tab's pages that have none, then shows the
+ * document with the words under its pages: a working copy (as Manage pages
+ * makes), reopened in the tab and marked modified. The file itself changes
+ * only when the user saves. Cancel drops what was read.
+ */
+async function recognizeText(tab: DocTab): Promise<void> {
+  const doc = tab.viewer.document;
+  if (!doc || !tab.filePath || tab.ocr) return;
+  const t = tr();
+  const run = { ctrl: new AbortController(), progress: null as { done: number; total: number } | null };
+  tab.ocr = run;
+  if (tab === cur) refreshOcrBar();
+  try {
+    const outcome = await recognizeDocument(doc, {
+      engine: ocrPage,
+      language: settingsModal.getSettings().ocrLanguage,
+      signal: run.ctrl.signal,
+      onProgress: ({ done, total }) => {
+        run.progress = { done, total };
+        if (tab === cur) refreshOcrBar();
+      },
+    });
+    if (outcome.cancelled || tab.closed) {
+      if (!tab.closed) showToast(t.ocrCancelled ?? "Text recognition cancelled.");
+      return;
+    }
+    if (outcome.scanned === 0) { showToast(t.ocrNothingToDo ?? "Every page already has text."); return; }
+    if (outcome.pages.length === 0) { showToast(t.ocrNoText ?? "No text was found on the scanned pages."); return; }
+    if (tab.viewer.document !== doc) return; // reopened meanwhile (pages changed): what was read no longer fits
+
+    // The words go into a working copy of what the tab shows, with its
+    // unsaved annotations and form values (as Manage pages does).
+    const originalPath = tab.filePath;
+    const tmp = await tempDir();
+    const base = await basename(originalPath);
+    const workPath = `${tmp}pdf-rider-ocr-${tab.id}-${Date.now()}-${base}`;
+    const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
+    const rotation = tab.viewer.rotation;
+    let source = tab.loadPath;
+    if (tab.store.getAll().length > 0 || rotation !== 0 || fv.length > 0) {
+      await saveAnnotatedPdf(tab.loadPath, workPath, tab.store.getAll(), rotation, fv);
+      source = workPath;
+    }
+    await addOcrText(source, workPath, outcome.pages);
+    tab.view = { ...tab.currentView(), rotation: 0 };
+    const outputPath = tab.outputPath;
+    tab.ocr = null; // reopening checks the pages again
+    if (!(await openDocument(tab, workPath, originalPath))) return;
+    tab.outputPath = outputPath;
+    if (tab === cur) refreshChrome();
+    setDirty(true, tab);
+    showToast(plural(t, "ocrDoneOne", "ocrDoneOther", outcome.pages.length));
+  } catch (err) {
+    if (!tab.closed) reportOcrError(err);
+  } finally {
+    if (tab.ocr === run) tab.ocr = null;
+    if (tab === cur) refreshOcrBar();
+  }
+}
+
+/** Saves the document's text (as pdf.js reads it, recognized text included) in a .txt file. */
+async function exportText(tab: DocTab): Promise<void> {
+  const doc = tab.viewer.document;
+  if (!doc || !tab.filePath) return;
+  const t = tr();
+  try {
+    const text = await documentText(doc);
+    if (!text) {
+      showToast(t.exportTextEmpty ?? "This document has no text to export. Recognize its text first.", false, {
+        action: { label: t.ocrBarRecognize ?? "Recognize text", run: () => void recognizeText(tab) },
+      });
+      return;
+    }
+    const target = await saveTextDialog(tab.filePath);
+    if (!target) return;
+    await writeTextFile(target, text);
+    showToast(splitPath(target)[0], false, {
+      lead: t.exportTextDone ?? "Text exported.",
+      action: { label: t.toastShowInFolder ?? "Show in folder", run: () => void runOrReport(() => showInFolder(target), msg => showToast(msg, true)) },
+    });
+  } catch (err) {
+    showToast(errorText(err), true, { lead: t.exportTextFailed ?? "Could not export the text." });
+  }
+}
+
+async function openScanSheet(): Promise<void> {
+  if (!cur.viewer.isLoaded()) { restoreRail(); return; }
+  const label = await settingsModal.ocrLanguageLabel();
+  scanSheet.open(fill(tr().ocrSheetLanguage ?? "Language: {name}", { name: label }), !!cur.ocr);
+}
+
+scanSheet.onRecognize(() => void recognizeText(cur));
+scanSheet.onExport(() => void exportText(cur));
+scanSheet.onClean(() => void openCleanSheet(cur));
+
+// ── Clean up the scan ─────────────────────────────────────────────────────────
+
+/** What the clean sheet works on: the tab's document and its scanned pages. */
+let cleanTarget: { tab: DocTab; doc: PDFDocumentProxy; pages: number[]; previewPage: number } | null = null;
+let cleanRun: { ctrl: AbortController; session: string } | null = null;
+let cleanPreviewSeq = 0;
+
+/** Opens the clean sheet on the tab's scanned pages, with a preview of the page in view (or the first scan). */
+async function openCleanSheet(tab: DocTab): Promise<void> {
+  const doc = tab.viewer.document;
+  if (!doc || !tab.viewer.isLoaded()) { restoreRail(); return; }
+  if (cleanRun) return; // a clean-up is still stopping (cancelled): the sheet comes back after
+  const t = tr();
+  cleanTarget = null;
+  cleanSheet.setLabels(t.settingsClose ?? "Close", t.printCancel ?? "Cancel");
+  cleanSheet.open();
+  cleanSheet.setNote(t.cleanPreviewLoading ?? "Preparing the preview…");
+  let pages: number[];
+  try {
+    pages = await scannedPages(doc);
+  } catch (err) {
+    cleanSheet.close();
+    showToast(errorText(err), true, { lead: t.cleanFailed ?? "Could not clean up the scan." });
+    return;
+  }
+  if (!cleanSheet.isOpen() || tab.viewer.document !== doc) return;
+  if (pages.length === 0) {
+    cleanSheet.close();
+    showToast(t.cleanNoScan ?? "This document has no scanned page to clean up.");
+    return;
+  }
+  const current = tab.viewer.currentPage;
+  cleanTarget = { tab, doc, pages, previewPage: pages.includes(current) ? current : pages[0] };
+  void refreshCleanPreview();
+}
+
+/** Cleans the preview page in the chosen colours (the last request wins). */
+async function refreshCleanPreview(): Promise<void> {
+  const target = cleanTarget;
+  if (!target) return;
+  const seq = ++cleanPreviewSeq;
+  const t = tr();
+  const label = fill(t.cleanPreviewPage ?? "Page {n}", { n: String(target.previewPage) });
+  cleanSheet.setNote(`${label} · ${t.cleanPreviewLoading ?? "Preparing the preview…"}`);
+  try {
+    const img = await renderRgb(await target.doc.getPage(target.previewPage), PREVIEW_DPI);
+    if (seq !== cleanPreviewSeq) return;
+    const before = rgbToDataUrl(img.rgb, img.width, img.height);
+    cleanSheet.showPreview(before, null);
+    const after = await cleanPreview(img.rgb, img.width, img.height, img.dpi, cleanSheet.mode());
+    if (seq !== cleanPreviewSeq) return;
+    cleanSheet.showPreview(before, after);
+    cleanSheet.setNote(label);
+  } catch (err) {
+    if (seq === cleanPreviewSeq) cleanSheet.setNote(`${t.cleanFailed ?? "Could not clean up the scan."} ${errorText(err)}`);
+  }
+}
+
+/**
+ * Cleans the scanned pages into a new file the user names ("… (cleaned).pdf"
+ * by default, never the original), then opens it in a new tab.
+ */
+async function runCleanup(): Promise<void> {
+  const target = cleanTarget;
+  if (!target || cleanRun || !target.tab.filePath) return;
+  const { tab, doc, pages } = target;
+  const t = tr();
+  if (tab.viewer.document !== doc) { cleanSheet.close(); return; } // reopened since (pages may have changed)
+  const original = tab.filePath!;
+  const out = await savePdfDialog(cleanedCopyPath(original, t.cleanSuffix ?? "cleaned"), { inOriginalFolder: true });
+  if (!out || cleanTarget !== target) return;
+  if (samePath(out, original) || samePath(out, tab.loadPath)) {
+    showToast(t.cleanSameFile ?? "Choose another name: the original stays as it is.", true);
+    return;
+  }
+  // Written over a file open in a tab, the tab would keep showing the old pages.
+  if ([...docs.values()].some(d => samePath(d.filePath, out) || samePath(d.loadPath, out))) {
+    showToast(t.cleanFileOpen ?? "This file is open in a tab: choose another name, or close it first.", true);
+    return;
+  }
+  const run = { ctrl: new AbortController(), session: `${tab.id}-${Date.now()}` };
+  cleanRun = run;
+  tab.cleaning = run.ctrl;
+  cleanPreviewSeq++;
+  cleanSheet.setBusy(true);
+  const progress = (done: number, total: number) =>
+    cleanSheet.setProgress(done, total, fill(t.cleanProgress ?? "Cleaning up: page {done} of {total}…",
+      { done: String(Math.min(done + 1, total)), total: String(total) }));
+  progress(0, pages.length);
+  try {
+    const outcome = await cleanDocument(doc, {
+      engine: cleanPage,
+      mode: cleanSheet.mode(),
+      language: settingsModal.getSettings().ocrLanguage,
+      session: run.session,
+      pages,
+      signal: run.ctrl.signal,
+      onProgress: ({ done, total }) => progress(done, total),
+    });
+    if (outcome.cancelled || tab.closed) {
+      await dropCleanSession(run.session).catch(() => {});
+      if (!tab.closed) showToast(t.cleanCancelled ?? "Clean-up cancelled. No file was written.");
+      return;
+    }
+    // The copy is made from what the tab shows, its unsaved annotations, form
+    // values and rotation included (as Recognize text does). The rotation
+    // only changes /Rotate: the cleaned images are placed in page space.
+    let source = tab.loadPath;
+    const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
+    const rotation = tab.viewer.rotation;
+    if (tab.store.getAll().length > 0 || rotation !== 0 || fv.length > 0) {
+      const tmp = await tempDir();
+      source = `${tmp}pdf-rider-clean-${tab.id}-${Date.now()}-${await basename(original)}`;
+      await saveAnnotatedPdf(tab.loadPath, source, tab.store.getAll(), rotation, fv);
+    }
+    const n = await writeCleanedPdf(run.session, source, out, outcome.placements);
+    cleanSheet.close();
+    showToast(plural(t, "cleanDoneOne", "cleanDoneOther", n, { name: fileNameOf(out) }));
+    if (outcome.ocrError) {
+      if (outcome.ocrError.includes(OCR_NO_LANGUAGE)) {
+        showToast(t.cleanNoText ?? outcome.ocrError, true, {
+          action: { label: t.ocrOpenLanguageSettings ?? "Open language settings", run: () => void openLanguageSettings().catch(() => {}) },
+        });
+      } else {
+        reportOcrError(outcome.ocrError);
+      }
+    }
+    void openPath(out);
+  } catch (err) {
+    await dropCleanSession(run.session).catch(() => {});
+    if (!tab.closed) showToast(errorText(err), true, { lead: t.cleanFailed ?? "Could not clean up the scan." });
+  } finally {
+    if (cleanRun === run) cleanRun = null;
+    if (tab.cleaning === run.ctrl) tab.cleaning = null;
+    cleanSheet.setBusy(false);
+  }
+}
+
+cleanSheet.onRun(() => void runCleanup());
+cleanSheet.onModeChange(() => void refreshCleanPreview());
+cleanSheet.onCancel(() => cleanRun?.ctrl.abort());
+cleanSheet.onClose(() => { cleanTarget = null; cleanPreviewSeq++; });
+scanSheet.onChangeLanguage(() => void openSettings());
 
 // ── Page manager handler ─────────────────────────────────────────────────────
 
@@ -1242,6 +1562,18 @@ toolbar.on(async (e) => {
 
     case "compress":
       if (cur.filePath) compressModal.open();
+      break;
+
+    case "ocr":
+      void recognizeText(cur);
+      break;
+
+    case "clean-scan":
+      void openCleanSheet(cur);
+      break;
+
+    case "export-text":
+      void exportText(cur);
       break;
 
     case "rotate":
@@ -1481,6 +1813,7 @@ const SHEET_TOOLS: Record<string, RailTool> = {
   "merge-modal": "merge",
   "split-modal": "split",
   "compress-modal": "compress",
+  "scan-modal": "scan",
   "print-modal": "print",
   "slideshow-modal": "present",
 };
@@ -1546,6 +1879,7 @@ rail.onSelect((tool: RailTool) => {
     case "split": openSplit(); break;
     case "merge": openMergeModal(); break;
     case "compress": if (cur.filePath) compressModal.open(); break;
+    case "scan": void openScanSheet(); break;
     case "print": openPrint(); break;
     case "present": openSlideshowModal("first"); break;
     case "settings": void openSettings(); break;

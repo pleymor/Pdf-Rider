@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Annotation, FormFieldValue } from "./models";
+import type { OcrPageText, OcrResult } from "./ocr";
+import type { CleanMode, CleanPageResult, CleanedPlacement } from "./cleanup";
 
 /** Opens a file-picker dialog filtered to PDF files. Returns the path or null. */
 export async function openPdfDialog(): Promise<string | null> {
@@ -299,4 +301,78 @@ export async function compressPdf(
   level: "screen" | "ebook" | "print",
 ): Promise<CompressResult> {
   return invoke<CompressResult>("compress_pdf", { inputPath, outputPath, level });
+}
+
+// ── Text recognition (src-tauri/src/commands/ocr.rs) ────────────────────────
+
+/** A recognition language installed in Windows. */
+export interface OcrLanguage { tag: string; name: string }
+
+/** The OCR languages installed in Windows (empty when none). */
+export async function ocrLanguages(): Promise<OcrLanguage[]> {
+  return invoke<OcrLanguage[]>("ocr_languages");
+}
+
+/**
+ * Reads the text of a page image (8-bit gray, row after row) with Windows'
+ * OCR. The pixels go as the raw body of the call, not as JSON.
+ */
+export async function ocrPage(gray: Uint8Array, width: number, height: number, language: string): Promise<OcrResult> {
+  const headers: Record<string, string> = { "x-width": String(width), "x-height": String(height) };
+  if (language) headers["x-language"] = language;
+  return invoke<OcrResult>("ocr_page", gray, { headers });
+}
+
+/** Writes `inputPath` with the invisible words of `pages` to `outputPath`. Returns the pages written. */
+export async function addOcrText(inputPath: string, outputPath: string, pages: OcrPageText[]): Promise<number> {
+  return invoke<number>("add_ocr_text", { inputPath, outputPath, pages });
+}
+
+/** A Save As dialog for a text file, suggesting the PDF's name with .txt. */
+export async function saveTextDialog(pdfPath: string): Promise<string | null> {
+  return invoke<string | null>("save_text_dialog", { pdfPath });
+}
+
+/** Writes `text` to `path` (UTF-8 with BOM, Windows line endings). */
+export async function writeTextFile(path: string, text: string): Promise<void> {
+  return invoke<void>("write_text_file", { path, text });
+}
+
+/** Opens Windows' language settings (where an OCR language is added). */
+export async function openLanguageSettings(): Promise<void> {
+  return invoke<void>("open_language_settings");
+}
+
+// ── Cleaning up a scan (src-tauri/src/commands/cleanup.rs) ──────────────────
+
+function cleanHeaders(width: number, height: number, dpi: number, mode: CleanMode): Record<string, string> {
+  return { "x-width": String(width), "x-height": String(height), "x-dpi": String(dpi), "x-mode": mode };
+}
+
+/** The page (RGB, row after row) cleaned, as a JPEG, for the before / after preview. */
+export async function cleanPreview(rgb: Uint8Array, width: number, height: number, dpi: number, mode: CleanMode): Promise<Uint8Array> {
+  const buf = await invoke<ArrayBuffer | number[]>("clean_preview", rgb, { headers: cleanHeaders(width, height, dpi, mode) });
+  return buf instanceof ArrayBuffer ? new Uint8Array(buf) : Uint8Array.from(buf);
+}
+
+/** Cleans one page into `session` and reads its text again (`language`: BCP-47 tag, "" for Windows' languages). */
+export async function cleanPage(
+  rgb: Uint8Array, width: number, height: number, dpi: number, mode: CleanMode,
+  session: string, page: number, language: string, storeDpi: number,
+): Promise<CleanPageResult> {
+  const headers = {
+    ...cleanHeaders(width, height, dpi, mode), "x-session": session, "x-page": String(page), "x-store-dpi": String(storeDpi),
+  } as Record<string, string>;
+  if (language) headers["x-language"] = language;
+  return invoke<CleanPageResult>("clean_page", rgb, { headers });
+}
+
+/** Writes the cleaned copy: `inputPath` with the cleaned pages of `session`, to `outputPath` (a new file). */
+export async function writeCleanedPdf(session: string, inputPath: string, outputPath: string, pages: CleanedPlacement[]): Promise<number> {
+  return invoke<number>("write_cleaned_pdf", { session, inputPath, outputPath, pages });
+}
+
+/** Forgets the cleaned pages of a session (cancelled or failed). */
+export async function dropCleanSession(session: string): Promise<void> {
+  return invoke<void>("drop_clean_session", { session });
 }

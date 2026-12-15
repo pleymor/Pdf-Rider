@@ -1,6 +1,8 @@
 mod app_windows;
 mod commands;
 mod menu_theme;
+pub mod ocr;
+pub mod cleanup;
 mod open_files;
 mod pdf;
 mod print_queue;
@@ -51,6 +53,16 @@ pub fn run() {
             commands::dialog::open_pdfs_dialog,
             commands::dialog::save_pdf_dialog,
             commands::dialog::pick_directory_dialog,
+            commands::ocr::ocr_languages,
+            commands::ocr::ocr_page,
+            commands::ocr::add_ocr_text,
+            commands::ocr::save_text_dialog,
+            commands::ocr::write_text_file,
+            commands::ocr::open_language_settings,
+            commands::cleanup::clean_preview,
+            commands::cleanup::clean_page,
+            commands::cleanup::write_cleaned_pdf,
+            commands::cleanup::drop_clean_session,
             commands::pdf::get_page_count,
             commands::pdf::save_annotated_pdf,
             commands::pdf::flatten_pdf,

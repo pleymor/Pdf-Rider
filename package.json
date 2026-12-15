@@ -17,6 +17,10 @@
     "e2e:small-window": "node e2e/small-window.e2e.mjs",
     "e2e:tabs": "node e2e/tabs.e2e.mjs",
     "e2e:tabs-app": "node e2e/tabs-app.e2e.mjs",
+    "e2e:ocr": "node e2e/ocr.e2e.mjs",
+    "e2e:clean": "node e2e/clean.e2e.mjs",
+    "e2e:ocr-app": "node e2e/ocr-app.e2e.mjs",
+    "e2e:clean-app": "node e2e/clean-app.e2e.mjs",
     "e2e:perf": "node e2e/perf/regression.e2e.mjs"
   },
   "dependencies": {

@@ -4,6 +4,9 @@ import {
   unregisterPdfHandler,
   registerPrintVerb,
   openDefaultAppsSettings,
+  ocrLanguages,
+  openLanguageSettings,
+  type OcrLanguage,
 } from "./tauri-bridge";
 import { getTranslations, type Translations } from "./i18n";
 import { DEFAULT_THEME_MODE, parseThemeMode, type ThemeMode } from "./theme";
@@ -14,13 +17,15 @@ import { getVersion } from "@tauri-apps/api/app";
 export interface AppSettings {
   language: string; // BCP-47 code, e.g. "fr"
   theme: ThemeMode; // "auto" follows Windows
+  /** OCR language (BCP-47 tag of a Windows OCR language); "" = Windows' languages. */
+  ocrLanguage: string;
 }
 
 // ── Persistence ───────────────────────────────────────────────────────────────
 
 /** Also read by public/theme-boot.js before the app starts. */
 export const SETTINGS_STORAGE_KEY = "pdf-rider-settings";
-const DEFAULTS: AppSettings = { language: "fr", theme: DEFAULT_THEME_MODE };
+const DEFAULTS: AppSettings = { language: "fr", theme: DEFAULT_THEME_MODE, ocrLanguage: "" };
 
 export function loadSettings(): AppSettings {
   try {
@@ -77,6 +82,8 @@ export class SettingsModal {
   private closeHandlers: (() => void)[] = [];
   private settings: AppSettings;
   private changeHandlers: Array<(s: AppSettings) => void> = [];
+  /** The OCR languages installed in Windows, once read. */
+  private ocrLangs: OcrLanguage[] | null = null;
 
   constructor() {
     this.settings = loadSettings();
@@ -108,6 +115,45 @@ export class SettingsModal {
     document.getElementById("app")?.classList.add("page-open");
     this.backdrop.querySelector<HTMLInputElement>("input[name='settings-theme']:checked")?.focus();
     void this.refreshDefaultBtn();
+    void this.refreshOcrLanguages();
+  }
+
+  /** The OCR languages installed in Windows (read again when Settings opens: one may have been added). */
+  async ocrLanguageList(refresh = false): Promise<OcrLanguage[]> {
+    if (this.ocrLangs && !refresh) return this.ocrLangs;
+    try { this.ocrLangs = await ocrLanguages(); } catch { this.ocrLangs = []; }
+    return this.ocrLangs;
+  }
+
+  /** The name of the OCR language used, for the Scan sheet. */
+  async ocrLanguageLabel(): Promise<string> {
+    const t = getTranslations(this.settings.language);
+    const tag = this.settings.ocrLanguage;
+    const found = (await this.ocrLanguageList()).find(l => l.tag === tag);
+    return found ? `${found.name} (${found.tag})` : (t.settingsOcrAuto ?? "Automatic (Windows languages)");
+  }
+
+  private async refreshOcrLanguages(): Promise<void> {
+    const sel = document.getElementById("settings-ocr-lang") as HTMLSelectElement | null;
+    if (!sel) return;
+    const langs = await this.ocrLanguageList(true);
+    const t = getTranslations(this.settings.language);
+    // Keep the "automatic" option (first), rebuild the others.
+    while (sel.options.length > 1) sel.remove(1);
+    for (const l of langs) {
+      const opt = document.createElement("option");
+      opt.value = l.tag;
+      opt.textContent = `${l.name} (${l.tag})`;
+      opt.lang = l.tag;
+      sel.appendChild(opt);
+    }
+    if (langs.length === 0) {
+      const opt = document.createElement("option");
+      opt.disabled = true;
+      opt.textContent = t.settingsOcrNone ?? "No language installed";
+      sel.appendChild(opt);
+    }
+    sel.value = langs.some(l => l.tag === this.settings.ocrLanguage) ? this.settings.ocrLanguage : "";
   }
 
   /** `restoreFocus`: false when the caller moves focus somewhere else itself. */
@@ -183,6 +229,13 @@ export class SettingsModal {
     themeRadios.forEach(r => {
       r.checked = r.value === this.settings.theme;
       r.addEventListener("change", () => { if (r.checked) this.set("theme", parseThemeMode(r.value)); });
+    });
+
+    // OCR language
+    const ocrSelect = document.getElementById("settings-ocr-lang") as HTMLSelectElement | null;
+    ocrSelect?.addEventListener("change", () => this.set("ocrLanguage", ocrSelect.value));
+    document.getElementById("settings-ocr-add")?.addEventListener("click", () => {
+      void openLanguageSettings().catch(() => { /* browser preview */ });
     });
 
     // Default app button

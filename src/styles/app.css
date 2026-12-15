@@ -72,6 +72,9 @@
   --selected-stroke: #b3133d;  /* the state stays visible: 6.8:1 on surface */
   --danger: #b3261e;
   --danger-tint: #fdecea;
+  --warn-tint: #fff4ce;         /* notice bars: amber, not the error red */
+  --warn-stroke: #f0d48a;
+  --warn-icon: #8a5300;         /* 6.0:1 on --warn-tint */
   --success: #1f7a45;
   --scrim: rgba(30, 24, 35, 0.35);
   --focus: #1e1823;
@@ -131,6 +134,9 @@
   --selected-stroke: transparent;
   --danger: #ff8a80;
   --danger-tint: rgba(255, 138, 128, 0.12);
+  --warn-tint: #3a3018;
+  --warn-stroke: #5c4a1f;
+  --warn-icon: #f5c451;
   --success: #7ee2a8;
   --scrim: rgba(0, 0, 0, 0.5);
   --focus: #f4eff7;
@@ -208,6 +214,9 @@
     --on-brand: HighlightText;
     --brand-text: LinkText;
     --brand-tint: Canvas;
+    --warn-tint: Canvas;
+    --warn-stroke: CanvasText;
+    --warn-icon: CanvasText;
     --selected: Highlight;
     --on-selected: HighlightText;
     --selected-stroke: Highlight;
@@ -1752,3 +1761,48 @@ select.field-input option { background: var(--surface); color: var(--text); }
 }
 /* Menu flyouts scroll inside a short window rather than running past its bottom. */
 .menu-dropdown { max-height: calc(100vh - 52px); overflow-y: auto; }
+
+/* ── Scanned documents: the OCR bar and the Scan sheet ─────────────────────── */
+.ocrbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px 8px 16px;
+  background: var(--warn-tint); /* a notice, not an error: amber rather than the brand's red */
+  color: var(--text);
+  border-bottom: 1px solid var(--warn-stroke);
+}
+.ocrbar[hidden] { display: none; }
+.ocrbar > svg { color: var(--warn-icon); flex-shrink: 0; }
+.ocrbar-text { flex: 1 1 220px; min-width: 0; }
+.ocrbar-progress { flex: 0 1 160px; min-width: 80px; height: 6px; accent-color: var(--brand); }
+.ocrbar-progress[hidden] { display: none; }
+.ocrbar-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.ocrbar-actions .btn[hidden], .ocrbar-actions .ib[hidden] { display: none; }
+#settings-ocr-lang { padding-left: 12px; }
+.scan-action { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 4px 0 14px; }
+.scan-action + .scan-action { border-top: 1px solid var(--stroke); padding-top: 14px; }
+.scan-action .btn { gap: 8px; }
+.scan-desc { color: var(--muted); font-size: 13px; margin: 0; }
+.scan-lang-btn { height: 28px; padding: 0 8px; color: var(--brand-text); }
+
+/* Clean up the scan: before / after preview */
+.clean-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.clean-preview figure { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.clean-preview img {
+  width: 100%;
+  aspect-ratio: 210 / 297;
+  object-fit: contain;
+  background: var(--viewer);
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+}
+.clean-preview img:not([src]) { visibility: hidden; }
+.clean-preview figcaption { font-size: 12px; color: var(--muted); text-align: center; }
+.clean-note { min-height: 1.4em; margin-top: 6px; }
+.clean-progress { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.clean-progress[hidden] { display: none; }
+.clean-progress progress { width: 100%; }
+.clean-progress span { font-size: 12px; color: var(--muted); }

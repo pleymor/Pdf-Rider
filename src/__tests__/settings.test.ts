@@ -34,8 +34,15 @@ describe("settings persistence", () => {
   });
 
   it("saves the theme next to the language under the same key", () => {
-    saveSettings({ language: "en", theme: "dark" });
-    expect(JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)!)).toEqual({ language: "en", theme: "dark" });
+    saveSettings({ language: "en", theme: "dark", ocrLanguage: "" });
+    expect(JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)!)).toEqual({ language: "en", theme: "dark", ocrLanguage: "" });
+  });
+
+  it("keeps the OCR language, and reads settings saved before it existed as automatic", () => {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ language: "en", theme: "dark" }));
+    expect(loadSettings().ocrLanguage).toBe("");
+    saveSettings({ ...loadSettings(), ocrLanguage: "fr-FR" });
+    expect(loadSettings().ocrLanguage).toBe("fr-FR");
   });
 
   it("replaces an invalid stored theme with the default", () => {

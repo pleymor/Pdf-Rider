@@ -7,7 +7,7 @@ import type { Translations } from "./i18n";
 import {
   ICON_C_SAVE, ICON_FEAT_COMPRESS, ICON_FEAT_MERGE, ICON_FEAT_PRINT, ICON_SETTINGS,
   ICON_C_UNDO, ICON_C_REDO, ICON_ZOOM_IN, ICON_ZOOM_OUT, ICON_FIT_WIDTH, ICON_FIT_HEIGHT,
-  ICON_ROTATE_CW, ICON_SLIDESHOW, ICON_FEAT_PAGES, ICON_FEAT_SPLIT, ICON_OPEN_FILE,
+  ICON_ROTATE_CW, ICON_SLIDESHOW, ICON_FEAT_PAGES, ICON_FEAT_SPLIT, ICON_OPEN_FILE, ICON_FEAT_SCAN,
 } from "./icons";
 
 export type ToolbarEvent =
@@ -16,6 +16,9 @@ export type ToolbarEvent =
   | { type: "save-as" }
   | { type: "flatten" }
   | { type: "compress" }
+  | { type: "ocr" }
+  | { type: "clean-scan" }
+  | { type: "export-text" }
   | { type: "rotate" }
   | { type: "zoom-in" }
   | { type: "zoom-out" }
@@ -68,6 +71,10 @@ export const MENUS: readonly MenuDef[] = [
       { label: "menuFlatten", event: { type: "flatten" }, requiresDoc: true },
       { label: "btnCompress", shortcut: "Ctrl+Shift+E", event: { type: "compress" }, icon: ICON_FEAT_COMPRESS, requiresDoc: true },
       { label: "menuMerge", event: { type: "merge" }, icon: ICON_FEAT_MERGE },
+      null,
+      { label: "menuOcr", event: { type: "ocr" }, icon: ICON_FEAT_SCAN, requiresDoc: true },
+      { label: "menuCleanScan", event: { type: "clean-scan" }, requiresDoc: true },
+      { label: "menuExportText", event: { type: "export-text" }, requiresDoc: true },
       null,
       { label: "menuPrint", shortcut: "Ctrl+P", event: { type: "print" }, icon: ICON_FEAT_PRINT, requiresDoc: true },
       null,
