@@ -179,6 +179,10 @@ test('merge: deprecated and read-only fields are not sent back, supported ones a
     ...CURRENT,
     pricing: { trialPeriod: 'NoFreeTrial', marketSpecificPricings: { US: 'Tier2' }, sales: [{ name: 'old sale' }], priceId: 'Free', isAdvancedPricingModel: true },
     notesForCertification: 'kept',
+    listings: {
+      ...CURRENT.listings,
+      'it-it': { baseListing: { title: 'PDF Rider', websiteUrl: 'https://x' }, platformOverrides: { Windows81: { websiteUrl: 'https://x', title: 'PDF Rider' } } },
+    },
   };
   for (const updateListing of [true, false]) {
     const { submission: s } = L.mergeSubmission(cur, model, { packagePath: '/tmp/x.msix', updateListing });
@@ -187,6 +191,7 @@ test('merge: deprecated and read-only fields are not sent back, supported ones a
     for (const l of Object.values(s.listings)) {
       for (const k of ['privacyPolicy', 'supportContact', 'websiteUrl']) assert.equal(k in l.baseListing, false, k);
     }
+    assert.deepEqual(s.listings['it-it'].platformOverrides, { Windows81: { title: 'PDF Rider' } }, 'platform override listings too');
   }
   assert.ok('sales' in cur.pricing, 'the input is not modified');
 });

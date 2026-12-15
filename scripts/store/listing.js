@@ -305,9 +305,14 @@ const OBSOLETE_BASE_LISTING_FIELDS = ['privacyPolicy', 'supportContact', 'websit
 
 function dropUnsupportedFields(sub) {
   if (sub.pricing) for (const k of UNSUPPORTED_PRICING_FIELDS) delete sub.pricing[k];
+  // A listing's platformOverrides values are base listings too.
+  const dropObsolete = (base) => {
+    if (base && typeof base === 'object') for (const k of OBSOLETE_BASE_LISTING_FIELDS) delete base[k];
+  };
   for (const listing of Object.values(sub.listings || {})) {
-    if (!listing || !listing.baseListing) continue;
-    for (const k of OBSOLETE_BASE_LISTING_FIELDS) delete listing.baseListing[k];
+    if (!listing) continue;
+    dropObsolete(listing.baseListing);
+    for (const base of Object.values(listing.platformOverrides || {})) dropObsolete(base);
   }
   return sub;
 }
