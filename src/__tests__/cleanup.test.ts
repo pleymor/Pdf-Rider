@@ -10,7 +10,7 @@ vi.mock("pdfjs-dist", () => ({
 }));
 
 import {
-  imageCoverage, scannedPages, cleanScale, toRgb, imageMatrix, cleanDocument, cleanedCopyPath, samePath,
+  imageCoverage, scanImage, storeDpi, scannedPages, cleanScale, toRgb, imageMatrix, cleanDocument, cleanedCopyPath, samePath,
   CLEAN_MAX_PIXELS, type CleanEngine,
 } from "../cleanup";
 import { OCR_MAX_SIDE } from "../ocr";
@@ -20,7 +20,7 @@ import { OCR_MAX_SIDE } from "../ocr";
 type Op = [number, unknown?];
 const S: Op = [10], R: Op = [11];
 const cm = (...m: number[]): Op => [12, m];
-const IMG: Op = [85, ["img"]];
+const IMG: Op = [85, ["img", 1275, 1650]];
 const TEXT: Op = [44, []];
 
 interface FakePage { ops: Op[]; width?: number; height?: number }
@@ -99,6 +99,27 @@ describe("imageCoverage", () => {
   });
 });
 
+describe("scan resolution", () => {
+  it("is read from the image's pixels and the area it covers", async () => {
+    const at = (w: number, h: number) => [S, cm(612, 0, 0, 792, 0, 0), [85, ["img", w, h]] as Op, R];
+    expect(Math.round((await scanImage(await page({ ops: at(1275, 1650) }))).dpi!)).toBe(150);
+    // A sharper 1-bit text mask over a coarser background: the finer counts
+    const two = [...at(1275, 1650), ...at(2550, 3300)];
+    expect(Math.round((await scanImage(await page({ ops: two }))).dpi!)).toBe(300);
+    // A small logo does not count
+    const logo = [...at(1275, 1650), S, cm(50, 0, 0, 50, 10, 10), [85, ["logo", 2000, 2000]] as Op, R];
+    expect(Math.round((await scanImage(await page({ ops: logo }))).dpi!)).toBe(150);
+  });
+
+  it("stores a page at its scan's resolution, between 150 and 300 dpi", () => {
+    expect(storeDpi(150)).toBe(150);
+    expect(storeDpi(200.4)).toBe(200);
+    expect(storeDpi(96)).toBe(150);
+    expect(storeDpi(600)).toBe(300);
+    expect(storeDpi(null)).toBe(300);
+  });
+});
+
 describe("cleanScale", () => {
   it("cleans at 300 dpi, within the engine's side and the pixel budget", () => {
     expect(cleanScale(595, 842)).toBeCloseTo(300 / 72);
@@ -142,8 +163,8 @@ describe("cleanDocument", () => {
   it("cleans each page and places its words in page space", async () => {
     const doc = fakeDoc([scan, scan]);
     const calls: unknown[] = [];
-    const engine: CleanEngine = async (rgb, w, h, dpi, mode, session, n, language) => {
-      calls.push({ len: rgb.length, w, h, dpi: Math.round(dpi), mode, session, n, language });
+    const engine: CleanEngine = async (rgb, w, h, dpi, mode, session, n, language, store) => {
+      calls.push({ len: rgb.length, w, h, dpi: Math.round(dpi), mode, session, n, language, store: Math.round(store) });
       return {
         angle: n === 2 ? 1.2 : 0,
         ocr: { language: "fr-FR", angle: null, lines: [{ words: [{ text: "Total", x: 0, y: 0, w: 300, h: 100 }] }] },
@@ -156,6 +177,8 @@ describe("cleanDocument", () => {
     });
     expect(calls).toHaveLength(2);
     expect(calls[0]).toMatchObject({ w: 2550, h: 3300, dpi: 300, mode: "color", session: "s", n: 1, language: "fr-FR", len: 2550 * 3300 * 3 });
+    // A 1275 × 1650 px scan over 612 × 792 pt: 150 dpi, stored at that (cleaned at 300)
+    expect((calls[0] as { store: number }).store).toBe(150);
     expect(out.placements.map(p => p.page)).toEqual([1, 2]);
     expect(out.placements[0].matrix.map(v => Math.round(v))).toEqual([612, 0, 0, 792, 0, 0]);
     expect(out.placements[0].words[0].text).toBe("Total");

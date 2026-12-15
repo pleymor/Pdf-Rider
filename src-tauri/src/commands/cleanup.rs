@@ -8,18 +8,14 @@ use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
-use crate::cleanup::{self, CleanMode, Encoded};
+use crate::cleanup::{self, CleanMode, Layers};
 use crate::ocr::{self, OcrResult};
 use crate::pdf::load::load_document;
 use crate::pdf::ocr_text::OcrWord;
 use crate::pdf::scan_pages::{replace_pages, CleanedPage};
 
 /// A cleaned page waiting to be written.
-struct Staged {
-    width: u32,
-    height: u32,
-    image: Encoded,
-}
+type Staged = Layers;
 
 /// Cleaned pages per session (one session per "Clean up" run).
 fn sessions() -> &'static Mutex<HashMap<String, HashMap<u32, Staged>>> {
@@ -79,19 +75,21 @@ pub async fn clean_page(request: tauri::ipc::Request<'_>) -> Result<CleanPageRes
     let session = header(&request, "x-session").ok_or("Missing x-session header")?.to_string();
     let page: u32 = header(&request, "x-page").and_then(|v| v.parse().ok()).ok_or("Missing or invalid x-page header")?;
     let language = header(&request, "x-language").map(str::to_string);
+    let store_dpi = header(&request, "x-store-dpi").and_then(|v| v.parse::<f64>().ok()).filter(|v| *v > 0.0);
     tauri::async_runtime::spawn_blocking(move || -> Result<CleanPageResult, String> {
         let c = cleanup::clean(&rgb, width, height, dpi, mode)?;
         let (ocr, ocr_error) = match ocr::recognize(&c.gray, width, height, language.as_deref()) {
             Ok(r) => (Some(r), None),
             Err(e) => (None, Some(e)),
         };
-        let image = cleanup::encode(&c)?;
+        // The background stored no finer than the page's scan (`x-store-dpi`), cleaned and read finer.
+        let layers = cleanup::encode(&c, store_dpi.map_or(1.0, |s| s / dpi))?;
         sessions()
             .lock()
             .map_err(|e| e.to_string())?
             .entry(session)
             .or_default()
-            .insert(page, Staged { width, height, image });
+            .insert(page, layers);
         Ok(CleanPageResult { angle: c.angle, ocr, ocr_error })
     })
     .await
@@ -121,7 +119,7 @@ pub fn write_cleaned(session: &str, input_path: &str, output_path: &str, pages: 
     let mut cleaned = Vec::with_capacity(pages.len());
     for p in pages {
         let s = staged.remove(&p.page).ok_or_else(|| format!("page {} was not cleaned", p.page))?;
-        cleaned.push(CleanedPage { page: p.page, width: s.width, height: s.height, image: s.image, matrix: p.matrix, words: p.words });
+        cleaned.push(CleanedPage { page: p.page, layers: s, matrix: p.matrix, words: p.words });
     }
     // A full rewrite (not an incremental update): the scans replaced are left out.
     let mut doc = load_document(input_path).map_err(|e| e.to_string())?;
@@ -181,9 +179,10 @@ mod tests {
 
     fn stage(session: &str, page: u32) {
         let (w, h) = (40u32, 56u32);
-        let rgb = vec![200u8; (w * h * 3) as usize];
+        let mut rgb = vec![200u8; (w * h * 3) as usize];
+        for y in 20..26 { for x in 8..32 { let i = ((y * w + x) * 3) as usize; rgb[i..i + 3].copy_from_slice(&[20, 20, 20]); } }
         let c = cleanup::clean(&rgb, w, h, 30.0, CleanMode::Gray).unwrap();
-        sessions().lock().unwrap().entry(session.into()).or_default().insert(page, Staged { width: w, height: h, image: cleanup::encode(&c).unwrap() });
+        sessions().lock().unwrap().entry(session.into()).or_default().insert(page, cleanup::encode(&c, 1.0).unwrap());
     }
 
     #[test]

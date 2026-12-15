@@ -358,9 +358,11 @@ export async function cleanPreview(rgb: Uint8Array, width: number, height: numbe
 /** Cleans one page into `session` and reads its text again (`language`: BCP-47 tag, "" for Windows' languages). */
 export async function cleanPage(
   rgb: Uint8Array, width: number, height: number, dpi: number, mode: CleanMode,
-  session: string, page: number, language: string,
+  session: string, page: number, language: string, storeDpi: number,
 ): Promise<CleanPageResult> {
-  const headers = { ...cleanHeaders(width, height, dpi, mode), "x-session": session, "x-page": String(page) } as Record<string, string>;
+  const headers = {
+    ...cleanHeaders(width, height, dpi, mode), "x-session": session, "x-page": String(page), "x-store-dpi": String(storeDpi),
+  } as Record<string, string>;
   if (language) headers["x-language"] = language;
   return invoke<CleanPageResult>("clean_page", rgb, { headers });
 }

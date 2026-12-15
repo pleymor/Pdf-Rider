@@ -15,7 +15,7 @@ export interface CleanPageResult { angle: number; ocr: OcrResult | null; ocrErro
 /** Cleans one page (RGB, row after row) into session `session`, and reads its text again. */
 export type CleanEngine = (
   rgb: Uint8Array, width: number, height: number, dpi: number, mode: CleanMode,
-  session: string, page: number, language: string,
+  session: string, page: number, language: string, storeDpi: number,
 ) => Promise<CleanPageResult>;
 
 /** Where a cleaned page goes and its words, for `write_cleaned_pdf`. */
@@ -25,6 +25,13 @@ export interface CleanedPlacement { page: number; matrix: number[]; words: OcrWo
 export const CLEAN_DPI = 300;
 /** And at most this many pixels (RGB over IPC: 3 bytes each). */
 export const CLEAN_MAX_PIXELS = 12_000_000;
+/**
+ * The cleaned page is stored at its scan's resolution, within these bounds:
+ * a 150 dpi scan cleaned and stored at 300 dpi would be four times the size
+ * for no detail.
+ */
+export const STORE_MIN_DPI = 150;
+export const STORE_MAX_DPI = 300;
 
 type Matrix = [number, number, number, number, number, number];
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
@@ -35,16 +42,18 @@ const mul = (m: Matrix, n: Matrix): Matrix => [
 ];
 
 /**
- * The share of the page (0..1) covered by its largest image: a scan is a
- * page drawn as one image over (most of) it.
+ * The share of the page (0..1) covered by its largest image (a scan is a page
+ * drawn as one image over most of it), and the finest resolution among the
+ * images that large (a scanner may lay a sharper 1-bit text mask over a
+ * coarser background), in dpi; null when it cannot be told.
  */
-export async function imageCoverage(page: PDFPageProxy): Promise<number> {
+export async function scanImage(page: PDFPageProxy): Promise<{ coverage: number; dpi: number | null }> {
   const ops = await page.getOperatorList({ annotationMode: AnnotationMode.ENABLE_FORMS });
   const [x0, y0, x1, y1] = page.view;
   const area = Math.abs((x1 - x0) * (y1 - y0)) || 1;
   const stack: Matrix[] = [];
   let ctm: Matrix = IDENTITY;
-  let best = 0;
+  const images: { share: number; dpi: number | null }[] = [];
   ops.fnArray.forEach((fn, i) => {
     const args = ops.argsArray[i] as unknown[];
     switch (fn) {
@@ -57,12 +66,32 @@ export async function imageCoverage(page: PDFPageProxy): Promise<number> {
         break;
       case OPS.paintFormXObjectEnd: ctm = stack.pop() ?? IDENTITY; break;
       case OPS.paintImageXObject:
-      case OPS.paintInlineImageXObject:
-        best = Math.max(best, Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]) / area);
+      case OPS.paintInlineImageXObject: {
+        const pts = Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]); // the image's area, in points²
+        // pdf.js: [objId, width, height] for an XObject, [imgData] inline
+        const a0 = args?.[0] as { width?: number; height?: number } | undefined;
+        const w = fn === OPS.paintImageXObject ? Number(args?.[1]) : Number(a0?.width);
+        const h = fn === OPS.paintImageXObject ? Number(args?.[2]) : Number(a0?.height);
+        const dpi = w > 0 && h > 0 && pts > 0 ? Math.sqrt((w * h) / (pts / (72 * 72))) : null;
+        images.push({ share: pts / area, dpi });
         break;
+      }
     }
   });
-  return Math.min(best, 1);
+  const coverage = Math.min(Math.max(0, ...images.map(i => i.share)), 1);
+  const dpis = images.filter(i => i.share >= coverage * 0.9 && i.dpi).map(i => i.dpi!);
+  return { coverage, dpi: dpis.length ? Math.max(...dpis) : null };
+}
+
+/** The share of the page (0..1) covered by its largest image. */
+export async function imageCoverage(page: PDFPageProxy): Promise<number> {
+  return (await scanImage(page)).coverage;
+}
+
+/** The resolution a cleaned page is stored at: its scan's, within the bounds. */
+export function storeDpi(scanDpi: number | null): number {
+  if (!scanDpi || !Number.isFinite(scanDpi)) return STORE_MAX_DPI;
+  return Math.round(Math.min(STORE_MAX_DPI, Math.max(STORE_MIN_DPI, scanDpi)));
 }
 
 /** A scanned page: one image covers at least half of it. */
@@ -199,9 +228,11 @@ export async function cleanDocument(doc: PDFDocumentProxy, opts: CleanOptions): 
     if (opts.signal?.aborted) return { ...out, cancelled: true };
     const n = opts.pages[i];
     opts.onProgress?.({ done: i, total: opts.pages.length, page: n });
-    const img = await renderRgb(await doc.getPage(n));
+    const pdfPage = await doc.getPage(n);
+    const store = storeDpi((await scanImage(pdfPage)).dpi);
+    const img = await renderRgb(pdfPage);
     if (opts.signal?.aborted) return { ...out, cancelled: true };
-    const r = await opts.engine(img.rgb, img.width, img.height, img.dpi, opts.mode, opts.session, n, opts.language);
+    const r = await opts.engine(img.rgb, img.width, img.height, img.dpi, opts.mode, opts.session, n, opts.language, Math.min(store, img.dpi));
     const words = r.ocr ? wordsToPdf(r.ocr, img.toPdf) : [];
     if (r.angle !== 0) out.straightened++;
     if (r.ocrError && !out.ocrError) out.ocrError = r.ocrError;

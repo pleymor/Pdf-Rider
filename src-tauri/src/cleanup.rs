@@ -44,6 +44,8 @@ pub struct Cleaned {
     pub gray: Vec<u8>,
     /// The angle the page was turned by to straighten it, in degrees.
     pub angle: f64,
+    /// The resolution it was cleaned at.
+    pub dpi: f64,
 }
 
 /// Below this, the page is left as it is (turning it would only blur it).
@@ -412,53 +414,196 @@ pub fn clean(rgb: &[u8], width: u32, height: u32, dpi: f64, mode: CleanMode) -> 
         CleanMode::Bw => (0..w * h).map(|i| if kept[i] && nl[i] < INK { 0 } else { 255 }).collect(),
     };
     let gray = (0..w * h).map(|i| if kept[i] { to8(nl[i]) } else { 255 }).collect();
-    Ok(Cleaned { width, height, pixels, mode, gray, angle })
+    Ok(Cleaned { width, height, pixels, mode, gray, angle, dpi })
 }
 
-/// How a cleaned page is stored in the PDF.
-pub enum Encoded {
-    /// JPEG (DCTDecode), RGB or gray.
-    Jpeg { data: Vec<u8>, color: bool },
-    /// One bit a pixel, rows padded to a byte, 1 = white (FlateDecode applied by the writer).
-    Bits { data: Vec<u8> },
+/// How a cleaned page is stored, as a scanner does it ("mixed raster"): the
+/// dark ink (text, lines, barcodes) as a 1-bit mask painted black, compressed
+/// with CCITT G4 at the resolution the page was cleaned at, over a small JPEG
+/// of what is not black ink (stamps, logos, coloured signatures, gray
+/// shading), with the ink taken out of it. White paper is not stored. A JPEG
+/// of a whole page of text is several times larger: every sharp letter edge
+/// costs it dearly.
+pub struct Layers {
+    /// The ink mask (`width` × `height`, G4, black = ink), if there is ink.
+    pub mask: Option<Vec<u8>>,
+    pub width: u32,
+    pub height: u32,
+    /// What is not black ink, if anything.
+    pub background: Option<Background>,
 }
 
-/// JPEG quality of the colour and gray modes: text stays sharp on white paper.
-const JPEG_QUALITY: u8 = 80;
+pub struct Background {
+    /// JPEG.
+    pub data: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+    pub color: bool,
+}
 
-pub fn encode(c: &Cleaned) -> Result<Encoded, String> {
-    match c.mode {
-        CleanMode::Color | CleanMode::Gray => {
-            let color = c.mode == CleanMode::Color;
-            let mut data = Vec::new();
-            let ty = if color { image::ExtendedColorType::Rgb8 } else { image::ExtendedColorType::L8 };
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut data, JPEG_QUALITY)
-                .encode(&c.pixels, c.width, c.height, ty)
-                .map_err(|e| e.to_string())?;
-            Ok(Encoded::Jpeg { data, color })
+/// JPEG quality of the background (smooth once the text is out of it).
+const JPEG_QUALITY: u8 = 75;
+/// The background is stored no finer than this: it holds no text.
+const BACKGROUND_MAX_DPI: f64 = 150.0;
+/// Ink for the mask: luminance below this once cleaned (0..1).
+const MASK_INK: f32 = 0.5;
+/// Background left blank when its marks cover less than this share of it.
+const BACKGROUND_SHARE: f64 = 0.0002;
+
+/// A page whose coloured pixels are fewer than this share is stored in gray
+/// even in colour mode: nothing would be lost, and the file is smaller. A
+/// stamp, a logo or a signature in blue ink is well above it.
+const COLOR_SHARE: f64 = 0.0002;
+/// A pixel is coloured when its channels differ by more than this (0..255).
+const CHROMA: u8 = 48;
+
+fn chroma(r: u8, g: u8, b: u8) -> u8 {
+    r.max(g).max(b) - r.min(g).min(b)
+}
+
+/// Whether a cleaned RGB page has colour worth keeping (more than scan noise).
+pub fn has_colour(rgb: &[u8]) -> bool {
+    let n = rgb.len() / 3;
+    let coloured = (0..n).filter(|&i| chroma(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]) > CHROMA).count();
+    coloured as f64 > n as f64 * COLOR_SHARE
+}
+
+/// The page split in layers at full size: the ink mask, and the background
+/// (RGB or gray, the ink and its anti-aliased edge made white), if any.
+struct Split {
+    ink: Vec<bool>,
+    background: Option<(Vec<u8>, bool)>,
+}
+
+fn split(c: &Cleaned) -> Split {
+    let (w, h) = (c.width as usize, c.height as usize);
+    let n = w * h;
+    let px = &c.pixels;
+    let rgb = c.mode == CleanMode::Color;
+    let at = |i: usize| if rgb { (px[i * 3], px[i * 3 + 1], px[i * 3 + 2]) } else { (px[i], px[i], px[i]) };
+    let ink: Vec<bool> = (0..n)
+        .map(|i| {
+            let (r, g, b) = at(i);
+            // Coloured ink (a blue signature, a red stamp) stays in colour, in the background.
+            lum(r, g, b) < MASK_INK && chroma(r, g, b) <= CHROMA
+        })
+        .collect();
+    if c.mode == CleanMode::Bw {
+        return Split { ink, background: None };
+    }
+    // The ink's soft edge goes white with it: left in the background, it
+    // would draw a halo around every letter (and cost the JPEG what it saves).
+    let r = ((c.dpi / 300.0).round() as usize).max(1);
+    let near = dilate(&ink, w, h, r);
+    let mut marks = 0usize;
+    let mut bg = vec![255u8; if rgb { n * 3 } else { n }];
+    for i in (0..n).filter(|&i| !near[i]) {
+        let (r, g, b) = at(i);
+        if lum(r, g, b) < 0.92 || chroma(r, g, b) > CHROMA {
+            marks += 1;
         }
-        CleanMode::Bw => {
-            let (w, h) = (c.width as usize, c.height as usize);
-            let row = w.div_ceil(8);
-            let mut data = vec![0u8; row * h];
-            for y in 0..h {
-                for x in 0..w {
-                    if c.pixels[y * w + x] >= 128 {
-                        data[y * row + x / 8] |= 0x80 >> (x % 8);
-                    }
-                }
+        if rgb {
+            bg[i * 3..i * 3 + 3].copy_from_slice(&[r, g, b]);
+        } else {
+            bg[i] = r;
+        }
+    }
+    if (marks as f64) <= n as f64 * BACKGROUND_SHARE {
+        return Split { ink, background: None };
+    }
+    let color = rgb && has_colour(&bg);
+    let bg = if rgb && !color { (0..n).map(|i| (lum(bg[i * 3], bg[i * 3 + 1], bg[i * 3 + 2]) * 255.0).round() as u8).collect() } else { bg };
+    Split { ink, background: Some((bg, color)) }
+}
+
+/// `mask` widened by `r` pixels (square).
+fn dilate(mask: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
+    let mut rows = vec![false; w * h];
+    for y in 0..h {
+        for x in (0..w).filter(|&x| mask[y * w + x]) {
+            for xx in x.saturating_sub(r)..(x + r + 1).min(w) {
+                rows[y * w + xx] = true;
             }
-            Ok(Encoded::Bits { data })
         }
+    }
+    let mut out = vec![false; w * h];
+    for y in 0..h {
+        for x in (0..w).filter(|&x| rows[y * w + x]) {
+            for yy in y.saturating_sub(r)..(y + r + 1).min(h) {
+                out[yy * w + x] = true;
+            }
+        }
+    }
+    out
+}
+
+/// A 1-bit mask (true = ink) compressed with CCITT G4 (black = ink).
+pub fn g4(ink: &[bool], width: u32, height: u32) -> Vec<u8> {
+    let w = width as usize;
+    let mut enc = fax::encoder::Encoder::new(fax::VecWriter::new());
+    for y in 0..height as usize {
+        let line = ink[y * w..(y + 1) * w].iter().map(|&k| if k { fax::Color::Black } else { fax::Color::White });
+        let _ = enc.encode_line(line, width as u16);
+    }
+    match enc.finish() {
+        Ok(wr) => wr.finish(),
+        Err(e) => match e {},
     }
 }
 
-/// A JPEG of the cleaned page for the before / after preview.
+/// The cleaned page in layers for the PDF. The background is stored at
+/// `scale` (≤ 1) of the size the page was cleaned at, and no finer than
+/// `BACKGROUND_MAX_DPI`; the ink mask at full size (G4 makes that cheap, and
+/// keeps the text sharp).
+pub fn encode(c: &Cleaned, scale: f64) -> Result<Layers, String> {
+    if c.width > u16::MAX as u32 || c.height > u16::MAX as u32 {
+        return Err("Page too large".into());
+    }
+    let Split { ink, background } = split(c);
+    let mask = ink.iter().any(|&k| k).then(|| g4(&ink, c.width, c.height));
+    let background = match background {
+        None => None,
+        Some((px, color)) => {
+            let scale = scale.min(BACKGROUND_MAX_DPI / c.dpi).clamp(0.05, 1.0);
+            let (w, h) = (((c.width as f64 * scale).round() as u32).max(1), ((c.height as f64 * scale).round() as u32).max(1));
+            let px = if (w, h) == (c.width, c.height) {
+                px
+            } else if color {
+                let img = image::RgbImage::from_raw(c.width, c.height, px).ok_or("bad image size")?;
+                image::imageops::resize(&img, w, h, image::imageops::FilterType::Triangle).into_raw()
+            } else {
+                let img = image::GrayImage::from_raw(c.width, c.height, px).ok_or("bad image size")?;
+                image::imageops::resize(&img, w, h, image::imageops::FilterType::Triangle).into_raw()
+            };
+            let mut data = Vec::new();
+            let ty = if color { image::ExtendedColorType::Rgb8 } else { image::ExtendedColorType::L8 };
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut data, JPEG_QUALITY)
+                .encode(&px, w, h, ty)
+                .map_err(|e| e.to_string())?;
+            Some(Background { data, width: w, height: h, color })
+        }
+    };
+    Ok(Layers { mask, width: c.width, height: c.height, background })
+}
+
+/// A JPEG of the cleaned page as it will look in the file (the ink black over
+/// the background), for the before / after preview.
 pub fn preview_jpeg(c: &Cleaned) -> Result<Vec<u8>, String> {
+    let Split { ink, background } = split(c);
+    let n = (c.width * c.height) as usize;
+    let mut rgb = vec![255u8; n * 3];
+    if let Some((px, color)) = background {
+        for i in 0..n {
+            let p = if color { [px[i * 3], px[i * 3 + 1], px[i * 3 + 2]] } else { [px[i]; 3] };
+            rgb[i * 3..i * 3 + 3].copy_from_slice(&p);
+        }
+    }
+    for i in (0..n).filter(|&i| ink[i]) {
+        rgb[i * 3..i * 3 + 3].copy_from_slice(&[0, 0, 0]);
+    }
     let mut data = Vec::new();
-    let ty = if c.mode == CleanMode::Color { image::ExtendedColorType::Rgb8 } else { image::ExtendedColorType::L8 };
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut data, 85)
-        .encode(&c.pixels, c.width, c.height, ty)
+        .encode(&rgb, c.width, c.height, image::ExtendedColorType::Rgb8)
         .map_err(|e| e.to_string())?;
     Ok(data)
 }
@@ -605,22 +750,87 @@ mod tests {
         assert!(differ < w * h / 1000, "{differ} pixels moved");
     }
 
-    #[test]
-    fn black_and_white_packs_one_bit_a_pixel() {
-        let c = Cleaned { width: 10, height: 2, pixels: vec![255, 0, 255, 255, 255, 255, 255, 255, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255], mode: CleanMode::Bw, gray: vec![], angle: 0.0 };
-        let Encoded::Bits { data } = encode(&c).unwrap() else { panic!() };
-        assert_eq!(data, vec![0b1011_1111, 0b0100_0000, 0, 0b0100_0000]);
+    fn unpack(data: &[u8], w: u32, h: u32) -> Vec<bool> {
+        let mut out = Vec::new();
+        fax::decoder::decode_g4(data.iter().copied(), w as u16, Some(h as u16), |tr| {
+            out.extend(fax::decoder::pels(tr, w as u16).map(|c| c == fax::Color::Black));
+        });
+        out
     }
 
     #[test]
-    fn colour_and_gray_are_jpeg() {
+    fn the_ink_mask_reads_back_as_it_was() {
+        let (w, h) = (37u32, 5u32);
+        let ink: Vec<bool> = (0..w * h).map(|i| (i * 7 + i / 3) % 5 == 0).collect();
+        assert_eq!(unpack(&g4(&ink, w, h), w, h), ink);
+        let c = Cleaned { width: 10, height: 2, pixels: vec![255, 0, 255, 255, 255, 255, 255, 255, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255], mode: CleanMode::Bw, gray: vec![], angle: 0.0, dpi: 300.0 };
+        let l = encode(&c, 1.0).unwrap();
+        assert!(l.background.is_none(), "black and white: the mask only");
+        let back = unpack(&l.mask.unwrap(), 10, 2);
+        assert_eq!(back, c.pixels.iter().map(|&v| v == 0).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_page_of_black_text_is_only_its_mask_in_every_mode() {
         let (img, w, h) = page(|_, _| PAPER, 0.0, |_, _, _| {});
-        for mode in [CleanMode::Color, CleanMode::Gray] {
+        for mode in [CleanMode::Color, CleanMode::Gray, CleanMode::Bw] {
             let c = clean(&img, w as u32, h as u32, 100.0, mode).unwrap();
-            let Encoded::Jpeg { data, color } = encode(&c).unwrap() else { panic!() };
-            assert_eq!(&data[..2], &[0xFF, 0xD8]);
-            assert_eq!(color, mode == CleanMode::Color);
+            let l = encode(&c, 1.0).unwrap();
+            assert!(l.mask.is_some() && l.background.is_none(), "{mode:?}: paper is not stored");
+            let ink = unpack(l.mask.as_ref().unwrap(), l.width, l.height);
+            // The first word of the first line is ink, the margin is not
+            assert!(ink[155 * w + 90] && !ink[50 * w + 50]);
         }
+    }
+
+    #[test]
+    fn a_red_stamp_and_gray_shading_stay_in_the_background_not_in_the_mask() {
+        let (img, w, h) = page(|_, _| PAPER, 0.0, |img, w, _| {
+            for y in 1000..1060 { for x in 500..620 { img[(y * w + x) * 3..(y * w + x) * 3 + 3].copy_from_slice(&[200, 30, 40]); } }
+            for y in 1000..1060 { for x in 100..300 { img[(y * w + x) * 3..(y * w + x) * 3 + 3].copy_from_slice(&[190, 190, 190]); } }
+        });
+        let c = clean(&img, w as u32, h as u32, 100.0, CleanMode::Color).unwrap();
+        let l = encode(&c, 1.0).unwrap();
+        let bg = l.background.as_ref().expect("a background");
+        assert!(bg.color, "the stamp keeps the page's background in colour");
+        let ink = unpack(l.mask.as_ref().unwrap(), l.width, l.height);
+        assert!(!ink[1030 * w + 560], "the red stamp is not painted black");
+        assert!(!ink[1030 * w + 200], "the gray shading is not painted black");
+        assert!(ink[155 * w + 90], "the text is in the mask");
+        let gray = clean(&img, w as u32, h as u32, 100.0, CleanMode::Gray).unwrap();
+        let gl = encode(&gray, 1.0).unwrap();
+        assert!(!matches!(&gl.background, Some(b) if b.color), "gray mode stores no colour");
+        let gink = unpack(gl.mask.as_ref().unwrap(), gl.width, gl.height);
+        assert!(gink[1030 * w + 560] || gl.background.is_some(), "in gray the stamp is kept, dark");
+    }
+
+    #[test]
+    fn the_background_is_stored_coarser_and_the_mask_at_full_size() {
+        let (img, w, h) = page(|_, _| PAPER, 0.0, |img, w, _| {
+            for y in 1000..1060 { for x in 500..620 { img[(y * w + x) * 3..(y * w + x) * 3 + 3].copy_from_slice(&[200, 30, 40]); } }
+        });
+        // Cleaned at 300 dpi (the page is drawn at 100: fine for sizes)
+        let c = clean(&img, w as u32, h as u32, 300.0, CleanMode::Color).unwrap();
+        let l = encode(&c, 1.0).unwrap();
+        let bg = l.background.unwrap();
+        assert_eq!((l.width, l.height), (w as u32, h as u32));
+        assert_eq!((bg.width, bg.height), ((w as f64 / 2.0).round() as u32, (h as f64 / 2.0).round() as u32), "150 dpi at most");
+    }
+
+    #[test]
+    fn layers_are_several_times_smaller_than_a_jpeg_of_the_page() {
+        let (img, w, h) = page(|x, y| [236 - ((x * 7 + y * 13) % 9) as u8, 230, 214], 0.0, |img, w, _| {
+            for y in 1000..1060 { for x in 500..620 { img[(y * w + x) * 3..(y * w + x) * 3 + 3].copy_from_slice(&[200, 30, 40]); } }
+        });
+        let c = clean(&img, w as u32, h as u32, 100.0, CleanMode::Color).unwrap();
+        let l = encode(&c, 1.0).unwrap();
+        let layers = l.mask.as_ref().map_or(0, Vec::len) + l.background.as_ref().map_or(0, |b| b.data.len());
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 80)
+            .encode(&c.pixels, c.width, c.height, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        println!("layers {layers} bytes, one JPEG {} bytes", jpeg.len());
+        assert!(layers * 3 < jpeg.len(), "layers {layers} vs JPEG {}", jpeg.len());
     }
 
     #[test]

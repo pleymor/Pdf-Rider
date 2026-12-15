@@ -84,6 +84,7 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 - Stamps, logos, signatures and drawings stay where they are; colours are kept by default, or choose *Gray* or *Black & white* (smaller files)
 - A **before / after preview** of the page in view, then *Clean up and save as…*: the result is always a **new file**, "*name* (cleaned).pdf" next to the original, which is never changed; it opens in a new tab
 - The text of the cleaned pages is read again (Windows' OCR, as above), so it is selectable and searchable; pages that are not scans are copied as they are
+- Stored as a scanner does it: the text as a sharp black-and-white layer (CCITT G4), the colours (stamps, logos, signatures) in a small JPEG under it, the white paper not at all — a cleaned copy stays close to the original's size
 
 ### Merge
 - **File › Merge PDFs…**, *Merge* in the tool rail or *Merge PDFs…* on the start screen : add PDFs with the file picker or by dropping them, put them in order by dragging or with the arrows, then *Merge & Save As…*; the merged file opens in the viewer

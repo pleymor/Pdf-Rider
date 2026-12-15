@@ -176,7 +176,8 @@ try {
   check(suggested && suggested.startsWith(dir) && /\((cleaned|nettoyé)\)\.pdf$/.test(suggested), `Save As suggests a new file next to the original (${suggested})`);
   check(Buffer.compare(readFileSync(scan), original) === 0, "the original file is untouched");
   const out = suggested ? readFileSync(suggested) : Buffer.alloc(0);
-  check(out.indexOf("PdfRiderScan") >= 0 && out.indexOf("DCTDecode") >= 0, "the new file holds the cleaned page as a JPEG");
+  check(out.indexOf("CCITTFaxDecode") >= 0 && out.indexOf("ImageMask") >= 0, "the new file holds the text as a black-and-white mask (G4)");
+  check(out.indexOf("PdfRiderBg") >= 0 && out.indexOf("DCTDecode") >= 0, "and the red stamp in a JPEG under it");
   check(out.length > 0 && out.length < original.length, `without the old scan: ${(out.length / 1024).toFixed(0)} KB, original ${(original.length / 1024).toFixed(0)} KB`);
   check(!(await main.$$eval(".tab", (ts) => ts.some((t) => t.classList.contains("dirty")))), "no tab is marked modified");
 
