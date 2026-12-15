@@ -4,6 +4,12 @@ Every release (Bump & Release, Publish to Microsoft Store) sends this folder to 
 with the package, through the Microsoft Store submission API
 (`scripts/store/store-submit.js`). Edit the listing here, not in Partner Center.
 
+The submission is a copy of the last published one. Fields that the submission API documents
+as deprecated, read-only or obsolete are not sent back: pricing `sales` and
+`isAdvancedPricingModel`, and the listing privacy policy, support contact and website URL.
+Change those, and sales, in Partner Center
+([manage-app-submissions](https://learn.microsoft.com/windows/uwp/monetize/manage-app-submissions)).
+
 ```
 store/listing/
   store.json                 languages, media slots, fallback language, submission name prefix

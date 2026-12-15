@@ -53,7 +53,10 @@ function fakeClient({ pending = null, statuses = ['CommitStarted', 'PreProcessin
       return {
         id: 'NEW', fileUploadUrl: 'https://blob.example/sas?sig=secret',
         applicationPackages: [{ id: 'p', fileName: 'old.msix', fileStatus: 'Uploaded' }],
-        listings: { 'en-us': { baseListing: { title: 'PDF Rider', privacyPolicy: 'https://x/privacy', images: [] }, platformOverrides: {} } },
+        // What GET/POST return: pricing with the deprecated sales array and the read-only
+        // isAdvancedPricingModel, listings with the obsolete privacy/support/website fields.
+        pricing: { trialPeriod: 'NoFreeTrial', marketSpecificPricings: {}, sales: [], priceId: 'Free', isAdvancedPricingModel: true },
+        listings: { 'en-us': { baseListing: { title: 'PDF Rider', privacyPolicy: 'https://x/privacy', supportContact: 's@x', websiteUrl: 'https://x', images: [] }, platformOverrides: {} } },
       };
     },
     updateSubmission: async (id, sub) => {
@@ -113,7 +116,14 @@ test('submit: full path, in order, with listings, trailers and notes', async () 
   assert.equal(sent.listings['en-us'].baseListing.title, 'PDF Rider');
   assert.equal(sent.listings['de-de'].baseListing.title, undefined, 'package languages: title from the manifest');
   assert.equal(Object.keys(sent.listings).length, 20);
-  assert.equal(sent.listings['en-us'].baseListing.privacyPolicy, 'https://x/privacy');
+  // Deprecated, read-only and obsolete fields are not sent back (manage-app-submissions:
+  // "the information in the sales value is ignored", SalesUnsupportedWarning otherwise).
+  assert.equal('sales' in sent.pricing, false, 'pricing.sales is deprecated');
+  assert.equal('isAdvancedPricingModel' in sent.pricing, false, 'pricing.isAdvancedPricingModel is read-only');
+  assert.deepEqual(sent.pricing, { trialPeriod: 'NoFreeTrial', marketSpecificPricings: {}, priceId: 'Free' }, 'supported pricing kept');
+  for (const k of ['privacyPolicy', 'supportContact', 'websiteUrl']) {
+    assert.equal(k in sent.listings['en-us'].baseListing, false, `baseListing.${k} is obsolete`);
+  }
   assert.equal(sent.listings['ja-jp'].baseListing.releaseNotes, '• Something new');
   assert.equal(sent.trailers.length, 2);
   assert.ok(r.logs.some((l) => /WARNING ListingOptOutWarning/.test(l)));
