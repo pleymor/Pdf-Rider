@@ -217,7 +217,7 @@ pdf-rider/
 │   └── Cargo.toml
 ├── store/listing/              # Microsoft Store listing as code (texts and media, 20 languages)
 ├── scripts/store/              # Store submission through the submission API (run by CI)
-├── e2e/                        # Browser end-to-end checks (signature pad, viewer scrollbars, text selection, printed annotations, performance)
+├── e2e/                        # Browser end-to-end checks (signature pad, rotated pages, viewer scrollbars, text selection, printed annotations, performance)
 ├── specs/                      # Feature specifications (one folder per feature)
 └── index.html                  # Single-page app shell
 ```
@@ -247,6 +247,12 @@ After changing the signature pad, also run its end-to-end check. It draws loops,
 ```bash
 npx playwright-core install chromium   # once, or point CHROMIUM at a Chromium binary
 npm run e2e:signature
+```
+
+After changing how annotations are placed, drawn or written (overlay, coordinates, the Rust writer, flattening), run the rotated pages check. It builds synthetic pages with a `/Rotate` of 0, 90, 180 and 270 (on the page, as an indirect object, inherited from the page tree, with boxes whose origin is not 0,0, and an upright page turned in the viewer), places an image signature, a drawn signature and a typed text on each in Chromium, saves and flattens them with the Rust writer, and fails if any of them is not upright on screen, in the saved file seen by another viewer, reopened in the app, in the print rendering or in the flattened copy (from WSL, set `CARGO` as for the signature check):
+
+```bash
+npm run e2e:rotation
 ```
 
 After changing the viewer's layout (page sizes, text or link layers, reflow), run the scrollbar check. It opens the real viewer in Chromium on a synthetic PDF whose text items run past the page edge, scrolls through it and fails if a horizontal scrollbar shows up at the default zoom, if a resize that changes only the height re-renders the pages, or if a pixel-ratio change does not (`PDF=path/to/file.pdf` checks a local file instead):

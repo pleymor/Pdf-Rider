@@ -60,16 +60,27 @@ pub struct TextAnnotation {
     pub italic: bool,
     pub underline: bool,
     pub alignment: TextAlignment,
+    /// See `SignatureAnnotation::rotation`; (x, y) is where the first line starts.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rotation: i64,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SignatureAnnotation {
     pub page: u32,
+    /// x, y, width, height: the box the signature fills, in PDF user space.
     pub x: f64,
     pub y: f64,
     pub width: f64,
     pub height: f64,
+    /// The page's rotation on screen (its /Rotate plus the view's) when the
+    /// signature was placed, in degrees clockwise: it is drawn turned that
+    /// much counter-clockwise in user space, so that it reads upright on the
+    /// page shown at that rotation. 0 (absent in older files): upright in
+    /// user space.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rotation: i64,
     /// Base64-encoded PNG (no data: URI prefix): the image, or the preview of a vector signature.
     pub image_data: String,
     /// A drawn signature's vector geometry: written as paths instead of the image.
@@ -89,6 +100,19 @@ pub struct SignatureVector {
     pub nib: [f64; 2],
     /// Hairline width.
     pub hairline: f64,
+}
+
+fn is_zero(v: &i64) -> bool { *v == 0 }
+
+/// Cosine and sine of `deg` (counter-clockwise), exact for quarter turns.
+pub fn rotation_cos_sin(deg: i64) -> (f64, f64) {
+    match deg.rem_euclid(360) {
+        0 => (1.0, 0.0),
+        90 => (0.0, 1.0),
+        180 => (-1.0, 0.0),
+        270 => (0.0, -1.0),
+        d => { let a = (d as f64).to_radians(); (a.cos(), a.sin()) }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

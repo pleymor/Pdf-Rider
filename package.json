@@ -10,6 +10,7 @@
     "tauri": "tauri",
     "test": "vitest run",
     "e2e:signature": "bash e2e/signature.sh",
+    "e2e:rotation": "bash e2e/rotation.sh",
     "e2e:hscroll": "node e2e/hscroll.e2e.mjs",
     "e2e:selection": "node e2e/selection.e2e.mjs",
     "e2e:print-annotations": "node e2e/print-annotations.e2e.mjs",

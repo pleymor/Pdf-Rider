@@ -59,7 +59,8 @@ export function loadSignatureImage(imageData: string): Promise<HTMLImageElement>
  */
 export function drawAnnotation(ctx: CanvasRenderingContext2D, ann: Annotation, geo: AnnotationGeometry, image?: CanvasImageSource): void {
   const { scale, lineScale } = geo;
-  const rotRad = (geo.rotation * Math.PI) / 180;
+  // How far the page has turned since the annotation was placed upright.
+  const rotRad = (relativeRotation(ann, geo.rotation) * Math.PI) / 180;
 
   if (ann.kind === "rect") {
     const [x1, y1] = geo.toCanvas(ann.x, ann.y + ann.height); // PDF top-left
@@ -107,18 +108,33 @@ export function drawAnnotation(ctx: CanvasRenderingContext2D, ann: Annotation, g
     ctx.restore();
 
   } else if (ann.kind === "signature") {
-    const [x, y] = geo.toCanvas(ann.x, ann.y + ann.height); // PDF top-left → canvas anchor
-    const w = ann.width * scale;
-    const h = ann.height * scale;
     if (!ann.vector && !image) return;
+    // Centre of its box; the signature's own width and height (the box's,
+    // swapped when it was placed on a page turned a quarter).
+    const [x1, y1] = geo.toCanvas(ann.x, ann.y);
+    const [x2, y2] = geo.toCanvas(ann.x + ann.width, ann.y + ann.height);
+    const quarter = normRotation(ann.rotation ?? 0) % 180 !== 0;
+    const w = (quarter ? ann.height : ann.width) * scale;
+    const h = (quarter ? ann.width : ann.height) * scale;
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate((x1 + x2) / 2, (y1 + y2) / 2);
     if (rotRad !== 0) ctx.rotate(rotRad);
     // Vector signature: paths, sharp at any zoom.
-    if (ann.vector) drawSignatureVector(ctx, ann.vector, 0, 0, w);
-    else ctx.drawImage(image!, 0, 0, w, h);
+    if (ann.vector) drawSignatureVector(ctx, ann.vector, -w / 2, -h / 2, w);
+    else ctx.drawImage(image!, -w / 2, -h / 2, w, h);
     ctx.restore();
   }
+}
+
+/** `deg` in [0, 360). */
+export function normRotation(deg: number): number {
+  return ((Math.round(deg) % 360) + 360) % 360;
+}
+
+/** Turn on the canvas, in degrees clockwise, of `ann` drawn on a page shown at `pageRotation`. */
+export function relativeRotation(ann: Annotation, pageRotation: number): number {
+  const own = ann.kind === "text" || ann.kind === "signature" ? ann.rotation ?? 0 : 0;
+  return normRotation(pageRotation - own);
 }
 
 /** Draw every annotation of a page, waiting for image signatures to decode (printing). */
