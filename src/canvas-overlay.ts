@@ -16,7 +16,7 @@ import {
 } from "./models";
 import { lockedResize } from "./locked-resize";
 import { type SignatureVector } from "./signature-ink";
-import { drawAnnotation, loadSignatureImage, textFont, wrapLines, type AnnotationGeometry } from "./annotation-draw";
+import { drawAnnotation, loadSignatureImage, normRotation, relativeRotation, textFont, wrapLines, type AnnotationGeometry } from "./annotation-draw";
 
 /** Selection outline and handles: the C crimson (drawn on the white page in both themes). */
 const SELECTION_COLOR = "#b3133d";
@@ -255,11 +255,12 @@ export class CanvasOverlay {
       const localTop    = -2 - ann.fontSize * scale;
       const localBottom = lineCount * lineH + 2;
 
-      if (this.viewportRotation === 0) {
+      const rot = relativeRotation(ann, this.viewportRotation);
+      if (rot === 0) {
         return { left: bx, right: bx + maxW, top: by + localTop, bottom: by + localBottom };
       }
-      const cos = Math.cos((this.viewportRotation * Math.PI) / 180);
-      const sin = Math.sin((this.viewportRotation * Math.PI) / 180);
+      const cos = Math.cos((rot * Math.PI) / 180);
+      const sin = Math.sin((rot * Math.PI) / 180);
       const corners: [number, number][] = [
         [0,    localTop],    [maxW, localTop],
         [maxW, localBottom], [0,    localBottom],
@@ -379,6 +380,26 @@ export class CanvasOverlay {
     const [mx, my] = this.toPdf(mouseX, mouseY);
     const M   = MIN_SIZE_PT;
 
+    if (ann.kind === "text") {
+      // Along the line, which runs in PDF space at the text's own rotation
+      // (counter-clockwise, y up). The fixed end is where the line started
+      // (e) or ended (w) when the drag began.
+      const a = ((ann.rotation ?? 0) * Math.PI) / 180;
+      const [dx, dy] = [Math.cos(a), Math.sin(a)];
+      // Seen turned half-way, the handle on the right is the line's start.
+      const flipped = relativeRotation(ann, this.viewportRotation) === 180;
+      const east = (h === "e") !== flipped;
+      if (east) {
+        ann.width = Math.max(M, (mx - this.dragOrigX) * dx + (my - this.dragOrigY) * dy);
+      } else {
+        const endX = this.dragOrigX + dx * this.dragOrigW, endY = this.dragOrigY + dy * this.dragOrigW;
+        ann.width = Math.max(M, (endX - mx) * dx + (endY - my) * dy);
+        ann.x = endX - dx * ann.width;
+        ann.y = endY - dy * ann.width;
+      }
+      return;
+    }
+
     if (ann.kind === "signature" && (h === "nw" || h === "ne" || h === "se" || h === "sw")) {
       const orig = { x: this.dragOrigX, y: this.dragOrigY, width: this.dragOrigW, height: this.dragOrigH };
       Object.assign(ann, lockedResize(orig, h, this.resizeAnchorX, this.resizeAnchorY, mx, my, M));
@@ -393,15 +414,13 @@ export class CanvasOverlay {
       ann.width = this.resizeAnchorX - newLeft;
       ann.x = newLeft;
     }
-    if (ann.kind !== "text") {
-      if (h === "n" || h === "ne" || h === "nw") {
-        ann.height = Math.max(M, my - this.resizeAnchorY);
-      }
-      if (h === "s" || h === "se" || h === "sw") {
-        const newBottom = Math.min(this.resizeAnchorY - M, my);
-        ann.y      = newBottom;
-        ann.height = this.resizeAnchorY - newBottom;
-      }
+    if (h === "n" || h === "ne" || h === "nw") {
+      ann.height = Math.max(M, my - this.resizeAnchorY);
+    }
+    if (h === "s" || h === "se" || h === "sw") {
+      const newBottom = Math.min(this.resizeAnchorY - M, my);
+      ann.y      = newBottom;
+      ann.height = this.resizeAnchorY - newBottom;
     }
   }
 
@@ -811,6 +830,8 @@ export class CanvasOverlay {
           fontSize: this.style.fontSize,
           bold: this.style.bold, italic: this.style.italic, underline: this.style.underline,
           alignment: this.style.alignment,
+          // Upright as the page shows now (see SignatureAnnotation.rotation).
+          ...(normRotation(this.viewportRotation) ? { rotation: normRotation(this.viewportRotation) } : {}),
         };
         this.committed.push(ann);
         this.redrawCommitted();
@@ -940,10 +961,15 @@ export class CanvasOverlay {
   /** Place a signature image centred on the given canvas coordinates. */
   placeSignature(canvasX: number, canvasY: number, imageData: string, widthPt: number, heightPt: number, vector?: SignatureVector): SignatureAnnotation {
     const [pdfX, pdfY] = this.toPdf(canvasX, canvasY);
+    // Upright as the page shows now: on a page turned a quarter (a scan
+    // shown upright by its /Rotate), its box in PDF space is turned too.
+    const rotation = normRotation(this.viewportRotation);
+    const [boxW, boxH] = rotation % 180 === 0 ? [widthPt, heightPt] : [heightPt, widthPt];
     const ann: SignatureAnnotation = {
       kind: "signature", page: this.currentPage,
-      x: pdfX - widthPt / 2, y: pdfY - heightPt / 2,
-      width: widthPt, height: heightPt, imageData,
+      x: pdfX - boxW / 2, y: pdfY - boxH / 2,
+      width: boxW, height: boxH, imageData,
+      ...(rotation ? { rotation } : {}),
       ...(vector ? { vector } : {}),
     };
     this.committed.push(ann);

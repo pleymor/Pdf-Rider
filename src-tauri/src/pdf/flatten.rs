@@ -29,8 +29,8 @@ pub fn flatten_document(
 
     if rotation_delta != 0 {
         for &(_, page_id) in &pages {
+            let cur = writer::page_rotation(doc, page_id);
             if let Ok(Object::Dictionary(d)) = doc.get_object_mut(page_id) {
-                let cur = d.get(b"Rotate").ok().and_then(|o| o.as_i64().ok()).unwrap_or(0);
                 d.set("Rotate", Object::Integer((cur + rotation_delta).rem_euclid(360)));
             }
         }

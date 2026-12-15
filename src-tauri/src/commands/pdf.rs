@@ -69,14 +69,11 @@ pub fn save_annotated_pdf(
             .copied()
             .collect();
         for page_id in page_ids {
+            // Inherited or indirect /Rotate included (a scan's 270 must not become the delta alone).
+            let current = writer::page_rotation(inc.get_prev_documents(), page_id);
             inc.opt_clone_object_to_new_document(page_id)
                 .map_err(|e| e.to_string())?;
             if let Ok(Object::Dictionary(dict)) = inc.new_document.get_object_mut(page_id) {
-                let current = dict
-                    .get(b"Rotate")
-                    .ok()
-                    .and_then(|o| o.as_i64().ok())
-                    .unwrap_or(0);
                 let new_rotate = (current + rotation_delta).rem_euclid(360);
                 dict.set(b"Rotate", Object::Integer(new_rotate));
             }
@@ -451,14 +448,10 @@ pub fn modify_pages(
     // Rotations: clone the leaf, update /Rotate.
     for (&page_num, &rot_delta) in &rotation_map {
         let Some(&page_id) = pages.get(&page_num) else { continue };
+        let current = writer::page_rotation(inc.get_prev_documents(), page_id);
         inc.opt_clone_object_to_new_document(page_id)
             .map_err(|e| e.to_string())?;
         if let Ok(Object::Dictionary(dict)) = inc.new_document.get_object_mut(page_id) {
-            let current = dict
-                .get(b"Rotate")
-                .ok()
-                .and_then(|o| o.as_i64().ok())
-                .unwrap_or(0);
             let new_rotate = (current + rot_delta).rem_euclid(360);
             dict.set(b"Rotate", Object::Integer(new_rotate));
         }
@@ -671,12 +664,97 @@ h2 { font-size: 18px; }</style>
         let saved = std::env::temp_dir().join(format!("pdf-rider-test-{tag}-saved.pdf"));
         doc.save(&blank).unwrap();
         let sig = Annotation::Signature(SignatureAnnotation {
-            page: 1, x: 50.0, y: 50.0, width: 150.0, height: 60.0, image_data: String::new(),
+            page: 1, x: 50.0, y: 50.0, width: 150.0, height: 60.0, rotation: 0, image_data: String::new(),
             vector: Some(SignatureVector { paths: vec![vec![[0.1, 0.1], [0.5, 0.3], [0.9, 0.1]]], nib: [0.005, -0.003], hairline: 0.002 }),
         });
         save_annotated_pdf(blank.to_string_lossy().into_owned(), saved.to_string_lossy().into_owned(), vec![sig], 0, vec![]).unwrap();
         let _ = std::fs::remove_file(&blank);
         saved
+    }
+
+    /// Saving step of the rotated pages end-to-end check (`npm run e2e:rotation`):
+    /// reads `place.json` in `ROT_DIR` (written by e2e/rotation.e2e.mjs) and,
+    /// for each case, saves the placed annotations into the case's PDF as the
+    /// app does (`<case>-saved.pdf`), flattens them (`<case>-flat.pdf`) and
+    /// reads them back from the saved file (`<case>-reloaded.json`).
+    /// Ignored: it only runs when asked for.
+    #[test]
+    #[ignore]
+    fn save_rotated_fixtures() {
+        let Ok(dir) = std::env::var("ROT_DIR") else { return };
+        let dir = std::path::PathBuf::from(dir);
+        let spec: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("place.json")).unwrap()).unwrap();
+        let p = |f: String| dir.join(f).to_string_lossy().into_owned();
+        for c in spec["cases"].as_array().unwrap() {
+            let name = c["name"].as_str().unwrap();
+            let input = p(c["pdf"].as_str().unwrap().to_owned());
+            let delta = c["rotationDelta"].as_i64().unwrap();
+            let anns: Vec<Annotation> = serde_json::from_value(c["annotations"].clone()).unwrap();
+            let saved = p(format!("{name}-saved.pdf"));
+            save_annotated_pdf(input.clone(), saved.clone(), anns.clone(), delta, vec![]).unwrap();
+            flatten_pdf(input, p(format!("{name}-flat.pdf")), anns, delta, vec![]).unwrap();
+            let reloaded = read_annotations(saved).unwrap();
+            std::fs::write(dir.join(format!("{name}-reloaded.json")), serde_json::to_string(&reloaded).unwrap()).unwrap();
+        }
+    }
+
+    /// A one-page file whose /Rotate 270 is an indirect object (as some
+    /// scanners write it), or sits on the page's /Pages parent (`inherited`).
+    fn rotated_270_file(tag: &str, inherited: bool) -> (std::path::PathBuf, ObjectId) {
+        let (mut doc, leaves) = build_nested_pdf(1, 1);
+        let page_id = leaves[0];
+        if inherited {
+            let parent = doc.get_object(page_id).unwrap().as_dict().unwrap().get(b"Parent").unwrap().as_reference().unwrap();
+            doc.get_object_mut(parent).unwrap().as_dict_mut().unwrap().set("Rotate", 270);
+        } else {
+            let rot = doc.add_object(Object::Integer(270));
+            doc.get_object_mut(page_id).unwrap().as_dict_mut().unwrap().set("Rotate", Object::Reference(rot));
+        }
+        let path = std::env::temp_dir().join(format!("pdf-rider-test-{tag}-rot270.pdf"));
+        doc.save(&path).unwrap();
+        (path, page_id)
+    }
+
+    fn leaf_rotate(path: &std::path::Path, page_id: ObjectId) -> i64 {
+        writer::page_rotation(&Document::load(path).unwrap(), page_id)
+    }
+
+    #[test]
+    fn turning_the_view_of_a_page_with_an_indirect_or_inherited_rotate_adds_to_it() {
+        for inherited in [false, true] {
+            let (input, page_id) = rotated_270_file(&format!("turn-{inherited}"), inherited);
+            assert_eq!(leaf_rotate(&input, page_id), 270);
+            let saved = std::env::temp_dir().join(format!("pdf-rider-test-turn-{inherited}-saved.pdf"));
+            save_annotated_pdf(input.to_string_lossy().into_owned(), saved.to_string_lossy().into_owned(), vec![], 90, vec![]).unwrap();
+            assert_eq!(leaf_rotate(&saved, page_id), 0, "270 + 90 (inherited: {inherited})");
+            let paged = std::env::temp_dir().join(format!("pdf-rider-test-turn-{inherited}-paged.pdf"));
+            modify_pages(input.to_string_lossy().into_owned(), paged.to_string_lossy().into_owned(),
+                vec![PageOperation { page: 1, rotation: 180, delete: false }]).unwrap();
+            assert_eq!(leaf_rotate(&paged, page_id), 90, "270 + 180 (inherited: {inherited})");
+            let flat = std::env::temp_dir().join(format!("pdf-rider-test-turn-{inherited}-flat.pdf"));
+            flatten_pdf(input.to_string_lossy().into_owned(), flat.to_string_lossy().into_owned(), vec![], 90, vec![]).unwrap();
+            let flat_doc = Document::load(&flat).unwrap();
+            let flat_page = *flat_doc.get_pages().get(&1).unwrap();
+            assert_eq!(writer::page_rotation(&flat_doc, flat_page), 0, "flattened, 270 + 90 (inherited: {inherited})");
+            for p in [input, saved, paged, flat] { let _ = std::fs::remove_file(p); }
+        }
+    }
+
+    #[test]
+    fn a_signature_placed_upright_on_a_rotated_page_keeps_its_rotation_after_reopening() {
+        use crate::pdf::models::SignatureAnnotation;
+        let (input, _) = rotated_270_file("sig-rot", false);
+        let saved = std::env::temp_dir().join("pdf-rider-test-sig-rot-saved.pdf");
+        let sig = Annotation::Signature(SignatureAnnotation {
+            page: 1, x: 100.0, y: 200.0, width: 50.0, height: 150.0, rotation: 270, image_data: String::new(),
+            vector: Some(crate::pdf::models::SignatureVector { paths: vec![vec![[0.1, 0.1], [0.9, 0.3]]], nib: [0.005, -0.003], hairline: 0.002 }),
+        });
+        save_annotated_pdf(input.to_string_lossy().into_owned(), saved.to_string_lossy().into_owned(), vec![sig], 0, vec![]).unwrap();
+        let back = read_annotations(saved.to_string_lossy().into_owned()).unwrap();
+        assert!(matches!(&back[..], [Annotation::Signature(s)] if s.rotation == 270), "{back:?}");
+        let _ = std::fs::remove_file(&input);
+        let _ = std::fs::remove_file(&saved);
     }
 
     /// Every stream PDF Rider emptied must be a valid empty stream: no /Filter left.

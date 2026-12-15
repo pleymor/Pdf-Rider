@@ -69,12 +69,22 @@ export interface TextAnnotation extends BaseAnnotation {
   italic: boolean;
   underline: boolean;
   alignment: TextAlignmentValue;
+  /** See SignatureAnnotation.rotation; (x, y) is where the first line starts. */
+  rotation?: number;
 }
 
 export interface SignatureAnnotation extends BaseAnnotation {
   kind: "signature";
+  /** x, y, width, height: the box the signature fills, in PDF user space (turned with it). */
   width: number;
   height: number;
+  /**
+   * The page's rotation on screen (its /Rotate plus the view's) when it was
+   * placed, in degrees clockwise: the signature reads upright when the page
+   * is shown at that rotation, and turns with the page otherwise. 0 (or
+   * absent): upright in user space.
+   */
+  rotation?: number;
   /** Base64-encoded PNG (no data: URI prefix): the image, or the preview of a vector signature. */
   imageData: string;
   /** A drawn signature's vector geometry: drawn (and saved into the PDF) as paths, sharp at any size. */

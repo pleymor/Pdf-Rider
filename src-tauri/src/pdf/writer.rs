@@ -220,11 +220,18 @@ pub fn write_text(buf: &mut Vec<u8>, ann: &TextAnnotation) -> (&'static str, &'s
     let line_h  = ann.font_size * 1.2;
     let lines   = wrap_text(&ann.content, ann.width, char_w);
 
-    let mut ops = format!(
-        "q\n{:.4} {:.4} {:.4} rg\nBT\n/{} {:.4} Tf\n",
+    // Turned text is written in its own frame: origin (x, y), x along the line.
+    let (ox, oy) = if ann.rotation.rem_euclid(360) == 0 { (ann.x, ann.y) } else { (0.0, 0.0) };
+    let mut ops = String::from("q\n");
+    if ann.rotation.rem_euclid(360) != 0 {
+        let (c, s) = super::models::rotation_cos_sin(ann.rotation);
+        ops.push_str(&format!("{c:.6} {s:.6} {:.6} {c:.6} {:.4} {:.4} cm\n", -s, ann.x, ann.y));
+    }
+    ops.push_str(&format!(
+        "{:.4} {:.4} {:.4} rg\nBT\n/{} {:.4} Tf\n",
         ann.color.r_f(), ann.color.g_f(), ann.color.b_f(),
         fkey, ann.font_size,
-    );
+    ));
 
     // Collect underline segments to draw after ET (outside text object)
     let mut underlines: Vec<(f64, f64, f64)> = Vec::new();
@@ -236,8 +243,8 @@ pub fn write_text(buf: &mut Vec<u8>, ann: &TextAnnotation) -> (&'static str, &'s
             TextAlignment::Center => ((ann.width - line_w) / 2.0).max(0.0),
             TextAlignment::Right  => (ann.width - line_w).max(0.0),
         };
-        let x = ann.x + x_off;
-        let y = ann.y - i as f64 * line_h;
+        let x = ox + x_off;
+        let y = oy - i as f64 * line_h;
 
         // 1 0 0 1 x y Tm = absolute text position
         ops.push_str(&format!("1 0 0 1 {:.4} {:.4} Tm\n({}) Tj\n", x, y, pdf_escape(line)));
@@ -336,14 +343,62 @@ pub fn write_image(
     let n = IMG_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let xobj_name = format!("Sig{n}");
 
-    // Build transformation matrix: scale to (width, height), translate to (x, y)
-    let ops = format!(
-        "q\n{:.4} 0 0 {:.4} {:.4} {:.4} cm\n/{} Do\nQ\n",
-        ann.width, ann.height, ann.x, ann.y, xobj_name,
-    );
+    // The image's unit square onto the signature, turned in its box.
+    let ops = format!("q\n{} cm\n/{xobj_name} Do\nQ\n", matrix_ops(signature_matrix(ann, false)));
     buf.extend_from_slice(ops.as_bytes());
 
     Ok((xobj_name, img_id, Some(smask_id)))
+}
+
+/// A matrix as `cm` operands; zeros as `0` (an unturned box reads as before).
+fn matrix_ops(m: [f64; 6]) -> String {
+    m.iter().map(|&v| if v == 0.0 { "0".to_owned() } else { format!("{v:.4}") }).collect::<Vec<_>>().join(" ")
+}
+
+/// The `cm` matrix that maps a signature's own space onto the page: the unit
+/// square, y up (an image), or with `vector` the box units of a drawn
+/// signature (width 1, y down from the top edge). The signature is turned
+/// `rotation` degrees counter-clockwise about the centre of its box (whose
+/// width and height are its own, swapped when turned a quarter).
+fn signature_matrix(ann: &SignatureAnnotation, vector: bool) -> [f64; 6] {
+    let (c, s) = super::models::rotation_cos_sin(ann.rotation);
+    let quarter = ann.rotation.rem_euclid(180) == 90;
+    let (w, h) = if quarter { (ann.height, ann.width) } else { (ann.width, ann.height) };
+    let (cx, cy) = (ann.x + ann.width / 2.0, ann.y + ann.height / 2.0);
+    // (u, v) → the signature's frame, centred on its box (scale, then shift);
+    // then turned: (c lx - s ly, s lx + c ly); then moved to the box's centre.
+    let (ua, ub, vc, vd, e0, f0) = if vector {
+        (w, 0.0, 0.0, -w, -w / 2.0, h / 2.0)
+    } else {
+        (w, 0.0, 0.0, h, -w / 2.0, -h / 2.0)
+    };
+    [
+        c * ua - s * ub, s * ua + c * ub,
+        c * vc - s * vd, s * vc + c * vd,
+        cx + c * e0 - s * f0, cy + s * e0 + c * f0,
+    ]
+}
+
+/// A page's /Rotate as viewers apply it: inherited from the page tree when
+/// the page has none, an indirect object resolved, normalised to 0..360.
+pub(crate) fn page_rotation(doc: &Document, page_id: ObjectId) -> i64 {
+    let mut cur = doc.get_object(page_id).ok().and_then(|o| o.as_dict().ok());
+    for _ in 0..32 {
+        let Some(d) = cur else { break };
+        if let Ok(r) = d.get(b"Rotate") {
+            let r = match r { Object::Reference(id) => doc.get_object(*id).unwrap_or(r), _ => r };
+            return match r {
+                Object::Integer(i) => i.rem_euclid(360),
+                Object::Real(f) => (*f as i64).rem_euclid(360),
+                _ => 0,
+            };
+        }
+        cur = d.get(b"Parent").ok()
+            .and_then(|p| p.as_reference().ok())
+            .and_then(|id| doc.get_object(id).ok())
+            .and_then(|o| o.as_dict().ok());
+    }
+    0
 }
 
 /// Ink of a drawn signature (#0f0f23, as in src/signature-ink.ts).
@@ -360,7 +415,7 @@ pub fn write_signature_vector(buf: &mut Vec<u8>, ann: &SignatureAnnotation, v: &
     let (r, g, b) = SIGNATURE_INK;
     let [hx, hy] = v.nib;
     let mut o = String::new();
-    let _ = writeln!(o, "q\n{:.4} 0 0 {:.4} {:.4} {:.4} cm", ann.width, -ann.width, ann.x, ann.y + ann.height);
+    let _ = writeln!(o, "q\n{} cm", matrix_ops(signature_matrix(ann, true)));
     let _ = writeln!(o, "{r:.4} {g:.4} {b:.4} rg\n{r:.4} {g:.4} {b:.4} RG\n1 J 1 j");
     let p = |o: &mut String, x: f64, y: f64, op: &str| { let _ = writeln!(o, "{x:.5} {y:.5} {op}"); };
     for path in &v.paths {
@@ -881,7 +936,7 @@ mod tests {
             bold: false,
             italic: false,
             underline: false,
-            alignment: TextAlignment::Left,
+            rotation: 0, alignment: TextAlignment::Left,
         };
         let mut buf = Vec::new();
         let (fkey, fname) = write_text(&mut buf, &ann);
@@ -908,7 +963,7 @@ mod tests {
             bold: true,
             italic: true,
             underline: false,
-            alignment: TextAlignment::Center,
+            rotation: 0, alignment: TextAlignment::Center,
         };
         let mut buf = Vec::new();
         let (fkey, fname) = write_text(&mut buf, &ann);
@@ -937,7 +992,7 @@ mod tests {
             page: 1,
             x: 10.0, y: 10.0,
             width: 50.0, height: 20.0,
-            image_data: b64,
+            rotation: 0, image_data: b64,
             vector: None,
         };
 
@@ -1226,7 +1281,7 @@ mod tests {
             color: black(),
             font_size: 12.0,
             bold: false, italic: false, underline: false,
-            alignment: TextAlignment::Left,
+            rotation: 0, alignment: TextAlignment::Left,
         });
 
         let mut meta = load_meta(&doc);
@@ -1293,7 +1348,7 @@ mod tests {
         let ann = Annotation::Text(TextAnnotation {
             page: 1, x: 50.0, y: 300.0, width: 200.0,
             content: "Hello".to_string(), color: black(), font_size: 12.0,
-            bold: false, italic: false, underline: false, alignment: TextAlignment::Left,
+            bold: false, italic: false, underline: false, rotation: 0, alignment: TextAlignment::Left,
         });
 
         // 2. First save (no existing meta)
@@ -1361,7 +1416,7 @@ mod tests {
         let ann = Annotation::Signature(SignatureAnnotation {
             page: 1,
             x: 100.0, y: 200.0, width: 150.0, height: 60.0,
-            image_data: String::new(),
+            rotation: 0, image_data: String::new(),
             vector: Some(SignatureVector {
                 paths: vec![vec![[0.1, 0.2], [0.2, 0.3], [0.3, 0.2]], vec![[0.5, 0.1]]],
                 nib: [0.005, -0.003],
@@ -1377,6 +1432,55 @@ mod tests {
         // The box maps (0, 0) to the top-left corner (100, 260) and width 1 to 150 pt.
         assert!(ops.contains("150.0000 0 0 -150.0000 100.0000 260.0000 cm"), "{ops}");
         assert!(stream.dict.get(b"Filter").is_ok(), "the paths are compressed");
+    }
+
+    /// A signature placed upright on a page shown with /Rotate 270 fills a
+    /// box turned with the page (50 × 150 for a 150 × 50 signature) and is
+    /// drawn turned 270° counter-clockwise in it, so that it reads upright.
+    #[test]
+    fn signature_placed_on_a_turned_page_is_turned_back_in_its_box() {
+        let sig = |rotation| SignatureAnnotation {
+            page: 1, x: 100.0, y: 200.0, width: 50.0, height: 150.0, rotation,
+            image_data: String::new(), vector: None,
+        };
+        let m = |rotation, vector| signature_matrix(&sig(rotation), vector).map(|v| (v * 1e4).round() / 1e4 + 0.0);
+        // Image (unit square, y up): its bottom-left at the box's top-left (100, 350),
+        // its width (150) down the page, its height (50) along x.
+        assert_eq!(m(270, false), [0.0, -150.0, 50.0, 0.0, 100.0, 350.0]);
+        // Drawn signature (width 1, y down from its top edge): its top-left at the box's
+        // top-right (150, 350).
+        assert_eq!(m(270, true), [0.0, -150.0, -150.0, 0.0, 150.0, 350.0]);
+        assert_eq!(m(90, false), [0.0, 150.0, -50.0, 0.0, 150.0, 200.0]);
+        // Unturned: the box as before.
+        let flat = SignatureAnnotation { width: 150.0, height: 50.0, ..sig(0) };
+        assert_eq!(signature_matrix(&flat, false), [150.0, 0.0, 0.0, 50.0, 100.0, 200.0]);
+    }
+
+    #[test]
+    fn text_placed_on_a_turned_page_is_written_in_its_own_frame() {
+        let ann = TextAnnotation {
+            page: 1, x: 300.0, y: 400.0, width: 120.0, content: "Lu et approuvé".into(),
+            color: RgbColor { r: 0, g: 0, b: 0 }, font_size: 12.0, bold: false, italic: false,
+            underline: false, alignment: TextAlignment::Left, rotation: 270,
+        };
+        let mut buf = Vec::new();
+        write_text(&mut buf, &ann);
+        let ops = String::from_utf8(buf).unwrap();
+        assert!(ops.starts_with("q\n0.000000 -1.000000 1.000000 0.000000 300.0000 400.0000 cm\n"), "{ops}");
+        assert!(ops.contains("1 0 0 1 0.0000 0.0000 Tm"), "first line at the frame's origin: {ops}");
+    }
+
+    #[test]
+    fn page_rotation_is_inherited_and_resolved() {
+        let mut doc = Document::new();
+        let rot = doc.add_object(Object::Integer(-90));
+        let pages = doc.add_object(lopdf::dictionary! { "Type" => "Pages", "Rotate" => Object::Reference(rot) });
+        let page = doc.add_object(lopdf::dictionary! { "Type" => "Page", "Parent" => Object::Reference(pages) });
+        let own = doc.add_object(lopdf::dictionary! { "Type" => "Page", "Parent" => Object::Reference(pages), "Rotate" => 180 });
+        let none = doc.add_object(lopdf::dictionary! { "Type" => "Page" });
+        assert_eq!(page_rotation(&doc, page), 270);
+        assert_eq!(page_rotation(&doc, own), 180);
+        assert_eq!(page_rotation(&doc, none), 0);
     }
 
     /// Stamping step of the signature end-to-end check (`npm run e2e:signature`):
@@ -1415,7 +1519,7 @@ mod tests {
                 y: s["y"].as_f64().unwrap(),
                 width: s["width"].as_f64().unwrap(),
                 height: s["height"].as_f64().unwrap(),
-                image_data: base64::engine::general_purpose::STANDARD.encode(&png),
+                rotation: 0, image_data: base64::engine::general_purpose::STANDARD.encode(&png),
                 vector: s.get("vector").filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone()).unwrap()),
             });
             write_annotations_for_page(&mut doc, page_id, &[ann], None).unwrap();
