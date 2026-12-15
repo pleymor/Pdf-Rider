@@ -115,6 +115,9 @@ jobs:
       - name: Minimum window size
         run: npm run e2e:small-window
 
+      - name: Settings › About (version and release date)
+        run: npm run e2e:about
+
       - name: Signature pad
         run: node e2e/signature.e2e.mjs --stage draw --out "${{ runner.temp }}/signature"
 

@@ -6,11 +6,12 @@ import {
   openDefaultAppsSettings,
   ocrLanguages,
   openLanguageSettings,
+  openUrl,
   type OcrLanguage,
 } from "./tauri-bridge";
 import { getTranslations, type Translations } from "./i18n";
 import { DEFAULT_THEME_MODE, parseThemeMode, type ThemeMode } from "./theme";
-import { getVersion } from "@tauri-apps/api/app";
+import { AboutSection } from "./about";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -84,15 +85,16 @@ export class SettingsModal {
   private changeHandlers: Array<(s: AppSettings) => void> = [];
   /** The OCR languages installed in Windows, once read. */
   private ocrLangs: OcrLanguage[] | null = null;
+  private about: AboutSection;
 
   constructor() {
     this.settings = loadSettings();
     this.backdrop = document.getElementById("settings-modal")!;
     this.populateLangSelect();
     this.bind();
-    void getVersion()
-      .then(v => { document.getElementById("settings-version")!.textContent = v; })
-      .catch(() => { /* browser preview */ });
+    this.about = new AboutSection(undefined, openUrl);
+    this.renderAbout();
+    void this.about.loadVersion();
   }
 
   getSettings(): AppSettings {
@@ -166,9 +168,16 @@ export class SettingsModal {
     this.opener = null;
   }
 
+  /** The release date, in the interface language. */
+  private renderAbout(): void {
+    const lang = this.settings.language;
+    this.about.render(lang, getTranslations(lang));
+  }
+
   private set<K extends keyof AppSettings>(key: K, value: AppSettings[K]): void {
     this.settings[key] = value;
     saveSettings(this.settings);
+    if (key === "language") this.renderAbout();
     this.changeHandlers.forEach(h => h({ ...this.settings }));
   }
 

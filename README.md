@@ -121,6 +121,7 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 - The context bar holds page navigation, zoom, fit, rotate, undo/redo and *Save*, which shows a dot when there are unsaved changes
 - Every feature works from the keyboard (shortcuts unchanged, arrow keys in the menus and the rail, Esc closes a sheet), with screen-reader labels and Windows high-contrast support
 - Windows 11 snap layouts: press **Win+Z** (the maximize button is drawn by the app, so hovering it does not open them); dragging to screen edges and Win+arrows work as usual
+- **Settings › About**: the author, the version (as the app reports it) and the release date, written in the interface language, with links to the source code and the MIT licence
 - Display font: [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (SIL Open Font License 1.1, `public/fonts/OFL.txt`)
 
 ### Windows integration
@@ -195,6 +196,8 @@ pdf-rider/
 │   ├── signature-ink.ts        # Signature strokes: capture, smoothing, calligraphy nib, vector geometry
 │   ├── i18n.ts                 # 20-language translation table
 │   ├── i18n-rider*.ts          # Strings added by the redesign, in the 20 languages
+│   ├── about.ts                # Settings › About: version (read at run time), release date
+│   ├── build-info.ts           # Release date stamped at build time (used by vite.config.ts)
 │   └── styles/app.css          # All styles
 ├── src-tauri/
 │   ├── src/
@@ -273,6 +276,12 @@ After changing the window frame (title bar, tool rail, context bar, side sheets,
 npm run e2e:small-window
 ```
 
+After changing Settings › About or how the release date is stamped, run the About check. It shows the settings page in Chromium, with the app's version answered as Tauri answers it (`tauri.conf.json`'s `version`), for a release build and a development build, in nine languages, in the light and dark themes, at the full and the minimum window size. It fails if the author, the version or the date (in the language's long format) is missing or wrong, a label is untranslated, the section does not fit, text or links fall under 4.5:1 contrast, or a link does not open in the browser through `open_url` (`SHOTS=folder` saves screenshots):
+
+```bash
+npm run e2e:about
+```
+
 After changing how the viewer renders pages (pre-rendering, releasing far pages, the render queue, page sizes), run the performance check. It opens the real viewer in Chromium at 150 % scale on synthetic PDFs built on the fly, then fails if scrolling a 200-page document at 6000 px/s shows a blank page in more than 10 % of the frames, if its canvases hold more than 250 MiB while it is scrolled to the end, or if a 120-page document of mixed page sizes, opened at page 80, has a page at the wrong size or moves the page on screen once its page sizes are read. The full benchmark it comes from (opening and scrolling times per stage, memory, real app on Windows) is in `e2e/perf/` and [docs/perf-checkup.md](docs/perf-checkup.md):
 
 ```bash
@@ -288,7 +297,7 @@ python3 e2e/perf/jpeg-variants.py e2e/out/jpeg-variants   # once
 node e2e/perf/jpeg-decoder.e2e.mjs
 ```
 
-The **CI** workflow (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: on Windows, in two parallel jobs, the frontend tests and build with `cargo clippy -- -D warnings`, and `cargo test` (including the printing tests against the real print spooler); on Linux the five browser end-to-end checks above (the signature check's `draw` stage only, the `stamp` stage needs the Rust writer).
+The **CI** workflow (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: on Windows, in two parallel jobs, the frontend tests and build with `cargo clippy -- -D warnings`, and `cargo test` (including the printing tests against the real print spooler); on Linux the browser end-to-end checks above (the signature check's `draw` stage only, the `stamp` stage needs the Rust writer).
 
 ### Releasing
 
@@ -298,6 +307,8 @@ GitHub > **Actions** > **Bump & Release** > **Run workflow**, choose `patch`, `m
 - it commits the submission and polls it until certification. No Partner Center step is needed. Edit the listing in `store/listing/`, not in Partner Center: a submission changed there can no longer be committed through the API.
 
 The Store step is non-blocking: if it fails, the release stays published and **Publish to Microsoft Store** retries it (`gh workflow run store-publish.yml -f tag=vX.Y.Z`). That workflow also runs when a person publishes a release; releases created by the workflows themselves do not trigger it, so nothing is submitted twice. Inputs of both workflows: `update_listing` (default on; unchecked, only the package is sent with `msstore publish` and the listing stays as it is) and `replace_pending` (lets the run delete a pending draft that the pipeline did not create; a submission already in certification is never deleted). The repository variable `STORE_UPDATE_LISTING=false` switches every run to package only.
+
+Settings › About shows the release date: both release workflows set `PDF_RIDER_RELEASE=true` on their build step, and `vite.config.ts` then stamps the day of the build (UTC) into the app (`src/build-info.ts`; `PDF_RIDER_RELEASE_DATE=YYYY-MM-DD` sets another day). Any other build says *Development build* with the date of its last commit. The version shown is the one the app reports at run time (`tauri.conf.json`, set by the workflow).
 
 Secrets: `MICROSOFT_STORE_TENANT_ID`, `MICROSOFT_STORE_CLIENT_ID`, `MICROSOFT_STORE_CLIENT_SECRET` (an Entra app with the **Manager** role in Partner Center).
 

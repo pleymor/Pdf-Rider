@@ -15,6 +15,7 @@
     "e2e:print-annotations": "node e2e/print-annotations.e2e.mjs",
     "e2e:annot-toolbar": "node e2e/annot-toolbar.e2e.mjs",
     "e2e:small-window": "node e2e/small-window.e2e.mjs",
+    "e2e:about": "node e2e/about.e2e.mjs",
     "e2e:tabs": "node e2e/tabs.e2e.mjs",
     "e2e:tabs-app": "node e2e/tabs-app.e2e.mjs",
     "e2e:ocr": "node e2e/ocr.e2e.mjs",

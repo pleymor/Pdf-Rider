@@ -2,10 +2,11 @@
 import { TABS_EN, TABS_TRANSLATIONS, type TabStrings } from "./i18n-tabs";
 import { OCR_EN, OCR_TRANSLATIONS, type OcrStrings } from "./i18n-ocr";
 import { CLEAN_EN, CLEAN_TRANSLATIONS, type CleanStrings } from "./i18n-clean";
+import { ABOUT_EN, ABOUT_TRANSLATIONS, type AboutStrings } from "./i18n-about";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-export interface Translations extends Partial<RiderStrings>, Partial<TabStrings>, Partial<OcrStrings>, Partial<CleanStrings> {
+export interface Translations extends Partial<RiderStrings>, Partial<TabStrings>, Partial<OcrStrings>, Partial<CleanStrings>, Partial<AboutStrings> {
   /** BCP-47 code of the language (set by getTranslations). */
   lang?: string;
   // Toolbar button labels
@@ -219,6 +220,7 @@ const EN: Translations = {
   ...TABS_EN,
   ...OCR_EN,
   ...CLEAN_EN,
+  ...ABOUT_EN,
   btnOpen:           "Open",
   btnSave:           "Save",
   btnSaveAs:         "Save As\u2026",
@@ -2562,7 +2564,7 @@ export function getTranslations(lang: string): Translations {
   if (!t || t === EN) return EN;
   // Fill optional keys that the chosen language hasn't translated with the
   // English originals so UI elements never come up blank.
-  return { ...EN, ...t, ...RIDER_TRANSLATIONS[lang], ...TABS_TRANSLATIONS[lang], ...OCR_TRANSLATIONS[lang], ...CLEAN_TRANSLATIONS[lang], lang } as Translations;
+  return { ...EN, ...t, ...RIDER_TRANSLATIONS[lang], ...TABS_TRANSLATIONS[lang], ...OCR_TRANSLATIONS[lang], ...CLEAN_TRANSLATIONS[lang], ...ABOUT_TRANSLATIONS[lang], lang } as Translations;
 }
 
 /**

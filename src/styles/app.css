@@ -1093,6 +1093,21 @@ kbd {
 .ok svg { color: var(--success); }
 .ok.hidden { display: none; }
 .about-logo { display: flex; }
+.about-row { align-items: flex-start; }
+.about-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 16px;
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.about-facts dt { color: var(--muted); }
+.about-facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.about-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; font-size: 13px; line-height: 18px; }
+.about-link { color: var(--brand-text); text-decoration: underline; text-underline-offset: 2px; border-radius: 4px; }
+.about-link:hover { text-decoration-thickness: 2px; }
+.about-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* ── Manage pages ───────────────────────────────────────────────────────── */
 

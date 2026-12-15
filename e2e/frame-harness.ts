@@ -9,7 +9,7 @@ import { TabStrip } from "../src/tab-strip";
 import { Toolbar } from "../src/toolbar";
 import { TitleBar, type WindowControls } from "../src/titlebar";
 import { ToolRail } from "../src/rail";
-import { getTranslations } from "../src/i18n";
+import { getTranslations, applyTranslationsToDOM } from "../src/i18n";
 import { defaultToolState } from "../src/models";
 import { SettingsModal } from "../src/settings";
 import { PageManagerModal } from "../src/page-manager";
@@ -116,4 +116,18 @@ async function showView(view: View): Promise<void> {
   if (view.startsWith("sheet:")) showSheet(view.slice(6));
 }
 
-(window as unknown as { harness: unknown }).harness = { toolbar, titleBar, rail, viewer, openDocument, setLang, setMode, showSheet, showView, ready: true };
+/** The interface language as Settings sets it: the language list, then every translated label. */
+function setAppLang(lang: string): void {
+  const sel = document.getElementById("settings-lang") as HTMLSelectElement;
+  sel.value = lang;
+  sel.dispatchEvent(new Event("change"));
+  setLang(lang);
+  applyTranslationsToDOM(getTranslations(lang));
+}
+
+/** The theme in effect, as theme.ts sets it. */
+function setTheme(theme: "light" | "dark"): void {
+  document.documentElement.dataset["theme"] = theme;
+}
+
+(window as unknown as { harness: unknown }).harness = { toolbar, titleBar, rail, viewer, openDocument, setLang, setAppLang, setTheme, setMode, showSheet, showView, ready: true };
