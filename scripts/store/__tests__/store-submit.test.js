@@ -195,12 +195,13 @@ test('submit: invalid listings never reach the Store', async () => {
   try {
     const listing = path.join(repo, 'store/listing/de-de/listing.json');
     const bad = JSON.parse(fs.readFileSync(listing, 'utf8'));
-    bad.features = [...bad.features, 'x'.repeat(130)];
+    bad.features = [...bad.features.slice(0, -1), 'x'.repeat(130)];
+    const n = bad.features.length;
     fs.writeFileSync(listing, JSON.stringify(bad));
     const client = fakeClient();
     const r = await run(client, {}, repo);
     assert.match(r.error.message, /listing validation failed/);
-    assert.ok(r.logs.some((l) => /de-de: feature 19 is 130 characters/.test(l)), r.logs.join('\n'));
+    assert.ok(r.logs.some((l) => new RegExp(`de-de: feature ${n} is 130 characters`).test(l)), r.logs.join('\n'));
     assert.deepEqual(client.calls, []);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true }); // the copy holds every media file

@@ -8,13 +8,16 @@
   ],
   "media": {
     "screenshots": [
-      "screenshots/01-view-dark.png",
-      "screenshots/02-annotate-light.png",
-      "screenshots/03-sign-dark.png",
-      "screenshots/04-merge-light.png",
-      "screenshots/05-print-dark.png",
-      "screenshots/06-slideshow-dark.png",
-      "screenshots/07-pages-light.png"
+      "screenshots/01-tabs-light.png",
+      "screenshots/02-split-dark.png",
+      "screenshots/03-annotate-light.png",
+      "screenshots/04-sign-dark.png",
+      "screenshots/05-ocr-light.png",
+      "screenshots/06-clean-dark.png",
+      "screenshots/07-print-light.png",
+      "screenshots/08-merge-dark.png",
+      "screenshots/09-compress-light.png",
+      "screenshots/10-slideshow-dark.png"
     ],
     "images": [
       { "imageType": "StoreLogoSquare", "file": "logos/box-art-1x1-2160x2160.png" },

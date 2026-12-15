@@ -195,8 +195,8 @@ test('merge: package replaced, listing texts and images replaced, other fields k
   assert.equal(en.images.find((i) => i.id === 'i1').fileStatus, 'PendingDelete');
   assert.equal(en.images.find((i) => i.id === 'i2').fileStatus, 'Uploaded', 'Xbox art untouched');
   const shots = en.images.filter((i) => i.fileStatus === 'PendingUpload' && i.imageType === 'Screenshot');
-  assert.equal(shots.length, 7);
-  assert.match(shots[0].description, /Easy on the eyes/);
+  assert.equal(shots.length, 10);
+  assert.match(shots[0].description, /All your PDFs, one window/);
   assert.equal(Object.keys(s.listings).length, 21, '20 declared + the untouched it-it');
   assert.equal(s.listings['it-it'].baseListing.title, 'PDF Rider');
   assert.equal(CURRENT.listings['en-us'].baseListing.title, 'Old', 'input not mutated');
@@ -205,7 +205,7 @@ test('merge: package replaced, listing texts and images replaced, other fields k
   const de = s.listings['de-de'].baseListing.images.filter((i) => i.imageType === 'Screenshot');
   assert.equal(de[0].fileName, shots[0].fileName);
   const fr = s.listings['fr-fr'].baseListing.images.filter((i) => i.imageType === 'Screenshot');
-  assert.equal(fr[0].fileName, 'fr-fr/media/screenshots/01-view-dark.png');
+  assert.equal(fr[0].fileName, 'fr-fr/media/screenshots/01-tabs-light.png');
   // French logos are its own, the tile icon is the shared English one
   const frLogo = s.listings['fr-fr'].baseListing.images.find((i) => i.imageType === 'StoreLogoSquare' && i.fileStatus === 'PendingUpload');
   assert.equal(frLogo.fileName, 'fr-fr/media/logos/box-art-1x1-2160x2160.png');
