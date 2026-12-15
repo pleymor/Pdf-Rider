@@ -83,6 +83,9 @@ jobs:
 
       - name: Build Tauri app
         run: npm run tauri build
+        env:
+          # Settings › About shows this build's date as the release date
+          PDF_RIDER_RELEASE: 'true'
 
       - name: Build MSIX package
         shell: pwsh
