@@ -316,3 +316,70 @@ fn the_words_read_become_searchable_text_in_the_pdf() {
         assert!(text.contains(needle), "{needle:?} not in {text:?}");
     }
 }
+
+// ── Cleaning up the scan ("Nettoyer le scan") ─────────────────────────────────
+
+/// The page cleaned (straightened, white paper, specks out), in gray, and
+/// what the app reads on it: the better of the cleaned and the straightened
+/// page's readings (`best_reading`).
+fn cleaned(page: &Page) -> (Page, f64, String) {
+    let rgb: Vec<u8> = page.px.iter().flat_map(|&v| [v, v, v]).collect();
+    let t = std::time::Instant::now();
+    let c = crate::cleanup::clean(&rgb, page.w, page.h, 300.0, crate::cleanup::CleanMode::Gray).unwrap();
+    println!("cleaned {}×{} in {} ms, turned {:.2}°", page.w, page.h, t.elapsed().as_millis(), c.angle);
+    let a = read(&c.gray, page.w, page.h);
+    (Page { w: page.w, h: page.h, px: c.gray }, c.angle, a)
+}
+
+fn read(px: &[u8], w: u32, h: u32) -> String {
+    text_of(&recognize(px, w, h, Some("fr-FR")).unwrap())
+}
+
+fn rate(page: &Page, expected: &str) -> f64 {
+    cer(expected, &read(&page.px, page.w, page.h))
+}
+
+/// The paper of a cleaned page is white: the share of pixels that are pure white.
+fn white_share(page: &Page) -> f64 {
+    page.px.iter().filter(|&&v| v == 255).count() as f64 / page.px.len() as f64
+}
+
+#[test]
+fn a_cleaned_scan_is_read_at_least_as_well() {
+    if french().is_none() { return; }
+    let arial = windows_font("arial.ttf");
+    let (invoice, invoice_text) = letter(&arial, 42.0, 70.0, INVOICE);
+    let (mut form, form_text) = letter(&windows_font("cour.ttf"), 46.0, 80.0, FORM);
+    for i in 1..FORM.len() as u32 {
+        let y = 300 + i * 80 + 18;
+        form.rect(236, y, 2250, y + 3, 90);
+    }
+    for (name, page, text, angle) in [("invoice", &invoice, &invoice_text, 1.2f32), ("form", &form, &form_text, -0.8)] {
+        let scanned = scan(page, angle, 7);
+        let before = rate(&scanned, text);
+        let (clean, turned, best) = cleaned(&scanned);
+        let after = cer(text, &best);
+        if let Ok(dir) = std::env::var("PDF_RIDER_DUMP") {
+            for (tag, p) in [("scanned", &scanned), ("cleaned", &clean)] {
+                image::save_buffer(format!(r"{dir}\{name}-{tag}.png"), &p.px, p.w, p.h, image::ExtendedColorType::L8).unwrap();
+            }
+        }
+        println!("{name}: CER {before:.2} % scanned, {after:.2} % cleaned; white paper {:.1} % → {:.1} %", 100.0 * white_share(&scanned), 100.0 * white_share(&clean));
+        assert!(after <= before + 0.5, "{name}: cleaning made the OCR worse ({before:.2} % → {after:.2} %)");
+        assert!((turned + angle as f64).abs() < 0.3, "{name}: tilted {angle}°, turned back {turned:.2}°");
+        assert!(white_share(&clean) > 0.85, "{name}: the paper is white");
+    }
+}
+
+#[test]
+fn a_badly_tilted_scan_reads_better_once_straightened() {
+    if french().is_none() { return; }
+    let (page, text) = letter(&windows_font("arial.ttf"), 42.0, 70.0, INVOICE);
+    let scanned = scan(&page, 3.5, 3);
+    let before = rate(&scanned, &text);
+    let (_, turned, best) = cleaned(&scanned);
+    let after = cer(&text, &best);
+    println!("tilted 3.5°: CER {before:.2} % scanned, {after:.2} % cleaned (turned {turned:.2}°)");
+    assert!(after <= 4.0 && after <= before, "CER {before:.2} % → {after:.2} %");
+}
+

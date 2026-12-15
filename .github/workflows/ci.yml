@@ -120,3 +120,6 @@ jobs:
 
       - name: Text recognition (OCR) of scanned documents
         run: npm run e2e:ocr
+
+      - name: Clean up the scan
+        run: npm run e2e:clean
