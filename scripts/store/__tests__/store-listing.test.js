@@ -173,6 +173,24 @@ const CURRENT = {
   },
 };
 
+test('merge: deprecated and read-only fields are not sent back, supported ones are', () => {
+  const model = L.loadListings(ROOT);
+  const cur = {
+    ...CURRENT,
+    pricing: { trialPeriod: 'NoFreeTrial', marketSpecificPricings: { US: 'Tier2' }, sales: [{ name: 'old sale' }], priceId: 'Free', isAdvancedPricingModel: true },
+    notesForCertification: 'kept',
+  };
+  for (const updateListing of [true, false]) {
+    const { submission: s } = L.mergeSubmission(cur, model, { packagePath: '/tmp/x.msix', updateListing });
+    assert.deepEqual(s.pricing, { trialPeriod: 'NoFreeTrial', marketSpecificPricings: { US: 'Tier2' }, priceId: 'Free' });
+    assert.equal(s.notesForCertification, 'kept');
+    for (const l of Object.values(s.listings)) {
+      for (const k of ['privacyPolicy', 'supportContact', 'websiteUrl']) assert.equal(k in l.baseListing, false, k);
+    }
+  }
+  assert.ok('sales' in cur.pricing, 'the input is not modified');
+});
+
 test('merge: package replaced, listing texts and images replaced, other fields kept', () => {
   const model = L.loadListings(ROOT);
   const w = L.whatsNewFromReleaseNotes(GENERATED);
@@ -190,7 +208,8 @@ test('merge: package replaced, listing texts and images replaced, other fields k
   assert.equal(en.title, 'Old', 'a package language keeps its title (it comes from the manifest)');
   assert.equal(s.listings['de-de'].baseListing.title, 'PDF Rider', 'a language outside the package gets the reserved name');
   assert.match(en.description, /^PDF Rider is a fast, lightweight PDF reader/);
-  assert.equal(en.privacyPolicy, 'https://example.com/privacy', 'unmanaged fields kept');
+  assert.equal('privacyPolicy' in en, false, 'obsolete field not sent (set in Partner Center)');
+  assert.equal('supportContact' in en, false, 'obsolete field not sent (set in Partner Center)');
   assert.equal(en.releaseNotes, w.default);
   assert.equal(en.images.find((i) => i.id === 'i1').fileStatus, 'PendingDelete');
   assert.equal(en.images.find((i) => i.id === 'i2').fileStatus, 'Uploaded', 'Xbox art untouched');
@@ -244,7 +263,9 @@ test('limits: soft hyphens are errors', () => {
 test('merge: package only leaves listings and trailers alone', () => {
   const model = L.loadListings(ROOT);
   const { submission: s, files } = L.mergeSubmission(CURRENT, model, { packagePath: '/tmp/x.msix', updateListing: false });
-  assert.deepEqual(s.listings, CURRENT.listings);
+  assert.deepEqual(s.listings['it-it'], CURRENT.listings['it-it']);
+  assert.deepEqual(s.listings['en-us'].baseListing.images, CURRENT.listings['en-us'].baseListing.images);
+  assert.equal(s.listings['en-us'].baseListing.title, 'Old');
   assert.equal(s.trailers, undefined);
   assert.deepEqual(files.map((f) => f.zipPath), ['x.msix']);
 });

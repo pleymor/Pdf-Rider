@@ -293,6 +293,25 @@ function whatsNewFromReleaseNotes(md, max = LIMITS.releaseNotes) {
 
 // ---------------------------------------------------------------- Submission merge
 
+// Fields that GET/POST return but that the update (PUT) must not send back, per
+// https://learn.microsoft.com/windows/uwp/monetize/manage-app-submissions:
+// - pricing.sales: "Deprecated" (Sale resource: "the information in the sales value is
+//   ignored"); sending it makes the API answer SalesUnsupportedWarning.
+// - pricing.isAdvancedPricingModel: "This field is read-only."
+// - baseListing.privacyPolicy / supportContact / websiteUrl: "This value is obsolete ...
+//   You can omit this value ... If you set this value, it will be ignored." (Partner Center)
+const UNSUPPORTED_PRICING_FIELDS = ['sales', 'isAdvancedPricingModel'];
+const OBSOLETE_BASE_LISTING_FIELDS = ['privacyPolicy', 'supportContact', 'websiteUrl'];
+
+function dropUnsupportedFields(sub) {
+  if (sub.pricing) for (const k of UNSUPPORTED_PRICING_FIELDS) delete sub.pricing[k];
+  for (const listing of Object.values(sub.listings || {})) {
+    if (!listing || !listing.baseListing) continue;
+    for (const k of OBSOLETE_BASE_LISTING_FIELDS) delete listing.baseListing[k];
+  }
+  return sub;
+}
+
 const MANAGED_IMAGE_TYPES = new Set(['Screenshot', 'StoreLogoSquare', 'StoreLogo9x16', 'Icon', 'PromotionalArt16x9']);
 
 // Merge the model into a submission resource returned by the API (create or get).
@@ -300,8 +319,9 @@ const MANAGED_IMAGE_TYPES = new Set(['Screenshot', 'StoreLogoSquare', 'StoreLogo
 // opts.trailers: false when the app has no hasAdvancedListingPermission.
 // Returns { submission, files: [{ zipPath, file }] } where files is what the zip holds.
 // Existing images of the managed types are marked PendingDelete and replaced; other
-// images (Xbox, etc.) and every other listing field (privacy URL, support contact...)
-// are kept as cloned from the last published submission.
+// images (Xbox, etc.) and every other supported field (pricing, other listing fields...)
+// are kept as cloned from the last published submission; deprecated, read-only and
+// obsolete fields are dropped (dropUnsupportedFields).
 function mergeSubmission(current, model, opts = {}) {
   const {
     packagePath, packageZipName, whatsNew, certificationNotes, friendlyName, updateListing = true,
@@ -365,6 +385,7 @@ function mergeSubmission(current, model, opts = {}) {
     if (trailers.size) sub.trailers = [...trailers.values()];
   }
 
+  dropUnsupportedFields(sub);
   return { submission: sub, files: [...files].map(([zipPath, file]) => ({ zipPath, file })) };
 }
 
