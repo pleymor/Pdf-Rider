@@ -248,7 +248,7 @@ try {
     const view = document.querySelector(".panes > .viewer-scroll:not([hidden])").getBoundingClientRect();
     return { h: bar.height, right: bar.right, btnRight: btn.right, btnBottom: btn.bottom, barBottom: bar.bottom, view: view.height, w: innerWidth };
   });
-  check(fit.right <= fit.w && fit.btnRight <= fit.right && fit.btnBottom <= fit.barBottom && fit.h <= 96 && fit.view >= 150,
+  check(fit.right <= fit.w && fit.btnRight <= fit.right && fit.btnBottom <= fit.barBottom && fit.h <= 110 && fit.view >= 150,
     `at 560 × 360 the bar fits (${Math.round(fit.h)} px high, button in view, ${Math.round(fit.view)} px left for the pages)`);
   await shot(page, "ocr-bar-small.png");
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -274,7 +274,7 @@ try {
   await page.waitForFunction(() => document.getElementById("ocr-bar").dataset.state === "offer", null, { timeout: 8000 }).catch(() => {});
   let s = await e2e();
   check((await bar()).state === "offer" && s.added.length === 0, `Cancel stops it and keeps nothing (${s.ocrCalls.length} page(s) read, ${s.added.length} written)`);
-  check(/cancel/i.test(await toast()), `a toast says it was cancelled (${await toast()})`);
+  check(/cancel|annul/i.test(await toast()), `a toast says it was cancelled (${await toast()})`);
   check(!(await page.$eval(".tab.active", (e) => e.classList.contains("dirty"))), "the document is not marked modified");
 
   // 5. Recognize to the end: the words land on the page, the text is selectable

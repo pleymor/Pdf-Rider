@@ -82,7 +82,21 @@ mod engine {
         e.message().to_string()
     }
 
+    /// Keeps the multithreaded apartment alive for the rest of the process.
+    /// The engine's objects live in the implicit MTA, which lasts only while
+    /// some thread is in it: when the last one leaves (the print driver
+    /// enters and leaves COM on its own thread), it is torn down under them,
+    /// an access violation.
+    fn keep_mta() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            // The cookie is never released: the apartment stays until exit.
+            let _ = unsafe { windows::Win32::System::Com::CoIncrementMTAUsage() };
+        });
+    }
+
     pub fn languages() -> Result<Vec<OcrLanguage>, String> {
+        keep_mta();
         let list = OcrEngine::AvailableRecognizerLanguages().map_err(err)?;
         let mut out = Vec::new();
         for lang in list {
@@ -119,6 +133,7 @@ mod engine {
 
     pub fn recognize(gray: &[u8], width: u32, height: u32, language: Option<&str>) -> Result<OcrResult, String> {
         check_image(gray.len(), width, height)?;
+        keep_mta();
         let engine = engine_for(language)?;
         let buffer = CryptographicBuffer::CreateFromByteArray(gray).map_err(err)?;
         let bitmap = SoftwareBitmap::CreateCopyFromBuffer(&buffer, BitmapPixelFormat::Gray8, width as i32, height as i32)
