@@ -9,6 +9,9 @@ Read, annotate, sign, fill forms, compress, and turn scans into text — all in 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange?style=flat-square)](https://www.rust-lang.org/)
 
+<a href="store/listing/en-us/media/trailer/trailer.mp4"><img src="store/listing/en-us/media/trailer/thumbnail.png" width="640" alt="PDF Rider trailer: play the 46-second video"></a><br>
+<sub>▶ <a href="store/listing/en-us/media/trailer/trailer.mp4">Watch the trailer</a> (46 s, tabs, OCR, scan clean-up, signature, print preview)</sub>
+
 ![PDF Rider main view: documents in tabs, dark theme](docs/screenshots/main-page.png)
 
 | Side by side | Scans become text (OCR) |

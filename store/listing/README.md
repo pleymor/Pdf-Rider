@@ -55,11 +55,12 @@ the 2:3 poster art (`StoreLogo9x16`, 720x1080 or 1440x2160), the 1:1 app tile ic
 otherwise the `en-us` one. The upload zip holds each file once, shared by every language that
 falls back to it (the way Microsoft's StoreBroker does it). Today:
 
-- `en-us`: every slot, English interface (screenshots from `scripts/store/screenshots/`, see
-  below; logos, hero art and trailer from the Store kit, `marketing/store-submission/en/`).
-- `fr-fr`: its own screenshots, box art, poster art and trailer (French interface,
-  `marketing/store-submission/fr/`); the tile icon and super hero art, identical in both
-  languages, come from `en-us`.
+- `en-us`: every slot, English interface (screenshots from `scripts/store/screenshots/`,
+  trailer from `scripts/store/trailer/`, see below; logos and hero art from the Store kit,
+  `marketing/store-submission/en/`).
+- `fr-fr`: its own screenshots and trailer (French interface, same scripts), box art and
+  poster art (`marketing/store-submission/fr/`); the tile icon and super hero art, identical
+  in both languages, come from `en-us`.
 - the 18 other languages: English media by fallback; texts translated from the English
   listing, **to be proofread by native speakers**.
 
@@ -88,6 +89,33 @@ node scripts/store/screenshots/compose.mjs <raw> store/listing docs/screenshots
 and `fr-fr` (the first sentence, with any one- or two-word sentences after it, is the
 headline), so change a caption, then compose again. The OCR scenes need an OCR language
 installed in Windows. Printer names are replaced by a generic one in the Print sheet.
+
+### Regenerating the trailer
+
+The trailer (`trailer/trailer.mp4` and `trailer/thumbnail.png` of `en-us` and `fr-fr`; the
+other languages fall back to `en-us`) is the real app too, recorded on Windows over the same
+CDP port, on the same synthetic documents, then edited and encoded by four scripts in
+`scripts/store/trailer/`:
+
+| Script | Does | Runs with |
+|---|---|---|
+| `record.mjs` | drives the app and records each clip (CDP screencast, pointer moves and clicks) | Windows' node |
+| `edit.mjs` | the edit: scenes, durations, backgrounds (dark ≈ light), captions in English and French | (data) |
+| `render.mjs` | draws each frame: background, caption, window, pointer, crossfades; and the thumbnail | Windows' node and Chrome |
+| `encode.mjs` | H.264 High 1920 × 1080 30 fps, closed GOP; AAC 48 kHz stereo at −16 LUFS | node with ffmpeg (`FFMPEG`) |
+| `music.mjs` | the music, synthesized by the script (CC0, `LICENSE-music.md`), called by `encode.mjs` | node |
+
+```bash
+# same build and docs as the screenshots (another "identifier", e.g. com.pdfrider.app.trailer)
+node scripts/store/trailer/record.mjs <exe> <docs> <clips> en      # then fr; the app shows on screen
+node scripts/store/trailer/render.mjs <clips> <render> en          # then fr
+FFMPEG=ffmpeg node scripts/store/trailer/encode.mjs <render> en store/listing/en-us/media/trailer/trailer.mp4 store/listing/en-us/media/trailer/thumbnail.png
+FFMPEG=ffmpeg node scripts/store/trailer/encode.mjs <render> fr store/listing/fr-fr/media/trailer/trailer.mp4 store/listing/fr-fr/media/trailer/thumbnail.png
+```
+
+To change a caption or a scene's length, edit `edit.mjs`, then render and encode again (no new
+recording). The thumbnail is the end card: the home screen, light, with "Available on the
+Microsoft Store". The trailer's title is `trailerTitle` in each `listing.json`.
 
 ## Check offline
 
