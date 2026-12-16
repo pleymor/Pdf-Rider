@@ -34,7 +34,7 @@ How it compares with Adobe Acrobat — Reader against Reader, and the tools Adob
 
 | | PDF Rider | Acrobat Reader | Acrobat Pro |
 |---|---|---|---|
-| **Price** | Free, open source (MIT) | Free | Subscription: US$239.88/year prepaid, or US$19.99/month on an annual plan ([adobe.com](https://www.adobe.com/acrobat/pricing.html), US prices, December 2026; they vary by region) |
+| **Price** | Free, open source (MIT) | Free | Paid subscription |
 | **Platforms** | **Windows 10 and 11 (x64) only** | Windows, macOS, iOS, Android, web | Windows, macOS, iOS, Android, web |
 | **Read, print, annotate** | Yes | Yes | Yes |
 | **Fill forms** | Yes | Yes | Yes |
