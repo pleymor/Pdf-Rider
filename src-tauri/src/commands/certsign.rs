@@ -10,7 +10,6 @@ use serde::Deserialize;
 
 use crate::commands::pdf::save_annotated_pdf;
 use crate::pdf::certsign::{find_signatures, sign_pdf, CmsSigner, SignOptions};
-use crate::pdf::load::read_pdf_bytes;
 use crate::pdf::models::{Annotation, SignatureAnnotation};
 use crate::pdf::writer::FormFieldValue;
 use crate::pdf::protect::{write_replacing, Lock, UNLOCKED_PREFIX};
@@ -123,8 +122,9 @@ pub async fn pdf_signatures(file_path: String, password: Option<String>) -> Resu
     #[cfg(windows)]
     {
         tauri::async_runtime::spawn_blocking(move || {
-            let bytes = read_pdf_bytes(&file_path).map_err(|e| e.to_string())?;
-            Ok(find_signatures(&bytes, password.as_deref())?.iter().map(certsign_win::check).collect())
+            // As it is on disk: what follows %%EOF may be covered by a signature
+            let bytes = std::fs::read(&file_path).map_err(|e| e.to_string())?;
+            Ok(find_signatures(&bytes, password.as_deref())?.iter().map(|f| certsign_win::check(f, &bytes)).collect())
         })
         .await
         .map_err(|e| e.to_string())?
@@ -169,7 +169,8 @@ pub(crate) fn sign_file(req: &SignRequest, signer_name: &str, signer: &mut dyn C
         None => None,
     };
     let base = staged.as_deref().unwrap_or(Path::new(&req.source_path));
-    let result = read_pdf_bytes(base).map_err(|e| e.to_string()).and_then(|bytes| {
+    // As it is on disk: sign_pdf keeps what an earlier signature may cover
+    let result = std::fs::read(base).map_err(|e| e.to_string()).and_then(|bytes| {
         let opts = SignOptions { visible: req.visible.clone(), signer_name: signer_name.to_string(), signing_time: req.signing_time.clone() };
         let signed = sign_pdf(&bytes, password, &opts, signer)?;
         write_replacing(Path::new(&req.output_path), &signed)
@@ -222,6 +223,10 @@ mod tests {
         }
     }
 
+    /// Tests that sign with changes take turns: each checks that no staging
+    /// file of this process is left, which another one could be writing.
+    static STAGING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn without_changes_the_file_is_signed_as_it_is() {
         let dir = TempDir::new("as-is");
@@ -236,6 +241,7 @@ mod tests {
 
     #[test]
     fn unsaved_changes_are_saved_then_signed() {
+        let _turn = STAGING.lock().unwrap_or_else(|e| e.into_inner());
         let dir = TempDir::new("edits");
         let src = dir.path("doc.pdf");
         std::fs::write(&src, sample_pdf(1, false, false)).unwrap();
@@ -263,6 +269,7 @@ mod tests {
 
     #[test]
     fn a_protected_document_is_signed_from_its_protected_file() {
+        let _turn = STAGING.lock().unwrap_or_else(|e| e.into_inner());
         let dir = TempDir::new("protected");
         let src = dir.path("doc.pdf");
         std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/encrypted/user-aes-128.pdf"), &src).unwrap();

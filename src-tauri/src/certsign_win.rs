@@ -54,8 +54,8 @@ pub struct SignatureCheck {
     pub intact: bool,
     /// Nothing was added to the file after it.
     pub covers_whole_file: bool,
-    /// The signer's certificate leads to a root this PC trusts, and was valid
-    /// at the time it claims.
+    /// The signer's certificate leads to a root this PC trusts and is valid
+    /// now (the signing time it claims is only the signer's clock).
     pub trusted: bool,
 }
 
@@ -302,7 +302,8 @@ impl CmsSigner for WinSigner {
             CryptAcquireCertificatePrivateKey(
                 self.cert.0,
                 // The cache: an in-memory PFX key is only there (no provider info).
-                CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG | CRYPT_ACQUIRE_CACHE_FLAG,
+                // Through CNG even for a key of an older provider (SHA-256)
+                CRYPT_ACQUIRE_PREFER_NCRYPT_KEY_FLAG | CRYPT_ACQUIRE_CACHE_FLAG,
                 None,
                 &mut key,
                 Some(&mut spec),
@@ -370,8 +371,8 @@ impl CmsSigner for WinSigner {
     }
 }
 
-/// Checks a signature found in a file.
-pub fn check(found: &FoundSignature) -> SignatureCheck {
+/// Checks a signature found in `file`.
+pub fn check(found: &FoundSignature, file: &[u8]) -> SignatureCheck {
     let mut out = SignatureCheck {
         field: found.field.clone(),
         signer: found.name.clone(),
@@ -390,10 +391,13 @@ pub fn check(found: &FoundSignature) -> SignatureCheck {
             dwMsgAndCertEncodingType: ENCODING.0,
             ..Default::default()
         };
-        let data = [found.signed_data.as_ptr()];
-        let len = [found.signed_data.len() as u32];
+        // The two covered parts, as they are in the file (not copied)
+        let parts = found.signed_parts(file);
+        let (Ok(l0), Ok(l1)) = (u32::try_from(parts[0].len()), u32::try_from(parts[1].len())) else { return out };
+        let data = [parts[0].as_ptr(), parts[1].as_ptr()];
+        let len = [l0, l1];
         let mut signer: *mut CERT_CONTEXT = std::ptr::null_mut();
-        let ok = CryptVerifyDetachedMessageSignature(&para, 0, &found.cms, 1, data.as_ptr(), len.as_ptr(), Some(&mut signer)).is_ok();
+        let ok = CryptVerifyDetachedMessageSignature(&para, 0, &found.cms, 2, data.as_ptr(), len.as_ptr(), Some(&mut signer)).is_ok();
         if signer.is_null() {
             return out;
         }
@@ -458,7 +462,7 @@ mod tests {
                 let out = sign_pdf(&sample_pdf(1, false, false), None, &opts(visible), &mut signer).unwrap();
                 let found = find_signatures(&out, None).unwrap();
                 assert_eq!(found.len(), 1);
-                let c = check(&found[0]);
+                let c = check(&found[0], &out);
                 assert!(c.intact, "{file}: {c:?}");
                 assert!(c.covers_whole_file);
                 assert!(c.signer.as_deref().unwrap().starts_with("PDF Rider Test Signer"));
@@ -479,7 +483,7 @@ mod tests {
         let mut out = sign_pdf(&sample_pdf(1, false, false), None, &opts(false), &mut signer).unwrap();
         let at = out.windows(6).position(|w| w == b"PAGE 1").unwrap();
         out[at + 5] = b'7';
-        let c = check(&find_signatures(&out, None).unwrap()[0]);
+        let c = check(&find_signatures(&out, None).unwrap()[0], &out);
         assert!(!c.intact, "{c:?}");
     }
 
@@ -489,7 +493,7 @@ mod tests {
         let once = sign_pdf(&sample_pdf(1, false, false), None, &opts(true), &mut signer).unwrap();
         let mut signer = WinSigner::new(Source::Pfx(pfx("signer-ecdsa.pfx"), PASSWORD.into())).unwrap();
         let twice = sign_pdf(&once, None, &opts(false), &mut signer).unwrap();
-        let checks: Vec<SignatureCheck> = find_signatures(&twice, None).unwrap().iter().map(check).collect();
+        let checks: Vec<SignatureCheck> = find_signatures(&twice, None).unwrap().iter().map(|f| check(f, &twice)).collect();
         assert_eq!(checks.len(), 2);
         assert!(checks[0].intact && !checks[0].covers_whole_file, "{:?}", checks[0]);
         assert!(checks[1].intact && checks[1].covers_whole_file, "{:?}", checks[1]);
@@ -500,7 +504,7 @@ mod tests {
         let base = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/encrypted/user-aes-256.pdf")).unwrap();
         let mut signer = WinSigner::new(Source::Pfx(pfx("signer-rsa.pfx"), PASSWORD.into())).unwrap();
         let out = sign_pdf(&base, Some("rider-aes256 é"), &opts(true), &mut signer).unwrap();
-        let c = check(&find_signatures(&out, Some("rider-aes256 é")).unwrap()[0]);
+        let c = check(&find_signatures(&out, Some("rider-aes256 é")).unwrap()[0], &out);
         assert!(c.intact && c.covers_whole_file, "{c:?}");
     }
 

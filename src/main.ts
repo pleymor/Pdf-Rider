@@ -2345,6 +2345,15 @@ panesEl.addEventListener("click", (e: MouseEvent) => {
 /** Places the pending signature at (x, y) of a page wrapper. */
 function placePendingSignature(wrapper: HTMLElement, x: number, y: number): void {
   if (!pendingSignature) return;
+  if (pendingCert?.tab.closed) {
+    // The document being signed was closed meanwhile: nothing to sign.
+    forgetCert(pendingCert.choice);
+    pendingCert = null;
+    pendingSignature = null;
+    hideSigPreview();
+    panesEl.style.cursor = "";
+    return;
+  }
   const tab = docs.get((wrapper.closest(".viewer-scroll") as HTMLElement | null)?.dataset.tab ?? "");
   if (!tab) return;
   const { store, history } = tab;

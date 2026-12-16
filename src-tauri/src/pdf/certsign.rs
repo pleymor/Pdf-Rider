@@ -58,12 +58,24 @@ pub struct FoundSignature {
     /// The DER-encoded CMS (the `/Contents` without its padding); empty when
     /// the byte range does not hold one.
     pub cms: Vec<u8>,
-    /// The bytes the signature covers (the file but `/Contents`).
-    pub signed_data: Vec<u8>,
+    /// The two parts of the file the signature covers (all of it before
+    /// `/Contents`, then after it up to where it ends): see [`Self::signed_parts`].
+    pub covered: [std::ops::Range<usize>; 2],
     /// The byte range is well formed: from the file's start, around `/Contents` only.
     pub well_formed: bool,
     /// The signature covers the whole file: nothing was added after it.
     pub covers_whole_file: bool,
+}
+
+impl FoundSignature {
+    /// The bytes of `file` (the one it was found in) the signature covers.
+    pub fn signed_parts<'a>(&self, file: &'a [u8]) -> [&'a [u8]; 2] {
+        [&file[self.covered[0].clone()], &file[self.covered[1].clone()]]
+    }
+    /// The same, in one piece.
+    pub fn signed_data(&self, file: &[u8]) -> Vec<u8> {
+        self.signed_parts(file).concat()
+    }
 }
 
 /// Room for the signature beyond its certificates: the signature value (up to
@@ -93,8 +105,10 @@ pub fn sign_pdf(base: &[u8], password: Option<&str>, opts: &SignOptions, signer:
     if !is_pdf_date(&opts.signing_time) {
         return Err("BAD_SIGNING_TIME".into());
     }
-    let mut base = base.to_vec();
-    super::load::strip_trailing_junk(&mut base);
+    if base.len() > u32::MAX as usize {
+        return Err("FILE_TOO_LARGE".into());
+    }
+    let base = without_trailing_junk(base).into_owned();
     let mut doc = open(&base, password)?;
     let state = doc.encryption_state.clone();
     let (prev, prev_is_stream) = last_xref(&base)?;
@@ -191,7 +205,7 @@ pub fn sign_pdf(base: &[u8], password: Option<&str>, opts: &SignOptions, signer:
             lopdf::encryption::encrypt_object(state, *id, &mut obj).map_err(|e| e.to_string())?;
         }
         offsets.push((*id, out.len()));
-        write!(out, "{} {} obj\n", id.0, id.1).map_err(|e| e.to_string())?;
+        writeln!(out, "{} {} obj", id.0, id.1).map_err(|e| e.to_string())?;
         write_object(&mut out, &obj);
         if *id == sig_id {
             // /Contents, never encrypted, last
@@ -234,7 +248,7 @@ pub fn sign_pdf(base: &[u8], password: Option<&str>, opts: &SignOptions, signer:
         trailer.set("W", vec![1.into(), 4.into(), 2.into()]);
         trailer.set("Index", index.into_iter().map(Object::Integer).collect::<Vec<_>>());
         let stream = Stream::new(trailer, data);
-        write!(out, "{xref_id} 0 obj\n").map_err(|e| e.to_string())?;
+        writeln!(out, "{xref_id} 0 obj").map_err(|e| e.to_string())?;
         write_object(&mut out, &Object::Stream(stream));
         out.extend_from_slice(b"\nendobj\n");
     } else {
@@ -243,7 +257,7 @@ pub fn sign_pdf(base: &[u8], password: Option<&str>, opts: &SignOptions, signer:
         let (index, rows) = xref_rows(&offsets);
         let mut row = rows.into_iter();
         for pair in index.chunks(2) {
-            write!(out, "{} {}\n", pair[0], pair[1]).map_err(|e| e.to_string())?;
+            writeln!(out, "{} {}", pair[0], pair[1]).map_err(|e| e.to_string())?;
             for (_, off, gen) in row.by_ref().take(pair[1] as usize) {
                 write!(out, "{off:010} {gen:05} n\r\n").map_err(|e| e.to_string())?;
             }
@@ -280,9 +294,8 @@ pub fn sign_pdf(base: &[u8], password: Option<&str>, opts: &SignOptions, signer:
 
 /// The signatures of `bytes` (a whole PDF file), in the order of their fields.
 pub fn find_signatures(bytes: &[u8], password: Option<&str>) -> Result<Vec<FoundSignature>, String> {
-    let mut bytes = bytes.to_vec();
-    super::load::strip_trailing_junk(&mut bytes);
-    let doc = open(&bytes, password)?;
+    // Ranges are read on the file as it is; lopdf gets it without trailing junk.
+    let doc = open(&without_trailing_junk(bytes), password)?;
     let Ok(catalog) = doc.catalog() else { return Ok(Vec::new()) };
     let form = match catalog.get(b"AcroForm") {
         Ok(Object::Reference(id)) => doc.get_dictionary(*id).ok(),
@@ -318,7 +331,7 @@ pub fn find_signatures(bytes: &[u8], password: Option<&str>) -> Result<Vec<Found
             continue;
         }
         let Ok(v) = d.get(b"V").map(|v| deref(&doc, v)).and_then(Object::as_dict) else { continue };
-        found.push(read_signature(&bytes, name, v));
+        found.push(read_signature(bytes, name, v));
     }
     Ok(found)
 }
@@ -328,23 +341,46 @@ fn read_signature(bytes: &[u8], field: String, v: &Dictionary) -> FoundSignature
     let text = |k: &[u8]| v.get(k).ok().and_then(|o| o.as_str().ok()).and_then(super::writer::pdf_text_to_string);
     let sub_filter = v.get(b"SubFilter").and_then(Object::as_name).map(|n| String::from_utf8_lossy(n).into_owned()).unwrap_or_default();
     let range: Vec<i64> = v.get(b"ByteRange").and_then(Object::as_array).map(|a| a.iter().filter_map(|o| o.as_i64().ok()).collect()).unwrap_or_default();
-    let mut f = FoundSignature { field, sub_filter, name: text(b"Name"), time: text(b"M"), cms: Vec::new(), signed_data: Vec::new(), well_formed: false, covers_whole_file: false };
-    let len = bytes.len() as i64;
-    let [s0, l0, s1, l1] = range.as_slice() else { return f };
-    if *s0 != 0 || *l0 < 2 || *s1 <= *l0 + 1 || *l1 < 0 || s1 + l1 > len {
+    let mut f = FoundSignature { field, sub_filter, name: text(b"Name"), time: text(b"M"), cms: Vec::new(), covered: [0..0, 0..0], well_formed: false, covers_whole_file: false };
+    // From the start, around `/Contents` (`<…>`, at least `<>`), inside the file
+    let Some((a, b, end)) = (|| {
+        let [s0, l0, s1, l1] = range.as_slice() else { return None };
+        let [s0, a, b, l1] = [*s0, *l0, *s1, *l1].map(|n| usize::try_from(n).ok());
+        let (a, b, l1) = (a?, b?, l1?);
+        let end = b.checked_add(l1)?;
+        (s0? == 0 && a >= 2 && b >= a.checked_add(2)? && end <= bytes.len()).then_some((a, b, end))
+    })() else {
         return f;
-    }
-    let (a, b, end) = (*l0 as usize, *s1 as usize, (s1 + l1) as usize);
+    };
     if bytes[a] != b'<' || bytes[b - 1] != b'>' {
         return f;
     }
     let hex: Vec<u8> = bytes[a + 1..b - 1].iter().copied().filter(|c| !c.is_ascii_whitespace()).collect();
     let Some(cms) = decode_hex(&hex) else { return f };
     f.cms = der_trim(&cms).to_vec();
-    f.signed_data = [&bytes[..a], &bytes[b..end]].concat();
+    f.covered = [0..a, b..end];
     f.well_formed = true;
     f.covers_whole_file = bytes[end..].iter().all(u8::is_ascii_whitespace);
     f
+}
+
+/// `bytes` without what follows its last `%%EOF` when that is junk (see
+/// [`super::load::strip_trailing_junk`]), but keeping the end of line after
+/// `%%EOF`: a signature made by another tool may cover it.
+fn without_trailing_junk(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    let mut copy = bytes.to_vec();
+    super::load::strip_trailing_junk(&mut copy);
+    if copy.len() == bytes.len() && copy == bytes {
+        return std::borrow::Cow::Borrowed(bytes);
+    }
+    // Cut after %%EOF (at copy.len() - 1) and the end of line that follows it
+    let eof_end = copy.len() - 1;
+    let eol = bytes[eof_end..].iter().take(2).take_while(|c| **c == b'\r' || **c == b'\n').count();
+    let mut kept = bytes[..eof_end + eol].to_vec();
+    if eol == 0 {
+        kept.push(b'\n');
+    }
+    std::borrow::Cow::Owned(kept)
 }
 
 /// `bytes` opened with `password` (None: the file opens without one), or
@@ -422,8 +458,7 @@ fn encrypt_ref(bytes: &[u8], xref: usize) -> Option<Object> {
     let end = find(tail, b"startxref").unwrap_or(tail.len());
     let end = find(&tail[..end], b"stream").unwrap_or(end);
     let at = find(&tail[..end], b"/Encrypt")? + 8;
-    let nums: Vec<u32> = std::str::from_utf8(&tail[at..end])
-        .ok()?
+    let nums: Vec<u32> = String::from_utf8_lossy(&tail[at..end])
         .split(|c: char| c.is_ascii_whitespace())
         .filter(|s| !s.is_empty())
         .take(3)
@@ -468,7 +503,8 @@ fn real(v: f64) -> Object {
 
 /// A PDF date: `D:` and at least the year, then only digits, `+-Z'`.
 fn is_pdf_date(s: &str) -> bool {
-    s.len() >= 6 && s.starts_with("D:") && s[2..6].bytes().all(|c| c.is_ascii_digit()) && s[2..].bytes().all(|c| c.is_ascii_digit() || b"+-Z'".contains(&c))
+    let b = s.as_bytes();
+    b.len() >= 6 && b.starts_with(b"D:") && b[2..6].iter().all(u8::is_ascii_digit) && b[2..].iter().all(|c| c.is_ascii_digit() || b"+-Z'".contains(c))
 }
 
 fn decode_hex(hex: &[u8]) -> Option<Vec<u8>> {
@@ -818,7 +854,7 @@ pub(crate) mod tests {
         assert_eq!(f.name.as_deref(), Some("Ada Lovelace"));
         assert_eq!(f.time.as_deref(), Some("D:20261216120000+01'00'"));
         assert_eq!(f.cms, FakeSigner::token(&s1.seen), "the CMS, its padding cut");
-        assert_eq!(f.signed_data, s1.seen);
+        assert_eq!(f.signed_data(&once), s1.seen);
         assert!(f.well_formed && f.covers_whole_file);
 
         // Signed again: two signatures, the first no longer covers the whole file
@@ -826,7 +862,7 @@ pub(crate) mod tests {
         let found = find_signatures(&twice, None).unwrap();
         assert_eq!(found.iter().map(|f| f.field.as_str()).collect::<Vec<_>>(), ["Signature1", "Signature2"]);
         assert!(!found[0].covers_whole_file && found[0].well_formed);
-        assert_eq!(found[0].signed_data, s1.seen, "the first still covers the bytes it signed");
+        assert_eq!(found[0].signed_data(&twice), s1.seen, "the first still covers the bytes it signed");
         assert!(found[1].covers_whole_file);
 
         // A file without signatures has none
@@ -841,8 +877,75 @@ pub(crate) mod tests {
         let at = out.windows(6).position(|w| w == b"PAGE 1").unwrap();
         out[at + 5] = b'7';
         let found = find_signatures(&out, None).unwrap();
-        assert_ne!(found[0].signed_data, s.seen);
-        assert_ne!(FakeSigner::token(&found[0].signed_data), found[0].cms, "the digest no longer matches");
+        assert_ne!(found[0].signed_data(&out), s.seen);
+        assert_ne!(FakeSigner::token(&found[0].signed_data(&out)), found[0].cms, "the digest no longer matches");
+    }
+
+    /// `bytes` with its first `/ByteRange` rewritten to `range`, in place (same length).
+    fn set_byte_range(bytes: &mut [u8], range: &str) {
+        // The array and the spaces that pad it
+        let at = bytes.windows(12).position(|w| w == b"/ByteRange [").unwrap() + 11;
+        let mut end = at + bytes[at..].iter().position(|&c| c == b']').unwrap() + 1;
+        while bytes[end] == b' ' {
+            end += 1;
+        }
+        let text = format!("[{range}]");
+        assert!(text.len() <= end - at, "room for {range}");
+        let text = format!("{text:<width$}", width = end - at);
+        bytes[at..end].copy_from_slice(text.as_bytes());
+    }
+
+    #[test]
+    fn a_hostile_byte_range_is_not_well_formed() {
+        let signed = sign_pdf(&sample_pdf(1, false, false), None, &opts(None), &mut FakeSigner::new()).unwrap();
+        for range in ["0 2 9223372036854775807 1", "0 9223372036854775807 2 1", "0 -5 10 10", "0 99999999999 0 0"] {
+            let mut bad = signed.clone();
+            set_byte_range(&mut bad, range);
+            let found = find_signatures(&bad, None).unwrap();
+            assert!(!found[0].well_formed, "{range}");
+        }
+    }
+
+    #[test]
+    fn what_follows_the_last_eof_is_not_cut_from_what_a_signature_covers() {
+        // Signed by another tool through "%%EOF\r\n", then junk appended (NULs)
+        let mut file = sign_pdf(&sample_pdf(1, false, false), None, &opts(None), &mut FakeSigner::new()).unwrap();
+        assert_eq!(file.pop(), Some(b'\n'));
+        file.extend_from_slice(b"\r\n");
+        let range: Vec<i64> = {
+            let at = file.windows(12).position(|w| w == b"/ByteRange [").unwrap() + 12;
+            let end = at + file[at..].iter().position(|&c| c == b']').unwrap();
+            std::str::from_utf8(&file[at..end]).unwrap().split_whitespace().map(|n| n.parse().unwrap()).collect()
+        };
+        let covered = format!("0 {} {} {}", range[1], range[2], file.len() as i64 - range[2]);
+        set_byte_range(&mut file, &covered);
+        let expected = [&file[..range[1] as usize], &file[range[2] as usize..]].concat();
+        file.extend_from_slice(b"\0\0junk");
+        let found = find_signatures(&file, None).unwrap();
+        assert!(found[0].well_formed, "the range still fits the file");
+        assert_eq!(found[0].signed_data(&file), expected, "the covered bytes as they are in the file");
+
+        // Signed again: the bytes through "%%EOF\r\n" are kept as they are
+        let kept = file.len() - b"\0\0junk".len();
+        let twice = sign_pdf(&file, None, &opts(None), &mut FakeSigner::new()).unwrap();
+        assert_eq!(&twice[..kept], &file[..kept]);
+        let found = find_signatures(&twice, None).unwrap();
+        assert_eq!(found[0].signed_data(&twice), expected, "the first signature still covers the same bytes");
+        assert!(found[1].covers_whole_file);
+    }
+
+    #[test]
+    fn the_encrypt_reference_is_read_before_binary_strings() {
+        let trailer = b"trailer\n<< /Size 9 /Root 1 0 R /Encrypt 7 0 R /ID [(\xff\xfe\x80) (\x01\x02)] >>\nstartxref\n0\n%%EOF\n";
+        assert_eq!(encrypt_ref(trailer, 0), Some(Object::Reference((7, 0))));
+    }
+
+    #[test]
+    fn a_signing_time_with_other_characters_is_refused() {
+        for bad in ["D:200é", "D:é", "20261216", "D:2026x"] {
+            assert!(!is_pdf_date(bad), "{bad}");
+        }
+        assert!(is_pdf_date("D:20261216120000+01'00'"));
     }
 
     #[test]
@@ -859,7 +962,7 @@ pub(crate) mod tests {
             assert!(info.encrypted, "{name}: still encrypted");
             assert_eq!(info.needs_password, !password.is_empty(), "{name}");
             if !password.is_empty() {
-                assert!(Document::load_mem(&out).map(|d| d.extract_text(&[1]).unwrap_or_default().contains("page 1")).unwrap_or(false) == false, "{name}: no reading without the password");
+                assert!(!Document::load_mem(&out).map(|d| d.extract_text(&[1]).unwrap_or_default().contains("page 1")).unwrap_or(false), "{name}: no reading without the password");
             }
             let doc = Document::load_mem_with_password(&out, password).unwrap();
             assert!(doc.extract_text(&[1]).unwrap().contains("page 1"), "{name}");
