@@ -110,3 +110,16 @@ jobs:
         env:
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
         run: ./scripts/winget/winget-update.ps1 -Version "${{ steps.version.outputs.version }}"
+
+      # Chocolatey (pdf-rider): build the package from the release's portable exe and push it
+      # to the Community Repository, where it goes through moderation. Not for a pre-release;
+      # does nothing without the CHOCOLATEY_API_KEY secret; non-blocking, the GitHub release is
+      # already out (retry: "Update Chocolatey").
+      - name: Submit the new version to Chocolatey
+        if: steps.prerelease.outputs.is_prerelease != 'true'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./scripts/chocolatey/choco-pack.ps1 -Version "${{ steps.version.outputs.version }}" -OutputDirectory "$env:RUNNER_TEMP\choco" -Push

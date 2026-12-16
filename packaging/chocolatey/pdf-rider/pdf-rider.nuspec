@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>pdf-rider</id>
+    <version>1.1.0</version>
+    <packageSourceUrl>https://github.com/pleymor/Pdf-Rider/tree/main/packaging/chocolatey</packageSourceUrl>
+    <owners>pleymor</owners>
+    <title>PDF Rider</title>
+    <authors>pleymor</authors>
+    <projectUrl>https://github.com/pleymor/Pdf-Rider</projectUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/pleymor/Pdf-Rider@v1.1.0/src-tauri/icons/128x128.png</iconUrl>
+    <copyright>Copyright (c) 2026 pleymor</copyright>
+    <licenseUrl>https://github.com/pleymor/Pdf-Rider/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectSourceUrl>https://github.com/pleymor/Pdf-Rider/tree/main</projectSourceUrl>
+    <docsUrl>https://github.com/pleymor/Pdf-Rider#readme</docsUrl>
+    <bugTrackerUrl>https://github.com/pleymor/Pdf-Rider/issues</bugTrackerUrl>
+    <tags>pdf pdf-reader pdf-viewer annotate sign ocr forms portable foss</tags>
+    <summary>A fast, lightweight, open-source PDF reader for Windows.</summary>
+    <description><![CDATA[PDF Rider reads, annotates, signs and prints PDF documents, fills forms, merges and compresses files and turns scans into text (OCR), offline, with no account and no telemetry. Free and open source (MIT). Documents open in tabs, two of them side by side.
+
+## Features
+
+- Annotations: text, rectangles and circles, re-editable after saving; flatten into a copy
+- Signatures: draw one or insert an image, place it on the page
+- Forms: fill text fields, checkboxes and radio buttons, and save them
+- Merge, split and compress PDFs; manage pages
+- Text recognition (OCR) of scanned documents with Windows' own OCR, on the PC; clean up a scan
+- Print with a preview, also from the command line: `pdf-rider --print file.pdf`
+- Settings > *Set as default* makes it the app for .pdf files of your user
+
+## Limits
+
+- Windows only (Windows 10 or 11, x64)
+- It does not edit the existing text of a PDF
+- Text recognized in scripts other than Western European ones is not kept when saving yet
+- Signatures are drawn or inserted images, not qualified electronic signatures (eIDAS)
+- It needs Microsoft Edge WebView2, part of Windows 11 and of up-to-date Windows 10
+
+## Package notes
+
+This package is maintained by the author of PDF Rider and contains the portable executable of the GitHub release, renamed `pdf-rider.exe`. It adds the `pdf-rider` command and a *PDF Rider* Start Menu shortcut. Uninstalling it removes both, and the .pdf association if it was made from this package. The executable is not code-signed yet, so Windows SmartScreen may warn the first time it runs.
+]]></description>
+    <releaseNotes>https://github.com/pleymor/Pdf-Rider/releases/tag/v1.1.0</releaseNotes>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

@@ -1,0 +1,27 @@
+VERIFICATION
+Verification is intended to assist the Chocolatey moderators and community
+in verifying that this package's contents are trustworthy.
+
+This package is published by the author of PDF Rider (pleymor), who builds and
+releases the software on GitHub under the MIT license (LICENSE.txt), which
+allows its redistribution.
+
+pdf-rider.exe is the portable executable of the GitHub release v1.1.0, renamed:
+
+  https://github.com/pleymor/Pdf-Rider/releases/tag/v1.1.0
+  https://github.com/pleymor/Pdf-Rider/releases/download/v1.1.0/pdf-rider-portable-1.1.0-win-x64.exe
+
+To verify it:
+
+  1. Download the file above.
+  2. Compute its SHA256, for example with
+       Get-FileHash pdf-rider-portable-1.1.0-win-x64.exe -Algorithm SHA256
+     or
+       checksum -t sha256 -f pdf-rider-portable-1.1.0-win-x64.exe
+  3. Compare it with the SHA256 of tools\pdf-rider.exe in this package, and with
+     the digest GitHub shows for the asset on the release page:
+
+  SHA256: 27910AAA4918C45B7EEB3299EBC219C51C1A1891975AC9DDD85F059287980FB1
+
+The executable is built from the tagged source by the repository's release
+workflow (.github/workflows/release.yml) on GitHub Actions.

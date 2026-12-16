@@ -1,0 +1,31 @@
+name: Update Chocolatey
+
+# Re-run the Chocolatey submission of a published release, e.g. when the step of
+# "Bump & Release" failed or was skipped. Needs the CHOCOLATEY_API_KEY secret.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Released version, without the v (e.g. 1.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  chocolatey:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Submit the version to Chocolatey
+        shell: pwsh
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Not a version: $env:VERSION" }
+          ./scripts/chocolatey/choco-pack.ps1 -Version $env:VERSION -OutputDirectory "$env:RUNNER_TEMP\choco" -Push
