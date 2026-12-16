@@ -1097,13 +1097,13 @@ async function unlockedPath(tab: DocTab, kind: string, of: string): Promise<stri
  * (reported).
  */
 async function unlockIfProtected(tab: DocTab, path: string, knownPassword?: string): Promise<string | null> {
-  let info: LockInfo;
+  let info: LockInfo | null;
   try {
     info = await pdfLockInfo(path);
   } catch {
-    return path; // browser preview, or not readable here: the viewer tells
+    return path; // not readable here: the viewer tells
   }
-  if (!info.encrypted) return path;
+  if (!info?.encrypted) return path; // (no answer: the browser preview)
   const t = tr();
   const name = fileNameOf(path);
   const out = await unlockedPath(tab, "open", path);
