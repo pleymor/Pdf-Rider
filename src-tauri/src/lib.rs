@@ -1,4 +1,6 @@
 mod app_windows;
+#[cfg(windows)]
+pub mod certsign_win;
 mod commands;
 mod menu_theme;
 pub mod ocr;
