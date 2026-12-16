@@ -35,6 +35,21 @@ both. Adding an interface language means adding it in the three places, with its
 | `screenshotCaptions` | Screenshot captions | one per screenshot, in the order of `store.json`; 200 characters |
 | `trailerTitle` | Trailer title | 255 characters |
 
+### What the texts claim
+
+Every language starts its short description and its description with "Free and open source."
+(the app is MIT-licensed), and ends its description with a "Good to know" paragraph that keeps
+the claims honest: Windows only; it adds text, shapes, signatures and form values but does not
+edit a PDF's existing text; a drawn signature is not a qualified electronic signature (eIDAS);
+OCR text outside the Western European alphabets (Windows-1252: Cyrillic, Arabic, Asian and
+Indic scripts, Turkish ğ, Vietnamese ư…) is selectable but not yet kept when saving
+(`src-tauri/src/pdf/ocr_text.rs`). Change that paragraph in the 20 languages when one of these
+limits goes away. Search terms describe what the app does: no "PDF editor", since it does not
+edit existing text.
+
+Screenshots are in the order that sells best: signature, OCR of a scan and scan clean-up
+first. The file names carry that order; `store.json` and every `screenshotCaptions` follow it.
+
 "What's new" (1500 characters) is not in these files: it comes from the release notes of the
 tag being published (GitHub release body). The Markdown is turned into plain text (bullets
 `•`, no `by @user in <PR>`, no conventional-commit prefix, no "Full Changelog"). A language

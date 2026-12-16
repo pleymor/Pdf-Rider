@@ -23,8 +23,8 @@ if (!rawDir || !listingDir) { console.error("usage: compose.mjs <raw-dir> <listi
 const store = JSON.parse(readFileSync(join(listingDir, "store.json"), "utf8"));
 /** Raw capture behind each Store screenshot, by its file name in store.json. */
 const RAW = {
-  "01-tabs-light.png": "tabs-light", "02-split-dark.png": "split-dark", "03-annotate-light.png": "annotate-light",
-  "04-sign-dark.png": "sign-dark", "05-ocr-light.png": "ocr-light", "06-clean-dark.png": "clean-dark",
+  "01-sign-dark.png": "sign-dark", "02-ocr-light.png": "ocr-light", "03-clean-dark.png": "clean-dark",
+  "04-tabs-light.png": "tabs-light", "05-split-dark.png": "split-dark", "06-annotate-light.png": "annotate-light",
   "07-print-light.png": "print-light", "08-merge-dark.png": "merge-dark", "09-compress-light.png": "compress-light",
   "10-slideshow-dark.png": "slideshow-dark",
 };

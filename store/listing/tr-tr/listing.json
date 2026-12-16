@@ -1,8 +1,8 @@
 {
   "title": "PDF Rider",
-  "shortDescription": "PDF’lerinizi bilgisayarınızda sekmelerde veya yan yana okuyun, notlandırın, imzalayın, birleştirin, sıkıştırın ve yazdırın. Taramaları Windows’un kendi OCR’ıyla metne dönüştürün. Açık veya koyu tema, 20 dil. Hesap gerekmez.",
+  "shortDescription": "Ücretsiz ve açık kaynak. PDF’lerinizi bilgisayarınızda sekmelerde veya yan yana okuyun, notlandırın, imzalayın, birleştirin, sıkıştırın ve yazdırın. Taramaları Windows’un kendi OCR’ıyla metne dönüştürün. Açık veya koyu tema, 20 dil. Hesap gerekmez.",
   "description": [
-    "PDF Rider, Windows için hızlı ve hafif bir PDF okuyucudur: PDF’lerinizi doğrudan bilgisayarınızda okuyun, notlandırın, imzalayın, doldurun, birleştirin, bölün, sıkıştırın, yazdırın ve taramaları metne dönüştürün. Hesap yok, abonelik yok, telemetri yok: dosyalarınız sizde kalır.",
+    "Ücretsiz ve açık kaynak. PDF Rider, Windows için hızlı ve hafif bir PDF okuyucudur: PDF’lerinizi doğrudan bilgisayarınızda okuyun, notlandırın, imzalayın, doldurun, birleştirin, bölün, sıkıştırın, yazdırın ve taramaları metne dönüştürün. Hesap yok, abonelik yok, telemetri yok: dosyalarınız sizde kalır.",
     "",
     "Okuma: her yakınlaştırma düzeyinde net sayfalar (PDF.js ile işleme), uzun belgelerde ve taramalarda bile akıcı kaydırma, genişliğe veya yüksekliğe sığdırma, döndürme ve klavyeyle gezinme. Açmak için bir PDF’yi pencereye bırakmanız yeterli.",
     "",
@@ -32,7 +32,9 @@
     "",
     "Menüler dahil açık, koyu veya otomatik tema (Windows’u izler). Her araca tek tıkla ulaşılan araç çubuğu, belgenin yanında açılan yan paneller, küçük bir pencerede de kullanılabilen her görünüm, her şey klavyeden; ekran okuyucu etiketleri ve yüksek karşıtlık desteğiyle.",
     "",
-    "Çok dilli: arayüz Türkçe, İngilizce ve Fransızca dahil 20 dil konuşuyor. Ayarlar’daki Dil seçeneği arayüzü anında değiştirir, yeniden başlatmaya gerek yok."
+    "Çok dilli: arayüz Türkçe, İngilizce ve Fransızca dahil 20 dil konuşuyor. Ayarlar’daki Dil seçeneği arayüzü anında değiştirir, yeniden başlatmaya gerek yok.",
+    "",
+    "Bilmekte yarar var: PDF Rider yalnızca Windows’ta çalışır. PDF’ye metin, şekil, imza ve form değerleri ekler, ancak PDF’de zaten bulunan metni düzenlemez. Çizilen imza nitelikli elektronik imza (eIDAS) değildir. Batı Avrupa alfabeleri dışında tanınan metin (ş, ğ, ı gibi Türkçe harfler dahil) seçilip kopyalanabilir, ancak kaydederken henüz dosyada tutulmaz. Kaynak kodu MIT lisansıyla GitHub’da."
   ],
   "features": [
     "Her yakınlaştırmada net okuma, genişliğe veya yüksekliğe sığdırma, döndürme",
@@ -53,7 +55,7 @@
     "Dosya Gezgini’nden yazdırma: bir veya birkaç PDF’ye sağ tıklayın, Yazdır",
     "Elle veya kendiliğinden ilerleyen tam ekran slayt gösterisi",
     "Açık, koyu veya otomatik tema; her şey klavyeden, ekran okuyucu, yüksek karşıtlık",
-    "Hesap yok, abonelik yok, telemetri yok: dosyalarınız bilgisayarınızda kalır",
+    "Ücretsiz ve açık kaynak; hesap yok, abonelik yok, telemetri yok: dosyalarınız bilgisayarınızda kalır",
     "Türkçe, İngilizce, Fransızca dahil 20 dilde arayüz, Ayarlar’dan değişir"
   ],
   "keywords": [
@@ -66,12 +68,12 @@
     "PDF açma"
   ],
   "screenshotCaptions": [
-    "Tüm PDF’leriniz tek pencerede. Her dosya bir sekmede açılır; ister parlak açık temada ister sakin koyu temada.",
-    "Yan yana. İki belge yan yana, her birinin kendi yakınlaştırması, sayfası ve kaydırması var.",
-    "Tarzınızla karalayın. Kutular, daireler ve metin doğrudan sayfada, sonradan da düzenlenebilir.",
     "İmzala, bitti. Hat kalemi, geniş bir alan ve her boyutta net kalan bir imza.",
     "Taramalar metne dönüşür. Windows’un kendi OCR’ı onları bilgisayarınızda okur: metni seçin, kopyalayın veya dışa aktarın.",
     "Taramayı temizleyin. Düz sayfalar, beyaz kâğıt, leke yok: aynı düzende, okunaklı yeni bir kopya.",
+    "Tüm PDF’leriniz tek pencerede. Her dosya bir sekmede açılır; ister parlak açık temada ister sakin koyu temada.",
+    "Yan yana. İki belge yan yana, her birinin kendi yakınlaştırması, sayfası ve kaydırması var.",
+    "Tarzınızla karalayın. Kutular, daireler ve metin doğrudan sayfada, sonradan da düzenlenebilir.",
     "Önizleyin, sonra yazdırın. Notlar, imzalar ve doldurulmuş formlar da yazdırılır. Ya da Gezgin’de PDF’lere sağ tıklayın, Yazdır.",
     "Bırak. Birleştir. Bitti! Birkaç PDF’yi pencereye bırakın, tek dosya olsun.",
     "Daha hafif dosyalar. Üç hazır ayar bir PDF’yi küçültüp kopyasını oluşturur; asıl dosya olduğu gibi kalır.",

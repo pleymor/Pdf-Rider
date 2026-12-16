@@ -1,8 +1,8 @@
 {
   "title": "PDF Rider",
-  "shortDescription": "Soma, ongeza maelezo, saini, unganisha, bana na uchapishe PDF zako kwenye PC yako, kwenye vichupo au kando kwa kando. Geuza skani kuwa maandishi kwa OCR ya Windows yenyewe. Mandhari angavu au ya giza, lugha 20. Bila akaunti.",
+  "shortDescription": "Bure na chanzo huria. Soma, ongeza maelezo, saini, unganisha, bana na uchapishe PDF zako kwenye PC yako, kwenye vichupo au kando kwa kando. Geuza skani kuwa maandishi kwa OCR ya Windows yenyewe. Mandhari angavu au ya giza, lugha 20. Bila akaunti.",
   "description": [
-    "PDF Rider ni kisomaji cha PDF chepesi na cha haraka kwa Windows: soma, ongeza maelezo, saini, jaza, unganisha, gawanya, bana na uchapishe PDF zako, na ugeuze skani kuwa maandishi, moja kwa moja kwenye PC yako. Bila akaunti, bila usajili wa kulipia, bila telemetria: faili zako zinabaki kwako.",
+    "Bure na chanzo huria. PDF Rider ni kisomaji cha PDF chepesi na cha haraka kwa Windows: soma, ongeza maelezo, saini, jaza, unganisha, gawanya, bana na uchapishe PDF zako, na ugeuze skani kuwa maandishi, moja kwa moja kwenye PC yako. Bila akaunti, bila usajili wa kulipia, bila telemetria: faili zako zinabaki kwako.",
     "",
     "Soma: kurasa safi katika kiwango chochote cha ukuzaji (zinaonyeshwa kwa PDF.js), usogezaji laini, hata kwenye hati ndefu na skani, kuoanisha upana au urefu, kuzungusha na kusogea kwa kibodi. Buruta PDF hadi kwenye dirisha ili kuifungua.",
     "",
@@ -32,7 +32,9 @@
     "",
     "Mandhari angavu, ya giza au otomatiki (inafuata Windows), pamoja na menyu. Upau wa zana wenye kila zana kwa mbofyo mmoja, paneli za pembeni karibu na hati, kila mwonekano unatumika hata kwenye dirisha dogo, kila kitu kwa kibodi, pamoja na lebo za visoma skrini na usaidizi wa utofautishaji wa juu.",
     "",
-    "Lugha nyingi: kiolesura kinapatikana kwa lugha 20, zikiwemo Kiswahili, Kiingereza na Kifaransa. Chaguo la Lugha katika Mipangilio hukibadilisha papo hapo, bila kuwasha upya."
+    "Lugha nyingi: kiolesura kinapatikana kwa lugha 20, zikiwemo Kiswahili, Kiingereza na Kifaransa. Chaguo la Lugha katika Mipangilio hukibadilisha papo hapo, bila kuwasha upya.",
+    "",
+    "Ni vyema kujua: PDF Rider inafanya kazi kwenye Windows pekee. Inaongeza maandishi, maumbo, sahihi na majibu ya fomu kwenye PDF, lakini haihariri maandishi yaliyomo tayari. Sahihi iliyochorwa si sahihi ya kielektroniki iliyoidhinishwa (eIDAS). Maandishi yaliyotambuliwa nje ya alfabeti za Ulaya Magharibi (Kisiriliki, Kiarabu, hati za Asia, herufi kama ğ ya Kituruki au ư ya Kivietinamu) yanaweza kuchaguliwa na kunakiliwa, lakini bado hayahifadhiwi kwenye faili. Msimbo chanzo uko GitHub chini ya leseni ya MIT."
   ],
   "features": [
     "Usomaji safi kwa ukuzaji wowote, oanisha upana au urefu, zungusha",
@@ -53,7 +55,7 @@
     "Chapisha kutoka File Explorer: bofya kulia PDF moja au kadhaa, Chapisha",
     "Onyesho la slaidi la skrini nzima, linasogea kwa mkono au kiotomatiki",
     "Mandhari angavu, ya giza au otomatiki; kila kitu kwa kibodi, visoma skrini, utofautishaji wa juu",
-    "Bila akaunti, bila usajili, bila telemetria: faili zako zinabaki kwenye PC yako",
+    "Bure na chanzo huria, bila akaunti, bila usajili, bila telemetria: faili zako zinabaki kwenye PC yako",
     "Kiolesura kwa lugha 20, zikiwemo Kiswahili, hubadilishwa katika Mipangilio"
   ],
   "keywords": [
@@ -66,12 +68,12 @@
     "merge PDF"
   ],
   "screenshotCaptions": [
-    "PDF zako zote, dirisha moja. Kila faili hufunguka kwenye kichupo, kwa mandhari angavu yenye mwanga au ya giza tulivu.",
-    "Kando kwa kando. Hati mbili jirani, kila moja na ukuzaji, ukurasa na usogezaji wake.",
-    "Chora kwa mtindo. Visanduku, miduara na maandishi moja kwa moja kwenye ukurasa, yanayoweza kuhaririwa baadaye.",
     "Saini. Imekamilika. Kalamu ya kaligrafia, eneo kubwa, saini inayobaki safi kwa ukubwa wowote.",
     "Skani zinakuwa maandishi. OCR ya Windows yenyewe huzisoma kwenye PC yako: chagua, nakili au hamisha maandishi.",
     "Safisha skani. Kurasa zilizonyooka, karatasi nyeupe, bila madoa: nakala mpya inayosomeka, mpangilio uleule.",
+    "PDF zako zote, dirisha moja. Kila faili hufunguka kwenye kichupo, kwa mandhari angavu yenye mwanga au ya giza tulivu.",
+    "Kando kwa kando. Hati mbili jirani, kila moja na ukuzaji, ukurasa na usogezaji wake.",
+    "Chora kwa mtindo. Visanduku, miduara na maandishi moja kwa moja kwenye ukurasa, yanayoweza kuhaririwa baadaye.",
     "Tazama kwanza, kisha chapisha. Maelezo, saini na fomu zilizojazwa huchapishwa pia. Au bofya kulia PDF kwenye Explorer, Chapisha.",
     "Buruta. Unganisha. Tayari! Dondosha PDF kadhaa kwenye dirisha nazo zinakuwa moja.",
     "Faili nyepesi. Mipangilio mitatu hubana PDF kuwa nakala; faili ya asili inabaki ilivyo.",

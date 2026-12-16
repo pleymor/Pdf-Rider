@@ -1,8 +1,8 @@
 {
   "title": "PDF Rider",
-  "shortDescription": "Baca, anotasi, tanda tangani, gabungkan, kompres, dan cetak PDF di PC Anda, dalam tab atau berdampingan. Ubah hasil pindaian menjadi teks dengan OCR bawaan Windows. Tema terang atau gelap, 20 bahasa. Tanpa akun.",
+  "shortDescription": "Gratis dan sumber terbuka. Baca, anotasi, tanda tangani, gabungkan, kompres, dan cetak PDF di PC Anda, dalam tab atau berdampingan. Ubah hasil pindaian menjadi teks dengan OCR bawaan Windows. Tema terang atau gelap, 20 bahasa. Tanpa akun.",
   "description": [
-    "PDF Rider adalah pembaca PDF yang cepat dan ringan untuk Windows: baca, anotasi, tanda tangani, isi, gabungkan, pisahkan, kompres, dan cetak PDF Anda, serta ubah hasil pindaian menjadi teks, langsung di PC. Tanpa akun, tanpa langganan, tanpa telemetri: berkas Anda tetap di tangan Anda.",
+    "Gratis dan sumber terbuka. PDF Rider adalah pembaca PDF yang cepat dan ringan untuk Windows: baca, anotasi, tanda tangani, isi, gabungkan, pisahkan, kompres, dan cetak PDF Anda, serta ubah hasil pindaian menjadi teks, langsung di PC. Tanpa akun, tanpa langganan, tanpa telemetri: berkas Anda tetap di tangan Anda.",
     "",
     "Baca: halaman tajam di tingkat zoom berapa pun (dirender dengan PDF.js), gulir yang mulus, bahkan pada dokumen panjang dan hasil pindaian, sesuaikan lebar atau tinggi, rotasi, dan navigasi dengan keyboard. Seret PDF ke jendela untuk membukanya.",
     "",
@@ -32,7 +32,9 @@
     "",
     "Tema terang, gelap, atau otomatis (mengikuti Windows), termasuk menunya. Bilah alat dengan setiap alat hanya sekali klik, panel samping di sebelah dokumen, setiap tampilan tetap bisa dipakai di jendela kecil, semuanya bisa lewat keyboard, dengan label untuk pembaca layar dan dukungan kontras tinggi.",
     "",
-    "Multibahasa: antarmukanya tersedia dalam 20 bahasa, termasuk Bahasa Indonesia, Inggris, dan Prancis. Opsi Bahasa di Pengaturan langsung menggantinya, tanpa perlu memulai ulang."
+    "Multibahasa: antarmukanya tersedia dalam 20 bahasa, termasuk Bahasa Indonesia, Inggris, dan Prancis. Opsi Bahasa di Pengaturan langsung menggantinya, tanpa perlu memulai ulang.",
+    "",
+    "Perlu diketahui: PDF Rider hanya berjalan di Windows. Aplikasi ini menambahkan teks, bentuk, tanda tangan, dan isian formulir ke PDF, tetapi tidak menyunting teks yang sudah ada di dalamnya. Tanda tangan yang digambar bukan tanda tangan elektronik berkualifikasi (eIDAS). Teks hasil pengenalan di luar alfabet Eropa Barat (Sirilik, Arab, aksara Asia, huruf seperti ğ Turki atau ư Vietnam) dapat dipilih dan disalin, tetapi belum ikut tersimpan di berkas. Kode sumbernya ada di GitHub dengan lisensi MIT."
   ],
   "features": [
     "Baca dengan tajam di zoom berapa pun, sesuaikan lebar atau tinggi, rotasi",
@@ -53,7 +55,7 @@
     "Cetak dari File Explorer: klik kanan satu atau beberapa PDF, Cetak",
     "Slideshow layar penuh, maju secara manual atau otomatis",
     "Tema terang, gelap, atau otomatis; semua lewat keyboard, pembaca layar, kontras tinggi",
-    "Tanpa akun, tanpa langganan, tanpa telemetri: berkas Anda tetap di PC Anda",
+    "Gratis dan sumber terbuka, tanpa akun, tanpa langganan, tanpa telemetri: berkas Anda tetap di PC Anda",
     "Antarmuka dalam 20 bahasa, termasuk Bahasa Indonesia, diganti di Pengaturan"
   ],
   "keywords": [
@@ -66,12 +68,12 @@
     "PDF reader"
   ],
   "screenshotCaptions": [
-    "Semua PDF, satu jendela. Setiap berkas terbuka di tab, dengan tema terang yang cerah atau tema gelap yang tenang.",
-    "Berdampingan. Dua dokumen bersebelahan, masing-masing dengan zoom, halaman, dan guliran sendiri.",
-    "Coret-coret dengan gaya. Kotak, lingkaran, dan teks langsung di halaman, tetap bisa diedit nanti.",
     "Tanda tangan. Beres. Pena kaligrafi, bidang yang lega, tanda tangan yang tetap tajam di ukuran berapa pun.",
     "Pindaian jadi teks. OCR bawaan Windows membacanya di PC Anda: pilih, salin, atau ekspor teksnya.",
     "Bersihkan pindaian. Halaman lurus, kertas putih, tanpa bintik: salinan baru yang mudah dibaca, tata letak sama.",
+    "Semua PDF, satu jendela. Setiap berkas terbuka di tab, dengan tema terang yang cerah atau tema gelap yang tenang.",
+    "Berdampingan. Dua dokumen bersebelahan, masing-masing dengan zoom, halaman, dan guliran sendiri.",
+    "Coret-coret dengan gaya. Kotak, lingkaran, dan teks langsung di halaman, tetap bisa diedit nanti.",
     "Pratinjau, lalu cetak. Anotasi, tanda tangan, dan isian formulir ikut tercetak. Atau klik kanan PDF di Explorer, Cetak.",
     "Seret. Gabung. Jadi! Jatuhkan beberapa PDF ke jendela dan semuanya menjadi satu.",
     "Berkas lebih ringan. Tiga preset memperkecil PDF menjadi salinan; berkas asli tetap seperti semula.",

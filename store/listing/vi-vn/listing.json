@@ -1,8 +1,8 @@
 {
   "title": "PDF Rider",
-  "shortDescription": "Đọc, chú thích, ký, gộp, nén và in PDF ngay trên PC, theo thẻ hoặc song song. Chuyển bản quét thành văn bản bằng OCR có sẵn của Windows. Giao diện sáng hoặc tối, 20 ngôn ngữ. Không cần tài khoản.",
+  "shortDescription": "Miễn phí và mã nguồn mở. Đọc, chú thích, ký, gộp, nén và in PDF ngay trên PC, theo thẻ hoặc song song. Chuyển bản quét thành văn bản bằng OCR có sẵn của Windows. Giao diện sáng hoặc tối, 20 ngôn ngữ. Không cần tài khoản.",
   "description": [
-    "PDF Rider là trình đọc PDF nhanh và gọn nhẹ cho Windows: đọc, chú thích, ký, điền, gộp, tách, nén và in PDF, cũng như chuyển bản quét thành văn bản, ngay trên PC của bạn. Không tài khoản, không thuê bao, không thu thập dữ liệu: tệp của bạn luôn ở lại với bạn.",
+    "Miễn phí và mã nguồn mở. PDF Rider là trình đọc PDF nhanh và gọn nhẹ cho Windows: đọc, chú thích, ký, điền, gộp, tách, nén và in PDF, cũng như chuyển bản quét thành văn bản, ngay trên PC của bạn. Không tài khoản, không thuê bao, không thu thập dữ liệu: tệp của bạn luôn ở lại với bạn.",
     "",
     "Đọc: trang sắc nét ở mọi mức thu phóng (kết xuất bằng PDF.js), cuộn mượt, kể cả với tài liệu dài và bản quét, vừa chiều rộng hoặc chiều cao, xoay trang và điều hướng bằng bàn phím. Thả một PDF vào cửa sổ để mở ngay.",
     "",
@@ -32,7 +32,9 @@
     "",
     "Giao diện Sáng, Tối hoặc Tự động (theo Windows), áp dụng cả cho menu. Thanh công cụ đưa mọi công cụ đến trong một cú nhấp, các bảng bên mở ngay cạnh tài liệu, mọi chế độ xem đều dùng được trong cửa sổ nhỏ, mọi thao tác đều làm được bằng bàn phím, có nhãn cho trình đọc màn hình và hỗ trợ độ tương phản cao.",
     "",
-    "Đa ngôn ngữ: giao diện có 20 ngôn ngữ, trong đó có tiếng Việt, tiếng Anh và tiếng Pháp. Mục Ngôn ngữ trong Cài đặt đổi ngôn ngữ ngay lập tức, không cần khởi động lại."
+    "Đa ngôn ngữ: giao diện có 20 ngôn ngữ, trong đó có tiếng Việt, tiếng Anh và tiếng Pháp. Mục Ngôn ngữ trong Cài đặt đổi ngôn ngữ ngay lập tức, không cần khởi động lại.",
+    "",
+    "Cần biết: PDF Rider chỉ chạy trên Windows. Ứng dụng thêm văn bản, hình, chữ ký và giá trị biểu mẫu vào PDF, nhưng không sửa văn bản vốn có trong tệp. Chữ ký vẽ tay không phải là chữ ký điện tử đủ điều kiện (eIDAS). Văn bản nhận dạng được ngoài bảng chữ cái Tây Âu (trong đó có nhiều chữ cái tiếng Việt như ă, đ, ơ, ư) có thể chọn và sao chép, nhưng khi lưu thì chưa được giữ lại trong tệp. Mã nguồn có trên GitHub theo giấy phép MIT."
   ],
   "features": [
     "Đọc sắc nét ở mọi mức thu phóng, vừa chiều rộng hoặc chiều cao, xoay trang",
@@ -53,7 +55,7 @@
     "In từ File Explorer: nhấp chuột phải vào một hoặc nhiều PDF, chọn In",
     "Trình chiếu toàn màn hình, chuyển trang thủ công hoặc tự động",
     "Giao diện Sáng, Tối hoặc Tự động; mọi thao tác bằng bàn phím, trình đọc màn hình, tương phản cao",
-    "Không tài khoản, không thuê bao, không thu thập dữ liệu: tệp ở lại trên PC",
+    "Miễn phí, mã nguồn mở, không tài khoản, không thuê bao, không thu thập dữ liệu: tệp ở lại trên PC",
     "Giao diện 20 ngôn ngữ, có tiếng Việt, Anh, Pháp, đổi trong Cài đặt"
   ],
   "keywords": [
@@ -66,12 +68,12 @@
     "PDF reader"
   ],
   "screenshotCaptions": [
-    "Mọi PDF, một cửa sổ. Mỗi tệp mở trong một thẻ, với giao diện sáng tươi tắn hoặc giao diện tối dịu mắt.",
-    "Song song. Hai tài liệu cạnh nhau, mỗi tài liệu có mức thu phóng, trang và thanh cuộn riêng.",
-    "Ghi chú thật phong cách. Khung, hình tròn và chữ ngay trên trang, sau này vẫn sửa được.",
     "Ký một nét, xong ngay. Bút thư pháp, bảng ký lớn, chữ ký sắc nét ở mọi kích thước.",
     "Bản quét thành văn bản. OCR có sẵn của Windows đọc chúng ngay trên PC: chọn, sao chép hoặc xuất văn bản.",
     "Làm sạch bản quét. Trang thẳng, giấy trắng, hết đốm bẩn: một bản sao mới dễ đọc, bố cục như cũ.",
+    "Mọi PDF, một cửa sổ. Mỗi tệp mở trong một thẻ, với giao diện sáng tươi tắn hoặc giao diện tối dịu mắt.",
+    "Song song. Hai tài liệu cạnh nhau, mỗi tài liệu có mức thu phóng, trang và thanh cuộn riêng.",
+    "Ghi chú thật phong cách. Khung, hình tròn và chữ ngay trên trang, sau này vẫn sửa được.",
     "Xem trước rồi in. Chú thích, chữ ký và biểu mẫu đã điền cũng được in ra. Hoặc nhấp chuột phải vào PDF trong Explorer, chọn In.",
     "Thả. Gộp. Xong! Thả nhiều PDF vào cửa sổ, chúng hợp lại thành một.",
     "Tệp nhẹ hơn. Ba mức thiết lập thu nhỏ PDF thành một bản sao; bản gốc vẫn giữ nguyên.",
