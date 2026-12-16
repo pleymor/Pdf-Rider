@@ -15,9 +15,17 @@
 //! The password never leaves memory: it is not logged, stored or put in an
 //! error message.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
+use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
+use lopdf::{decode_text_string, Document, EncryptionState, EncryptionVersion, Object, Permissions, StringFormat};
+use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize};
+
+use crate::pdf::load::{load_document, read_pdf_bytes};
 
 /// The error a wrong password gives (the frontend asks again).
 pub const WRONG_PASSWORD: &str = "WRONG_PASSWORD";
@@ -51,38 +59,277 @@ pub struct Lock {
     pub password: String,
 }
 
-pub fn lock_info(_path: &Path) -> Result<LockInfo, String> {
-    Err("not implemented".into())
+pub fn lock_info(path: &Path) -> Result<LockInfo, String> {
+    let bytes = read_pdf_bytes(path).map_err(|e| e.to_string())?;
+    let doc = Document::load_mem(&bytes).map_err(|e| e.to_string())?;
+    let Some(probe) = security(&doc) else {
+        return Ok(LockInfo { encrypted: false, needs_password: false, restricted: false });
+    };
+    let p = probe.get_encrypted().and_then(|d| d.get(b"P")).and_then(Object::as_i64).unwrap_or(-1);
+    Ok(LockInfo { encrypted: true, needs_password: doc.encryption_state.is_none(), restricted: !all_granted(p) })
 }
 
-pub fn unlock(_path: &Path, _password: &str, _out: &Path) -> Result<Unlocked, String> {
-    Err("not implemented".into())
+/// Opens `path` with `password` and writes it decrypted to `out` (the unlocked copy).
+pub fn unlock(path: &Path, password: &str, out: &Path) -> Result<Unlocked, String> {
+    let doc = open_with(path, password)?;
+    let owner = doc.owner;
+    let mut doc = doc.doc;
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).map_err(|e| e.to_string())?;
+    write_replacing(out, &bytes)?;
+    Ok(Unlocked { owner })
 }
 
-pub fn is_owner_password(_path: &Path, _password: &str) -> Result<bool, String> {
-    Err("not implemented".into())
+/// `password` is `path`'s owner password (it gives every right).
+pub fn is_owner_password(path: &Path, password: &str) -> Result<bool, String> {
+    let bytes = read_pdf_bytes(path).map_err(|e| e.to_string())?;
+    let doc = Document::load_mem(&bytes).map_err(|e| e.to_string())?;
+    Ok(security(&doc).is_some_and(|probe| probe.authenticate_owner_password(password).is_ok()))
 }
 
 /// Runs `write` to `out`, or, with a lock, to a staging copy that is then
 /// locked into `out` (`out` may be the lock's source itself).
-pub fn with_lock<T>(_out: &Path, _lock: Option<&Lock>, _write: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
-    Err("not implemented".into())
+pub fn with_lock<T>(out: &Path, lock: Option<&Lock>, write: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
+    let Some(lock) = lock else { return write(out) };
+    // Read before anything is written: `out` may be the source.
+    let state = lock.state()?;
+    let stage = stage_path("pdf");
+    let result = write(&stage).and_then(|v| lock_into(&stage, &state, out).map(|_| v));
+    let _ = std::fs::remove_file(&stage);
+    result
 }
 
-/// The same for a command that writes files into a folder: each file written is locked.
-pub fn with_lock_dir<T>(_dir: &Path, _lock: Option<&Lock>, _write: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
-    Err("not implemented".into())
+/// The same for a command that writes files into a folder (it returns their
+/// paths): each file written is locked into `dir`, and their paths there returned.
+pub fn with_lock_dir(dir: &Path, lock: Option<&Lock>, write: impl FnOnce(&Path) -> Result<Vec<PathBuf>, String>) -> Result<Vec<PathBuf>, String> {
+    let Some(lock) = lock else { return write(dir) };
+    let state = lock.state()?;
+    let stage = stage_path("dir");
+    let result = std::fs::create_dir_all(&stage).map_err(|e| e.to_string()).and_then(|_| write(&stage)).and_then(|written| {
+        written
+            .iter()
+            .map(|f| {
+                let target = dir.join(f.file_name().ok_or("no file name")?);
+                lock_into(f, &state, &target).map(|_| target)
+            })
+            .collect()
+    });
+    let _ = std::fs::remove_dir_all(&stage);
+    result
 }
 
 /// Writes `plain` to `out` encrypted with AES-256 (V5 R6): `user` opens it,
 /// `owner` ("" = the user password) also; every permission granted.
-pub fn protect(_plain: &Path, _out: &Path, _user: &str, _owner: &str) -> Result<(), String> {
-    Err("not implemented".into())
+pub fn protect(plain: &Path, out: &Path, user: &str, owner: &str) -> Result<(), String> {
+    if user.is_empty() {
+        return Err("EMPTY_PASSWORD".into());
+    }
+    let owner = if owner.is_empty() { user } else { owner };
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).map_err(|e| e.to_string())?;
+    let filter: Arc<dyn CryptFilter> = Arc::new(Aes256CryptFilter);
+    let state = EncryptionState::try_from(EncryptionVersion::V5 {
+        encrypt_metadata: true,
+        crypt_filters: BTreeMap::from([(b"StdCF".to_vec(), filter)]),
+        file_encryption_key: &key,
+        stream_filter: b"StdCF".to_vec(),
+        string_filter: b"StdCF".to_vec(),
+        owner_password: owner,
+        user_password: user,
+        permissions: Permissions::all(),
+    })
+    .map_err(|e| e.to_string())?;
+    let mut doc = load_document(plain).map_err(|e| e.to_string())?;
+    if doc.trailer.get(b"ID").is_err() {
+        let mut id = [0u8; 16];
+        getrandom::fill(&mut id).map_err(|e| e.to_string())?;
+        let id = Object::String(id.to_vec(), StringFormat::Hexadecimal);
+        doc.trailer.set("ID", Object::Array(vec![id.clone(), id]));
+    }
+    encrypt_and_write(doc, &state, out)
 }
 
-/// The unlocked copies in `temp`: of the tab `tab` (all tabs: None), except `keep`.
-pub fn discard_unlocked(_temp: &Path, _tab: Option<&str>, _keep: &[PathBuf]) -> usize {
-    0
+/// The unlocked copies in `temp`: of the tab `tab` (all tabs: None), except
+/// `keep`. Returns how many were deleted.
+pub fn discard_unlocked(temp: &Path, tab: Option<&str>, keep: &[PathBuf]) -> usize {
+    let Ok(entries) = std::fs::read_dir(temp) else { return 0 };
+    let tag = tab.map(|t| format!("-{t}-"));
+    let keep: Vec<String> = keep.iter().filter_map(|k| k.file_name()).map(|n| n.to_string_lossy().to_lowercase()).collect();
+    let mut n = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(rest) = name.strip_prefix(UNLOCKED_PREFIX) else { continue };
+        if tag.as_ref().is_some_and(|t| !rest.contains(t.as_str())) || keep.contains(&name.to_lowercase()) {
+            continue;
+        }
+        let path = entry.path();
+        let gone = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        if gone.is_ok() {
+            n += 1;
+        }
+    }
+    n
+}
+
+/// Names of the unlocked copies (decrypted, in the temp folder).
+pub const UNLOCKED_PREFIX: &str = "pdf-rider-unlocked-";
+
+const PAD: [u8; 32] = [
+    0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08, 0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C,
+    0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
+];
+
+/// Every permission of P granted (bits 3-6 and 9-12).
+fn all_granted(p: i64) -> bool {
+    let wanted = 0b1111_0011_1100;
+    p & wanted == wanted
+}
+
+/// A document holding `doc`'s encryption dictionary and ID, to check
+/// passwords against; None when `doc` is not encrypted. lopdf drops the
+/// dictionary once it has decrypted a file that opens without a password.
+fn security(doc: &Document) -> Option<Document> {
+    let mut probe = Document::new();
+    if let Ok(id) = doc.trailer.get(b"ID") {
+        probe.trailer.set("ID", id.clone());
+    }
+    let dict = if let Ok(dict) = doc.get_encrypted() {
+        dict.clone()
+    } else {
+        doc.encryption_state.as_ref()?.encode().ok()?
+    };
+    let id = probe.add_object(dict);
+    probe.trailer.set("Encrypt", id);
+    Some(probe)
+}
+
+struct Opened {
+    doc: Document,
+    owner: bool,
+}
+
+/// `path` decrypted with `password`, or WRONG_PASSWORD.
+fn open_with(path: &Path, password: &str) -> Result<Opened, String> {
+    let bytes = read_pdf_bytes(path).map_err(|e| e.to_string())?;
+    let probe = security(&Document::load_mem(&bytes).map_err(|e| e.to_string())?).ok_or("NOT_ENCRYPTED")?;
+    let owner = probe.authenticate_owner_password(password).is_ok();
+    // lopdf 0.39 accepts the owner password of a revision 2-4 file but derives
+    // the file key from it as if it were the user password: give it the user
+    // password, recovered from the owner password (ISO 32000 algorithm 7).
+    let mut given = password.to_string();
+    if owner && probe.authenticate_user_password(password).is_err() {
+        if let Some(user) = user_password_from_owner(&probe, password) {
+            given = user;
+        }
+    }
+    match Document::load_mem_with_password(&bytes, &given) {
+        Ok(doc) if doc.encryption_state.is_some() => Ok(Opened { doc, owner }),
+        Ok(_) | Err(lopdf::Error::InvalidPassword) | Err(lopdf::Error::Decryption(_)) => Err(WRONG_PASSWORD.into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Algorithm 7 (revisions 2 to 4): the user password, from the owner password.
+fn user_password_from_owner(probe: &Document, owner: &str) -> Option<String> {
+    let dict = probe.get_encrypted().ok()?;
+    let r = dict.get(b"R").and_then(Object::as_i64).ok()?;
+    if !(2..=4).contains(&r) {
+        return None;
+    }
+    let o = dict.get(b"O").and_then(Object::as_str).ok()?;
+    let n = if r == 2 { 5 } else { (dict.get(b"Length").and_then(Object::as_i64).unwrap_or(40) / 8).clamp(5, 16) as usize };
+    let pw: Vec<u8> = owner.chars().map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?')).take(32).collect();
+    let mut h: [u8; 16] = Md5::new().chain_update(&pw).chain_update(&PAD[..32 - pw.len()]).finalize().into();
+    if r >= 3 {
+        for _ in 0..50 {
+            h = Md5::digest(&h[..n]).into();
+        }
+    }
+    let key = &h[..n];
+    let mut user = o.to_vec();
+    if r == 2 {
+        user = rc4(key, &user);
+    } else {
+        for i in (0..=19u8).rev() {
+            let k: Vec<u8> = key.iter().map(|b| b ^ i).collect();
+            user = rc4(&k, &user);
+        }
+    }
+    // The padded user password: cut where the padding starts
+    let len = (0..=32).find(|&i| user[i..] == PAD[..32 - i])?;
+    decode_text_string(&Object::String(user[..len].to_vec(), StringFormat::Literal)).ok()
+}
+
+fn rc4(key: &[u8], data: &[u8]) -> Vec<u8> {
+    let mut s: [u8; 256] = std::array::from_fn(|i| i as u8);
+    let mut j = 0u8;
+    for i in 0..256 {
+        j = j.wrapping_add(s[i]).wrapping_add(key[i % key.len()]);
+        s.swap(i, j as usize);
+    }
+    let (mut i, mut j) = (0u8, 0u8);
+    data.iter()
+        .map(|b| {
+            i = i.wrapping_add(1);
+            j = j.wrapping_add(s[i as usize]);
+            s.swap(i as usize, j as usize);
+            b ^ s[s[i as usize].wrapping_add(s[j as usize]) as usize]
+        })
+        .collect()
+}
+
+/// A protection, read from the file it is put back from.
+struct LockState {
+    state: EncryptionState,
+    id: Option<Object>,
+}
+
+impl Lock {
+    fn state(&self) -> Result<LockState, String> {
+        let opened = open_with(Path::new(&self.source), &self.password)?;
+        let id = opened.doc.trailer.get(b"ID").ok().cloned();
+        let state = opened.doc.encryption_state.ok_or("NOT_ENCRYPTED")?;
+        Ok(LockState { state, id })
+    }
+}
+
+/// `plain` encrypted with `lock`, written to `out`. The ID is the source's:
+/// revisions 2 to 4 derive the file key from it.
+fn lock_into(plain: &Path, lock: &LockState, out: &Path) -> Result<(), String> {
+    let mut doc = load_document(plain).map_err(|e| e.to_string())?;
+    if let Some(id) = &lock.id {
+        doc.trailer.set("ID", id.clone());
+    }
+    encrypt_and_write(doc, &lock.state, out)
+}
+
+fn encrypt_and_write(mut doc: Document, state: &EncryptionState, out: &Path) -> Result<(), String> {
+    doc.encryption_state = None;
+    doc.trailer.remove(b"Encrypt");
+    doc.encrypt(state).map_err(|e| e.to_string())?;
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).map_err(|e| e.to_string())?;
+    write_replacing(out, &bytes)
+}
+
+/// Writes `bytes` to `path` through a file beside it, renamed over it: a
+/// failure never leaves half a file in place of the one there.
+fn write_replacing(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let name = path.file_name().ok_or("no file name")?.to_string_lossy();
+    let tmp = path.with_file_name(format!(".{name}.pdf-rider-{}.tmp", std::process::id()));
+    std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        e.to_string()
+    })
+}
+
+/// A staging path in the temp folder, swept at start if a crash leaves it.
+fn stage_path(kind: &str) -> PathBuf {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let n = N.fetch_add(1, Ordering::Relaxed);
+    let ext = if kind == "pdf" { ".pdf" } else { "" };
+    std::env::temp_dir().join(format!("{UNLOCKED_PREFIX}stage-{}-{n}{ext}", std::process::id()))
 }
 
 #[cfg(test)]
@@ -202,7 +449,9 @@ mod tests {
             with_lock(&out, Some(&lock), |dest| std::fs::copy(&plain, dest).map(|_| ()).map_err(|e| e.to_string())).unwrap();
             assert!(needs_password(&out), "{name}: still needs a password");
             assert!(text(&out, Some(user)).unwrap().contains("page 1"), "{name}: the user password opens it");
-            assert!(text(&out, Some(owner)).unwrap().contains("page 1"), "{name}: the owner password, never given, still opens it");
+            let by_owner = dir.path(&format!("{name}-by-owner.pdf"));
+            assert_eq!(unlock(&out, owner, &by_owner).unwrap(), Unlocked { owner: true }, "{name}");
+            assert!(text(&by_owner, None).unwrap().contains("page 1"), "{name}: the owner password, never given, still opens it");
             assert!(is_owner_password(&out, owner).unwrap(), "{name}");
             let (src, saved) = (Document::load_with_password(fixture(name), user).unwrap(), Document::load_with_password(&out, user).unwrap());
             let (a, b) = (src.encryption_state.unwrap(), saved.encryption_state.unwrap());

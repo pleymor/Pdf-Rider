@@ -1,8 +1,10 @@
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use lopdf::{Document, IncrementalDocument, Object, ObjectId};
 use serde::{Deserialize, Serialize};
 
+use crate::pdf::protect::{with_lock, with_lock_dir, Lock};
 use crate::pdf::{
     load::{load_document, load_incremental},
     models::Annotation,
@@ -30,8 +32,7 @@ pub fn get_page_count(file_path: String) -> Result<u32, String> {
 ///
 /// On re-save, existing annotation streams are updated in-place rather than
 /// appended, so repeated saves never accumulate stale burn layers.
-#[tauri::command]
-pub fn save_annotated_pdf(
+pub fn save_annotated_pdf_plain(
     input_path: String,
     output_path: String,
     annotations: Vec<Annotation>,
@@ -162,8 +163,7 @@ pub fn save_annotated_pdf(
 /// before (see `save_annotated_pdf`), so the copy is checked before it is
 /// kept: every page must still hold its original content. Otherwise nothing
 /// is written and an error says why. The source file is never modified.
-#[tauri::command]
-pub fn flatten_pdf(
+pub fn flatten_pdf_plain(
     input_path: String,
     output_path: String,
     annotations: Vec<Annotation>,
@@ -556,6 +556,46 @@ pub fn modify_pages(
     Ok(())
 }
 
+/// `save_annotated_pdf_plain`, with the protection of `lock` put back on what it writes
+/// (a document opened with its password: see pdf/protect.rs).
+#[tauri::command]
+pub fn save_annotated_pdf(input_path: String, output_path: String, annotations: Vec<Annotation>, rotation_delta: i64, form_fields: Vec<FormFieldValue>, lock: Option<Lock>) -> Result<(), String> {
+    with_lock(Path::new(&output_path), lock.as_ref(), |dest| save_annotated_pdf_plain(input_path, dest.to_string_lossy().into_owned(), annotations, rotation_delta, form_fields))
+}
+
+/// `flatten_pdf_plain`, with the protection of `lock` put back on what it writes
+/// (a document opened with its password: see pdf/protect.rs).
+#[tauri::command]
+pub fn flatten_pdf(input_path: String, output_path: String, annotations: Vec<Annotation>, rotation_delta: i64, form_fields: Vec<FormFieldValue>, lock: Option<Lock>) -> Result<(), String> {
+    with_lock(Path::new(&output_path), lock.as_ref(), |dest| flatten_pdf_plain(input_path, dest.to_string_lossy().into_owned(), annotations, rotation_delta, form_fields))
+}
+
+/// `extract_pdf_pages_plain`, with the protection of `lock` put back on what it writes
+/// (a document opened with its password: see pdf/protect.rs).
+#[tauri::command]
+pub fn extract_pdf_pages(input_path: String, output_path: String, pages: Vec<u32>, lock: Option<Lock>) -> Result<(), String> {
+    with_lock(Path::new(&output_path), lock.as_ref(), |dest| extract_pdf_pages_plain(input_path, dest.to_string_lossy().into_owned(), pages))
+}
+
+/// `split_pdf_plain`, with the protection of `lock` put back on what it writes
+/// (a document opened with its password: see pdf/protect.rs).
+#[tauri::command]
+pub fn split_pdf(input_path: String, output_dir: String, base_name: String, ranges: Vec<SplitRange>, lock: Option<Lock>) -> Result<Vec<String>, String> {
+    with_lock_dir(Path::new(&output_dir), lock.as_ref(), |dest| split_pdf_plain(input_path, dest.to_string_lossy().into_owned(), base_name, ranges).map(|v| v.into_iter().map(PathBuf::from).collect()))
+        .map(|v| v.into_iter().map(|p| p.to_string_lossy().into_owned()).collect())
+}
+
+/// Merges `input_paths`, in that order, into a new PDF at `output_path`
+/// (which may be one of the inputs). Returns the merged page count.
+/// Runs off the main thread: large files take a while to load and write.
+/// With `lock`, the merged file gets that protection (see pdf/protect.rs).
+#[tauri::command]
+pub async fn merge_pdfs(input_paths: Vec<String>, output_path: String, lock: Option<Lock>) -> Result<u32, String> {
+    tauri::async_runtime::spawn_blocking(move || with_lock(Path::new(&output_path), lock.as_ref(), |dest| crate::pdf::merge::merge_files(&input_paths, &dest.to_string_lossy())))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -619,7 +659,7 @@ h2 { font-size: 18px; }</style>
             page: 2, x: 10.0, y: 10.0, width: 20.0, height: 20.0,
             color: RgbColor { r: 0, g: 0, b: 0 }, stroke_width: 1.0,
         });
-        save_annotated_pdf(path.to_string_lossy().into_owned(), out.to_string_lossy().into_owned(), vec![ann], 0, vec![]).unwrap();
+        save_annotated_pdf_plain(path.to_string_lossy().into_owned(), out.to_string_lossy().into_owned(), vec![ann], 0, vec![]).unwrap();
 
         let saved_bytes = std::fs::read(&out).unwrap();
         assert!(!String::from_utf8_lossy(&saved_bytes).contains("<!DOCTYPE"), "the error page is not carried over");
@@ -643,7 +683,7 @@ h2 { font-size: 18px; }</style>
             page: 4, x: 10.0, y: 10.0, width: 20.0, height: 20.0,
             color: RgbColor { r: 0, g: 0, b: 0 }, stroke_width: 1.0,
         });
-        flatten_pdf(input.to_string_lossy().into_owned(), output.to_string_lossy().into_owned(), vec![ann], 0, vec![]).unwrap();
+        flatten_pdf_plain(input.to_string_lossy().into_owned(), output.to_string_lossy().into_owned(), vec![ann], 0, vec![]).unwrap();
 
         assert_eq!(std::fs::read(&input).unwrap(), before, "source untouched");
         let flat = Document::load(&output).unwrap();
@@ -667,7 +707,7 @@ h2 { font-size: 18px; }</style>
             page: 1, x: 50.0, y: 50.0, width: 150.0, height: 60.0, rotation: 0, image_data: String::new(),
             vector: Some(SignatureVector { paths: vec![vec![[0.1, 0.1], [0.5, 0.3], [0.9, 0.1]]], nib: [0.005, -0.003], hairline: 0.002 }),
         });
-        save_annotated_pdf(blank.to_string_lossy().into_owned(), saved.to_string_lossy().into_owned(), vec![sig], 0, vec![]).unwrap();
+        save_annotated_pdf_plain(blank.to_string_lossy().into_owned(), saved.to_string_lossy().into_owned(), vec![sig], 0, vec![]).unwrap();
         let _ = std::fs::remove_file(&blank);
         saved
     }
@@ -692,8 +732,8 @@ h2 { font-size: 18px; }</style>
             let delta = c["rotationDelta"].as_i64().unwrap();
             let anns: Vec<Annotation> = serde_json::from_value(c["annotations"].clone()).unwrap();
             let saved = p(format!("{name}-saved.pdf"));
-            save_annotated_pdf(input.clone(), saved.clone(), anns.clone(), delta, vec![]).unwrap();
-            flatten_pdf(input, p(format!("{name}-flat.pdf")), anns, delta, vec![]).unwrap();
+            save_annotated_pdf_plain(input.clone(), saved.clone(), anns.clone(), delta, vec![]).unwrap();
+            flatten_pdf_plain(input, p(format!("{name}-flat.pdf")), anns, delta, vec![]).unwrap();
             let reloaded = read_annotations(saved).unwrap();
             std::fs::write(dir.join(format!("{name}-reloaded.json")), serde_json::to_string(&reloaded).unwrap()).unwrap();
         }
@@ -726,14 +766,14 @@ h2 { font-size: 18px; }</style>
             let (input, page_id) = rotated_270_file(&format!("turn-{inherited}"), inherited);
             assert_eq!(leaf_rotate(&input, page_id), 270);
             let saved = std::env::temp_dir().join(format!("pdf-rider-test-turn-{inherited}-saved.pdf"));
-            save_annotated_pdf(input.to_string_lossy().into_owned(), saved.to_string_lossy().into_owned(), vec![], 90, vec![]).unwrap();
+            save_annotated_pdf_plain(input.to_string_lossy().into_owned(), saved.to_string_lossy().into_owned(), vec![], 90, vec![]).unwrap();
             assert_eq!(leaf_rotate(&saved, page_id), 0, "270 + 90 (inherited: {inherited})");
             let paged = std::env::temp_dir().join(format!("pdf-rider-test-turn-{inherited}-paged.pdf"));
             modify_pages(input.to_string_lossy().into_owned(), paged.to_string_lossy().into_owned(),
                 vec![PageOperation { page: 1, rotation: 180, delete: false }]).unwrap();
             assert_eq!(leaf_rotate(&paged, page_id), 90, "270 + 180 (inherited: {inherited})");
             let flat = std::env::temp_dir().join(format!("pdf-rider-test-turn-{inherited}-flat.pdf"));
-            flatten_pdf(input.to_string_lossy().into_owned(), flat.to_string_lossy().into_owned(), vec![], 90, vec![]).unwrap();
+            flatten_pdf_plain(input.to_string_lossy().into_owned(), flat.to_string_lossy().into_owned(), vec![], 90, vec![]).unwrap();
             let flat_doc = Document::load(&flat).unwrap();
             let flat_page = *flat_doc.get_pages().get(&1).unwrap();
             assert_eq!(writer::page_rotation(&flat_doc, flat_page), 0, "flattened, 270 + 90 (inherited: {inherited})");
@@ -750,7 +790,7 @@ h2 { font-size: 18px; }</style>
             page: 1, x: 100.0, y: 200.0, width: 50.0, height: 150.0, rotation: 270, image_data: String::new(),
             vector: Some(crate::pdf::models::SignatureVector { paths: vec![vec![[0.1, 0.1], [0.9, 0.3]]], nib: [0.005, -0.003], hairline: 0.002 }),
         });
-        save_annotated_pdf(input.to_string_lossy().into_owned(), saved.to_string_lossy().into_owned(), vec![sig], 0, vec![]).unwrap();
+        save_annotated_pdf_plain(input.to_string_lossy().into_owned(), saved.to_string_lossy().into_owned(), vec![sig], 0, vec![]).unwrap();
         let back = read_annotations(saved.to_string_lossy().into_owned()).unwrap();
         assert!(matches!(&back[..], [Annotation::Signature(s)] if s.rotation == 270), "{back:?}");
         let _ = std::fs::remove_file(&input);
@@ -773,7 +813,7 @@ h2 { font-size: 18px; }</style>
     fn deleting_a_saved_vector_signature_leaves_a_valid_empty_stream() {
         let saved = saved_with_vector_signature("delete");
         let again = std::env::temp_dir().join("pdf-rider-test-delete-again.pdf");
-        save_annotated_pdf(saved.to_string_lossy().into_owned(), again.to_string_lossy().into_owned(), vec![], 0, vec![]).unwrap();
+        save_annotated_pdf_plain(saved.to_string_lossy().into_owned(), again.to_string_lossy().into_owned(), vec![], 0, vec![]).unwrap();
         assert_emptied_streams_are_plain(&again, &saved);
         let _ = std::fs::remove_file(&saved);
         let _ = std::fs::remove_file(&again);
@@ -795,13 +835,13 @@ h2 { font-size: 18px; }</style>
         let flat = std::env::temp_dir().join("pdf-rider-test-reflatten-flat.pdf");
         // Kept: drawn exactly once (its old burn stream is redrawn, not doubled).
         let anns = read_annotations(saved.to_string_lossy().into_owned()).unwrap();
-        flatten_pdf(saved.to_string_lossy().into_owned(), flat.to_string_lossy().into_owned(), anns, 0, vec![])
+        flatten_pdf_plain(saved.to_string_lossy().into_owned(), flat.to_string_lossy().into_owned(), anns, 0, vec![])
             .expect("the old burn stream is not page content the copy must keep");
         let doc = Document::load(&flat).unwrap();
         let ops = String::from_utf8_lossy(&doc.get_page_content(*doc.get_pages().get(&1).unwrap()).unwrap()).into_owned();
         assert_eq!(ops.matches("150.0000 0 0 -150.0000").count(), 1, "the signature is drawn exactly once");
         // Deleted before flattening: gone, and that is not "lost page content".
-        flatten_pdf(saved.to_string_lossy().into_owned(), flat.to_string_lossy().into_owned(), vec![], 0, vec![])
+        flatten_pdf_plain(saved.to_string_lossy().into_owned(), flat.to_string_lossy().into_owned(), vec![], 0, vec![])
             .expect("a deleted annotation is not lost page content");
         let doc = Document::load(&flat).unwrap();
         let ops = String::from_utf8_lossy(&doc.get_page_content(*doc.get_pages().get(&1).unwrap()).unwrap()).into_owned();
@@ -958,7 +998,7 @@ h2 { font-size: 18px; }</style>
             SplitRange { start: 4, end: 4 },
             SplitRange { start: 5, end: 10 },
         ];
-        let created = split_pdf(
+        let created = split_pdf_plain(
             input.to_string_lossy().into_owned(),
             dir.to_string_lossy().into_owned(),
             "doc".to_string(),
@@ -978,7 +1018,7 @@ h2 { font-size: 18px; }</style>
         assert_eq!(counts, vec![3, 1, 6]);
 
         // Re-running the same split should append `-2` suffixes to avoid collision.
-        let created2 = split_pdf(
+        let created2 = split_pdf_plain(
             input.to_string_lossy().into_owned(),
             dir.to_string_lossy().into_owned(),
             "doc".to_string(),
@@ -1001,7 +1041,7 @@ h2 { font-size: 18px; }</style>
         let input = dir.join("in.pdf");
         doc.save(&input).unwrap();
 
-        let err = split_pdf(
+        let err = split_pdf_plain(
             input.to_string_lossy().into_owned(),
             dir.to_string_lossy().into_owned(),
             "doc".to_string(),
@@ -1058,8 +1098,7 @@ h2 { font-size: 18px; }</style>
 /// drops unwanted pages by mutating only the page-tree metadata in an
 /// incremental update. The dropped page objects remain in the bytes but become
 /// unreferenced, so viewers ignore them.
-#[tauri::command]
-pub fn extract_pdf_pages(
+pub fn extract_pdf_pages_plain(
     input_path: String,
     output_path: String,
     pages: Vec<u32>,
@@ -1212,8 +1251,7 @@ pub struct SplitRange {
 /// Output filenames: `{base_name}-pages-{start}-{end}.pdf` (or
 /// `{base_name}-page-{n}.pdf` when start == end). If a file already exists,
 /// `-N` is appended before the extension. Returns the list of created paths.
-#[tauri::command]
-pub fn split_pdf(
+pub fn split_pdf_plain(
     input_path: String,
     output_dir: String,
     base_name: String,
@@ -1296,18 +1334,6 @@ fn unique_path(dir: &std::path::Path, stem: &str, ext: &str) -> std::path::PathB
         }
     }
     dir.join(format!("{stem}-conflict.{ext}"))
-}
-
-/// Merges `input_paths`, in that order, into a new PDF at `output_path`
-/// (which may be one of the inputs). Returns the merged page count.
-/// Runs off the main thread: large files take a while to load and write.
-#[tauri::command]
-pub async fn merge_pdfs(input_paths: Vec<String>, output_path: String) -> Result<u32, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        crate::pdf::merge::merge_files(&input_paths, &output_path)
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Checks that `file_path` can be merged (a readable, unencrypted PDF with
