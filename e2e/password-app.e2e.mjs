@@ -215,6 +215,7 @@ try {
     await main.click("#menu-btn-file");
     const entry = main.locator(`.menu-entry[data-event="${event}"]`);
     if (!(await entry.count()) || await entry.isDisabled()) { await main.keyboard.press("Escape"); return false; }
+    if (event === "remove-password") await shot(main, "file-menu.png");
     await entry.click();
     return true;
   };
