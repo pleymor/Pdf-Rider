@@ -1018,7 +1018,8 @@ async function saveFile(forceDialog: boolean, tab: DocTab = cur): Promise<boolea
     void claimFile(target, tab.id).catch(() => {});
     if (tab === cur) refreshDocName();
     setDirty(false, tab);
-    if (tab.store.getAll().some(a => a.kind === "signature")) taskSucceeded();
+    // Each signing counts once, however many times the document is saved after.
+    if (tab.signedSinceSave) { tab.signedSinceSave = false; taskSucceeded(); }
     const t = tr();
     showToast(splitPath(target)[0], false, {
       lead: t.toastSaved ?? "Saved.",
@@ -1966,6 +1967,7 @@ panesEl.addEventListener("click", (e: MouseEvent) => {
   const ann = pv.overlay.placeSignature(x, y, pendingSignature, pendingSignatureSize.width, pendingSignatureSize.height, pendingSignatureVector);
   store.add(ann);
   setDirty(true, tab);
+  tab.signedSinceSave = true;
 
   pendingSignature = null;
   hideSigPreview();
