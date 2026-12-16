@@ -14,6 +14,8 @@ Read, annotate, sign, fill forms, compress, and turn scans into text on your PC.
 <a href="store/listing/en-us/media/trailer/trailer.mp4"><img src="store/listing/en-us/media/trailer/thumbnail.png" width="640" alt="PDF Rider trailer: play the 46-second video"></a><br>
 <sub>▶ <a href="store/listing/en-us/media/trailer/trailer.mp4">Watch the trailer</a> (46 s, tabs, OCR, scan clean-up, signature, print preview)</sub>
 
+<sub>Writing about PDF Rider? The <a href="docs/press/README.md">press kit</a> has logos, screenshots, the trailer and pitches in English and French.</sub>
+
 ![PDF Rider main view: documents in tabs, dark theme](docs/screenshots/main-page.png)
 
 | Side by side | Scans become text (OCR) |
@@ -243,6 +245,7 @@ pdf-rider/
 ├── scripts/social-preview.mjs  # GitHub social preview image (docs/social-preview.png)
 ├── scripts/winget/             # winget-pkgs update of a new release (run by CI)
 ├── packaging/winget/           # The winget manifest first submitted (Pleymor.PDFRider)
+├── docs/press/                 # Press kit, English and French (links checked by scripts/press/__tests__/)
 ├── e2e/                        # Browser end-to-end checks (signature pad, rotated pages, viewer scrollbars, text selection, printed annotations, performance)
 ├── specs/                      # Feature specifications (one folder per feature)
 └── index.html                  # Single-page app shell
@@ -385,6 +388,12 @@ Feature branches are numbered sequentially. Pick the next available number from 
 ### Good first issues
 
 Check the [open issues](https://github.com/pleymor/pdf-rider/issues) — issues labeled [`good first issue`](https://github.com/pleymor/pdf-rider/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are a great place to start.
+
+---
+
+## Press
+
+The [press kit](docs/press/README.md) ([en français](docs/press/README.fr.md)) gathers what a blog, a video or a software directory needs: facts, short and long pitches in English and French, logos, light and dark screenshots, the trailer, and the features with their limits. Questions go to the [issues](https://github.com/pleymor/Pdf-Rider/issues).
 
 ---
 
