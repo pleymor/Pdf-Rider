@@ -6,5 +6,6 @@ pub mod cleanup;
 pub mod pdf;
 pub mod print;
 pub mod protect;
+pub mod redact;
 pub mod rating;
 pub mod shell;

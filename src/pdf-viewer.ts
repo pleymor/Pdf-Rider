@@ -204,6 +204,8 @@ export class PdfPageView {
       this.renderedRotation = rotation;
       this.renderedDpr      = dpr;
       this.rendered = true;
+      // Layers drawn over the page in its viewport (redaction marks) follow.
+      this.wrapper.dispatchEvent(new CustomEvent("page-rendered", { bubbles: true }));
 
       // The page shows first. PDF Rider's annotations follow on the next
       // frame; text (selection), links and form fields once the main thread

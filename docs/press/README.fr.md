@@ -59,6 +59,7 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 - Annotations texte (gras, italique, souligné, taille, couleur, alignement), rectangles et cercles, toujours modifiables à la réouverture du fichier
 - Signature dessinée à la plume calligraphique sur un grand pavé, ou depuis une image ; une signature dessinée est posée en vectoriel, nette à toute taille, et peut être gardée pour la prochaine fois
 - Incruster les annotations : une copie où annotations et champs remplis ne sont plus modifiables
+- Caviarder : marquer des zones, du texte sélectionné ou toutes les occurrences d'un mot, puis enregistrer un nouveau fichier où le texte, les images et les dessins sous les marques sont retirés de la page (pas seulement masqués) et ce texte retiré des propriétés du document ; le reste de la page reste du texte
 - Remplissage des formulaires : champs texte, cases à cocher, boutons radio ; les valeurs sont enregistrées dans le PDF
 
 **Scans**
@@ -85,13 +86,13 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 ## Limites
 
 - **Windows uniquement.** Windows 10 et 11, 64 bits (x64). Pas de version macOS, Linux, mobile ou web.
-- **Pas de modification du texte ou des images existants.** PDF Rider ajoute du texte, des formes, des signatures et des valeurs de formulaire ; il ne change pas ce qui se trouve déjà dans le PDF.
+- **Pas de modification du texte ou des images existants.** PDF Rider ajoute du texte, des formes, des signatures et des valeurs de formulaire ; il ne change pas ce qui se trouve déjà dans le PDF, sauf pour retirer ce que le caviardage marque.
 - **Les signatures ne sont pas qualifiées eIDAS.** Une signature est un dessin ou une image posée sur la page, pas une signature numérique à certificat, ni une signature électronique qualifiée au sens du règlement européen eIDAS.
 - **L'OCR hors des alphabets d'Europe occidentale n'est pas encore enregistré.** Le texte reconnu dans d'autres écritures (cyrillique, arabe, écritures asiatiques et indiennes, lettres comme le ğ turc ou le ư vietnamien) se sélectionne et se copie après la reconnaissance, mais n'est pas encore conservé à l'enregistrement. La reconnaissance ne propose que les langues d'OCR installées dans Windows, et une page scannée de travers doit d'abord être pivotée.
 - **Peu de formats en dehors du PDF.** Les images et les BD CBZ s'ouvrent ; EPUB, MOBI, CBR, DjVu, XPS et CHM, non.
 - **Pas encore signé numériquement.** L'installateur et l'exécutable portable ne sont pas signés, donc Windows SmartScreen peut afficher un avertissement avant de les lancer. Le paquet du Microsoft Store est signé par le Store : c'est le téléchargement recommandé.
 - **Pas encore dans winget ni Scoop.**
-- **Pas une suite PDF complète.** Pas de création de PDF ni de conversion depuis d'autres formats, pas de caviardage ni de comparaison de documents.
+- **Pas une suite PDF complète.** Pas de création de PDF ni de conversion depuis d'autres formats, ni de comparaison de documents.
 
 La comparaison avec Adobe Acrobat Reader et Acrobat Pro, fonction par fonction et avec les sources, est dans le [README › Why PDF Rider?](../../README.md#why-pdf-rider) (en anglais).
 

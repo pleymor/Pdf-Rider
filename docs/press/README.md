@@ -59,6 +59,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 - Text annotations (bold, italic, underline, size, colour, alignment), rectangles and circles, still editable when the file is reopened
 - Signature drawn with a calligraphy pen on a large pad, or from an image; drawn signatures are placed as vectors, sharp at any size, and can be kept for next time
 - Flatten annotations: a copy where annotations and filled fields can no longer be edited
+- Redact: mark areas, selected text or every occurrence of a word, then save a new file where the text, images and drawings under the marks are removed from the page (not just covered) and that text is taken out of the document's properties; the rest of the page stays text
 - Fill forms: text fields, checkboxes, radio buttons; values are saved in the PDF
 
 **Scans**
@@ -85,13 +86,13 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 ## Limits
 
 - **Windows only.** Windows 10 and 11, 64-bit (x64). No macOS, Linux, mobile or web version.
-- **No editing of existing text or images.** PDF Rider adds text, shapes, signatures and form values; it does not change what is already in the PDF.
+- **No editing of existing text or images.** PDF Rider adds text, shapes, signatures and form values; it does not change what is already in the PDF, other than removing what Redact marks.
 - **Signatures are not eIDAS-qualified.** A signature is a drawing or an image placed on the page, not a certificate-based digital signature, and not a qualified electronic signature under the EU eIDAS regulation.
 - **OCR outside Western European scripts is not saved yet.** Recognized text in other scripts (Cyrillic, Arabic, Asian and Indic scripts, letters such as Turkish ğ or Vietnamese ư) can be selected and copied after recognition, but is not yet kept when the file is saved. Recognition only offers the OCR languages installed in Windows, and a page scanned sideways must be rotated first.
 - **Few formats besides PDF.** Images and CBZ comics open; EPUB, MOBI, CBR, DjVu, XPS and CHM do not.
 - **Not code-signed yet.** The installer and the portable executable are not code-signed, so Windows SmartScreen may warn before running them. The Microsoft Store package is signed by the Store, which is why it is the recommended download.
 - **Not yet in winget or Scoop.**
-- **Not a full PDF suite.** No PDF creation or conversion from other formats, redaction or document comparison.
+- **Not a full PDF suite.** No PDF creation or conversion from other formats, or document comparison.
 
 How it compares with Adobe Acrobat Reader and Acrobat Pro, feature by feature, with sources: [README › Why PDF Rider?](../../README.md#why-pdf-rider)
 

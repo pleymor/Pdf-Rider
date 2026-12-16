@@ -5,5 +5,6 @@ pub mod merge;
 pub mod models;
 pub mod ocr_text;
 pub mod protect;
+pub mod redact;
 pub mod scan_pages;
 pub mod writer;
