@@ -8,12 +8,12 @@
   ],
   "media": {
     "screenshots": [
-      "screenshots/01-tabs-light.png",
-      "screenshots/02-split-dark.png",
-      "screenshots/03-annotate-light.png",
-      "screenshots/04-sign-dark.png",
-      "screenshots/05-ocr-light.png",
-      "screenshots/06-clean-dark.png",
+      "screenshots/01-sign-dark.png",
+      "screenshots/02-ocr-light.png",
+      "screenshots/03-clean-dark.png",
+      "screenshots/04-tabs-light.png",
+      "screenshots/05-split-dark.png",
+      "screenshots/06-annotate-light.png",
       "screenshots/07-print-light.png",
       "screenshots/08-merge-dark.png",
       "screenshots/09-compress-light.png",

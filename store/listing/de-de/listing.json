@@ -1,8 +1,8 @@
 {
   "title": "PDF Rider",
-  "shortDescription": "PDFs auf dem PC lesen, kommentieren, signieren, verbinden, verkleinern und drucken, in Tabs oder nebeneinander. Scans mit der Texterkennung (OCR) von Windows in Text verwandeln. Helles oder dunkles Design, 20 Sprachen. Ohne Konto.",
+  "shortDescription": "Kostenlos und Open Source. PDFs auf dem PC lesen, kommentieren, signieren, verbinden, verkleinern und drucken, in Tabs oder nebeneinander. Scans mit der Texterkennung (OCR) von Windows in Text verwandeln. Helles oder dunkles Design, 20 Sprachen. Ohne Konto.",
   "description": [
-    "PDF Rider ist ein schneller, schlanker PDF-Reader für Windows: PDFs lesen, kommentieren, signieren, ausfüllen, verbinden, teilen, verkleinern und drucken und Scans in Text verwandeln, direkt auf Ihrem PC. Kein Konto, kein Abo, keine Telemetrie: Ihre Dateien bleiben bei Ihnen.",
+    "Kostenlos und Open Source. PDF Rider ist ein schneller, schlanker PDF-Reader für Windows: PDFs lesen, kommentieren, signieren, ausfüllen, verbinden, teilen, verkleinern und drucken und Scans in Text verwandeln, direkt auf Ihrem PC. Kein Konto, kein Abo, keine Telemetrie: Ihre Dateien bleiben bei Ihnen.",
     "",
     "Lesen: gestochen scharfe Seiten in jeder Zoomstufe (Darstellung mit PDF.js), flüssiges Scrollen, auch durch lange Dokumente und Scans, an Breite oder Höhe anpassen, Drehen und Navigation per Tastatur. Ziehen Sie ein PDF auf das Fenster, um es zu öffnen.",
     "",
@@ -32,7 +32,9 @@
     "",
     "Helles, dunkles oder automatisches Design (wie Windows), Menüs inklusive. Eine Werkzeugleiste mit jedem Werkzeug nur einen Klick entfernt, Seitenbereiche neben dem Dokument, jede Ansicht auch in einem kleinen Fenster nutzbar, alles per Tastatur bedienbar, mit Beschriftungen für Screenreader und Unterstützung für hohen Kontrast.",
     "",
-    "Mehrsprachig: Die Oberfläche spricht 20 Sprachen, darunter Deutsch, Englisch und Französisch. Die Einstellung Sprache unter Einstellungen wechselt sie sofort, ganz ohne Neustart."
+    "Mehrsprachig: Die Oberfläche spricht 20 Sprachen, darunter Deutsch, Englisch und Französisch. Die Einstellung Sprache unter Einstellungen wechselt sie sofort, ganz ohne Neustart.",
+    "",
+    "Gut zu wissen: PDF Rider läuft nur unter Windows. Es fügt einem PDF Text, Formen, Unterschriften und Formularwerte hinzu, bearbeitet aber nicht den Text, der bereits darin steht. Eine gezeichnete Unterschrift ist keine qualifizierte elektronische Signatur (eIDAS). Erkannter Text außerhalb der westeuropäischen Alphabete (Kyrillisch, Arabisch, asiatische Schriften, Buchstaben wie das türkische ğ oder das vietnamesische ư) lässt sich markieren und kopieren, wird beim Speichern aber noch nicht übernommen. Der Quellcode liegt unter MIT-Lizenz auf GitHub."
   ],
   "features": [
     "Scharfes Lesen in jeder Zoomstufe, an Breite oder Höhe anpassen, Drehen",
@@ -53,7 +55,7 @@
     "Drucken aus dem Datei-Explorer: Rechtsklick auf ein oder mehrere PDFs, Drucken",
     "Vollbild-Diashow, von Hand oder automatisch weitergeschaltet",
     "Helles, dunkles oder automatisches Design; alles per Tastatur, Screenreader, hoher Kontrast",
-    "Kein Konto, kein Abo, keine Telemetrie: Ihre Dateien bleiben auf Ihrem PC",
+    "Kostenlos und Open Source, kein Konto, kein Abo, keine Telemetrie: Ihre Dateien bleiben auf Ihrem PC",
     "Oberfläche in 20 Sprachen, darunter Deutsch, umschaltbar in den Einstellungen"
   ],
   "keywords": [
@@ -66,12 +68,12 @@
     "PDF OCR"
   ],
   "screenshotCaptions": [
-    "Alle PDFs, ein Fenster. Jede Datei öffnet sich in einem Tab, in einem hellen, freundlichen Design oder einem ruhigen dunklen.",
-    "Nebeneinander. Zwei Dokumente Seite an Seite, jedes mit eigenem Zoom, eigener Seite und eigenem Scrollen.",
-    "Kritzeln mit Stil. Rahmen, Kreise und Text direkt auf der Seite, auch später noch bearbeitbar.",
     "Unterschreiben. Fertig. Eine Kalligrafiefeder, ein großes Feld, eine Unterschrift, die in jeder Größe scharf bleibt.",
     "Aus Scans wird Text. Die Texterkennung von Windows liest sie auf Ihrem PC: Text markieren, kopieren oder exportieren.",
     "Scan bereinigen. Gerade Seiten, weißes Papier, keine Flecken: eine gut lesbare neue Kopie mit gleichem Layout.",
+    "Alle PDFs, ein Fenster. Jede Datei öffnet sich in einem Tab, in einem hellen, freundlichen Design oder einem ruhigen dunklen.",
+    "Nebeneinander. Zwei Dokumente Seite an Seite, jedes mit eigenem Zoom, eigener Seite und eigenem Scrollen.",
+    "Kritzeln mit Stil. Rahmen, Kreise und Text direkt auf der Seite, auch später noch bearbeitbar.",
     "Erst Vorschau, dann Druck. Anmerkungen, Unterschriften und ausgefüllte Formulare werden mitgedruckt. Oder Rechtsklick auf PDFs im Explorer, Drucken.",
     "Ziehen. Verbinden. Zack! Mehrere PDFs auf das Fenster ziehen, und schon wird eins daraus.",
     "Leichtere Dateien. Drei Voreinstellungen verkleinern ein PDF zu einer Kopie; das Original bleibt, wie es ist.",

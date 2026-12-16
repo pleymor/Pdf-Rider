@@ -1,8 +1,8 @@
 {
   "title": "PDF Rider",
-  "shortDescription": "Lisez, annotez, signez, fusionnez, compressez et imprimez vos PDF sur votre PC, en onglets ou côte à côte. Transformez vos scans en texte avec l'OCR de Windows. Thème clair ou sombre, 20 langues. Sans compte.",
+  "shortDescription": "Gratuit et open source. Lisez, annotez, signez, fusionnez, compressez et imprimez vos PDF sur votre PC, en onglets ou côte à côte. Transformez vos scans en texte avec l'OCR de Windows. Thème clair ou sombre, 20 langues. Sans compte.",
   "description": [
-    "PDF Rider est un lecteur PDF rapide et léger pour Windows : lisez, annotez, signez, remplissez, fusionnez, divisez, compressez et imprimez vos PDF, et transformez vos scans en texte, directement sur votre PC. Sans compte, sans abonnement, sans télémétrie : vos fichiers restent chez vous.",
+    "Gratuit et open source. PDF Rider est un lecteur PDF rapide et léger pour Windows : lisez, annotez, signez, remplissez, fusionnez, divisez, compressez et imprimez vos PDF, et transformez vos scans en texte, directement sur votre PC. Sans compte, sans abonnement, sans télémétrie : vos fichiers restent chez vous.",
     "",
     "Lire : des pages nettes à tous les niveaux de zoom (rendu PDF.js), un défilement fluide, même dans les longs documents et les scans, l'ajustement à la largeur ou à la hauteur, la rotation et la navigation au clavier. Glissez un PDF sur la fenêtre pour l'ouvrir.",
     "",
@@ -32,7 +32,9 @@
     "",
     "Thème clair, sombre ou automatique (selon Windows), menus compris. Barre d'outils latérale avec chaque outil à portée de clic, panneaux latéraux à côté du document, toutes les vues utilisables dans une petite fenêtre, tout au clavier, compatible lecteurs d'écran et contraste élevé.",
     "",
-    "Multilingue : l'interface parle 20 langues, dont le français et l'anglais. Le réglage Langue des Paramètres en change aussitôt, sans redémarrage."
+    "Multilingue : l'interface parle 20 langues, dont le français et l'anglais. Le réglage Langue des Paramètres en change aussitôt, sans redémarrage.",
+    "",
+    "Bon à savoir : PDF Rider fonctionne uniquement sous Windows. Il ajoute du texte, des formes, des signatures et des valeurs de formulaire à un PDF, mais ne modifie pas le texte qui s'y trouve déjà. Une signature dessinée n'est pas une signature électronique qualifiée (eIDAS). Le texte reconnu hors des alphabets d'Europe occidentale (cyrillique, arabe, écritures asiatiques, lettres comme le ğ turc ou le ư vietnamien) se sélectionne et se copie, mais n'est pas encore conservé à l'enregistrement. Le code source est sur GitHub, sous licence MIT."
   ],
   "features": [
     "Lecture nette à tout zoom, ajustement à la largeur ou à la hauteur, rotation",
@@ -53,25 +55,25 @@
     "Impression depuis l'Explorateur : clic droit sur un ou plusieurs PDF, Imprimer",
     "Diaporama plein écran, avance manuelle ou automatique",
     "Thème clair, sombre ou automatique ; tout au clavier, lecteurs d'écran, contraste élevé",
-    "Sans compte, sans abonnement, sans télémétrie : vos fichiers restent sur votre PC",
+    "Gratuit et open source, sans compte, sans abonnement, sans télémétrie : vos fichiers restent sur votre PC",
     "Interface en 20 langues, dont français et anglais, à changer dans Paramètres"
   ],
   "keywords": [
     "lecteur PDF",
+    "remplir formulaire PDF",
     "signer PDF",
     "annoter PDF",
     "fusionner PDF",
     "compresser PDF",
-    "OCR PDF",
-    "PDF reader"
+    "OCR PDF"
   ],
   "screenshotCaptions": [
-    "Tous vos PDF, une seule fenêtre. Chaque fichier s'ouvre dans un onglet, en thème clair lumineux ou sombre reposant.",
-    "Côte à côte. Deux documents l'un à côté de l'autre, chacun avec son zoom, sa page et son défilement.",
-    "Gribouillez avec classe. Cadres, cercles et texte sur la page, toujours modifiables ensuite.",
     "Signé. Bouclé. Une plume calligraphique, un grand pavé, une signature nette à toute taille.",
     "Vos scans deviennent du texte. L'OCR de Windows les lit sur votre PC : sélectionnez, copiez ou exportez le texte.",
     "Un scan tout propre. Pages redressées, papier blanc, sans poussières : une nouvelle copie lisible, même mise en page.",
+    "Tous vos PDF, une seule fenêtre. Chaque fichier s'ouvre dans un onglet, en thème clair lumineux ou sombre reposant.",
+    "Côte à côte. Deux documents l'un à côté de l'autre, chacun avec son zoom, sa page et son défilement.",
+    "Gribouillez avec classe. Cadres, cercles et texte sur la page, toujours modifiables ensuite.",
     "Aperçu, puis impression. Annotations, signatures et formulaires remplis s'impriment aussi. Ou clic droit sur vos PDF, Imprimer.",
     "Glissez. Fusionnez. Hop ! Déposez plusieurs PDF sur la fenêtre : ils n'en font plus qu'un.",
     "Des fichiers plus légers. Trois réglages réduisent un PDF dans une copie ; l'original reste tel quel.",

@@ -1,8 +1,8 @@
 {
   "title": "PDF Rider",
-  "shortDescription": "Leia, anote, assine, junte, comprima e imprima os seus PDF no PC, em separadores ou lado a lado. Transforme digitalizações em texto com o OCR do próprio Windows. Tema claro ou escuro, 20 idiomas. Sem conta.",
+  "shortDescription": "Gratuito e de código aberto. Leia, anote, assine, junte, comprima e imprima os seus PDF no PC, em separadores ou lado a lado. Transforme digitalizações em texto com o OCR do próprio Windows. Tema claro ou escuro, 20 idiomas. Sem conta.",
   "description": [
-    "O PDF Rider é um leitor de PDF rápido e leve para Windows: leia, anote, assine, preencha, junte, divida, comprima e imprima os seus PDF, e transforme digitalizações em texto, diretamente no seu PC. Sem conta, sem subscrição, sem telemetria: os seus ficheiros ficam consigo.",
+    "Gratuito e de código aberto. O PDF Rider é um leitor de PDF rápido e leve para Windows: leia, anote, assine, preencha, junte, divida, comprima e imprima os seus PDF, e transforme digitalizações em texto, diretamente no seu PC. Sem conta, sem subscrição, sem telemetria: os seus ficheiros ficam consigo.",
     "",
     "Ler: páginas nítidas em qualquer nível de zoom (composição com PDF.js), deslocamento suave, mesmo em documentos longos e digitalizações, ajuste à largura ou à altura, rotação e navegação pelo teclado. Arraste um PDF para a janela para o abrir.",
     "",
@@ -32,7 +32,9 @@
     "",
     "Tema claro, escuro ou automático (segue o Windows), menus incluídos. Uma barra de ferramentas com todas as ferramentas à distância de um clique, painéis laterais junto ao documento, todas as vistas utilizáveis numa janela pequena, tudo pelo teclado, com etiquetas para leitores de ecrã e suporte para alto contraste.",
     "",
-    "Multilingue: a interface fala 20 idiomas, incluindo português, inglês e francês. A opção Idioma nas Definições muda-a de imediato, sem reiniciar."
+    "Multilingue: a interface fala 20 idiomas, incluindo português, inglês e francês. A opção Idioma nas Definições muda-a de imediato, sem reiniciar.",
+    "",
+    "Bom saber: o PDF Rider só funciona no Windows. Acrescenta texto, formas, assinaturas e valores de formulário a um PDF, mas não edita o texto que já lá está. Uma assinatura desenhada não é uma assinatura eletrónica qualificada (eIDAS). O texto reconhecido fora dos alfabetos da Europa Ocidental (cirílico, árabe, escritas asiáticas, letras como o ğ turco ou o ư vietnamita) pode ser selecionado e copiado, mas ainda não é guardado no ficheiro. O código-fonte está no GitHub, com licença MIT."
   ],
   "features": [
     "Leitura nítida em qualquer zoom, ajuste à largura ou à altura, rotação",
@@ -53,7 +55,7 @@
     "Imprima a partir do Explorador: botão direito num ou vários PDF, Imprimir",
     "Apresentação em ecrã inteiro, com avanço manual ou automático",
     "Tema claro, escuro ou automático; tudo pelo teclado, leitores de ecrã, alto contraste",
-    "Sem conta, sem subscrição, sem telemetria: os seus ficheiros ficam no seu PC",
+    "Gratuito e de código aberto, sem conta, sem subscrição, sem telemetria: os seus ficheiros ficam no seu PC",
     "Interface em 20 idiomas, incluindo português, a escolher nas Definições"
   ],
   "keywords": [
@@ -66,12 +68,12 @@
     "PDF reader"
   ],
   "screenshotCaptions": [
-    "Todos os seus PDF, uma janela. Cada ficheiro abre num separador, num tema claro e luminoso ou num escuro e tranquilo.",
-    "Lado a lado. Dois documentos um ao lado do outro, cada um com o seu zoom, a sua página e o seu deslocamento.",
-    "Rabisque com estilo. Caixas, círculos e texto diretamente na página, sempre editáveis.",
     "Assinado. Feito. Uma caneta caligráfica, um painel grande, uma assinatura nítida em qualquer tamanho.",
     "Digitalizações viram texto. O OCR do próprio Windows lê-as no seu PC: selecione, copie ou exporte o texto.",
     "Limpe a digitalização. Páginas direitas, papel branco, sem manchas: uma nova cópia legível, com o mesmo esquema.",
+    "Todos os seus PDF, uma janela. Cada ficheiro abre num separador, num tema claro e luminoso ou num escuro e tranquilo.",
+    "Lado a lado. Dois documentos um ao lado do outro, cada um com o seu zoom, a sua página e o seu deslocamento.",
+    "Rabisque com estilo. Caixas, círculos e texto diretamente na página, sempre editáveis.",
     "Pré-visualize e imprima. As anotações, as assinaturas e os formulários preenchidos também são impressos. Ou clique com o botão direito nos PDF no Explorador, Imprimir.",
     "Arraste. Junte. Pronto! Largue vários PDF na janela e passam a ser um só.",
     "Ficheiros mais leves. Três predefinições reduzem um PDF numa cópia; o original fica como está.",
