@@ -311,7 +311,7 @@ After changing printing, annotation drawing or form fields, run the print check.
 npm run e2e:print-annotations
 ```
 
-After changing text markup (selection to quads, the overlay, the Rust writer, flattening), run the markup check. It marks text in the real viewer in Chromium with the Highlight tool (two lines dragged over, then Underline and Strike through, then a selection across two pages made before picking the tool) and fails if a mark is not one quad per line on its text, if the page does not show it (with the text still dark under a highlight), or if it cannot be selected, recoloured and deleted. `e2e/markup.sh` then saves and flattens the marked document with the Rust writer and checks that pdf.js alone, without PDF Rider's overlay, shows every mark in its colour (from WSL, set `CARGO` as for the signature check):
+After changing text markup (selection to quads, the overlay, the Rust writer, flattening), run the markup check. It marks text in the real viewer in Chromium with the Highlight tool (two lines dragged over, then Underline and Strike through, then a selection across two pages made before picking the tool, then the invisible words text recognition puts under a scanned page) and fails if a mark is not one quad per line on its text, if the page does not show it (with the text still dark under a highlight), or if it cannot be selected, recoloured and deleted. `e2e/markup.sh` then saves and flattens the marked document with the Rust writer and checks that pdf.js alone, without PDF Rider's overlay, shows every mark in its colour (from WSL, set `CARGO` as for the signature check):
 
 ```bash
 npm run e2e:markup
