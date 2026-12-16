@@ -80,7 +80,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 - Everything from the keyboard, screen-reader labels, Windows high-contrast support
 - 20 interface languages, switched in Settings without a restart
 
-## Honest limits
+## Limits
 
 - **Windows only.** Windows 10 and 11, 64-bit (x64). No macOS, Linux, mobile or web version.
 - **No editing of existing text or images.** PDF Rider adds text, shapes, signatures and form values; it does not change what is already in the PDF.
