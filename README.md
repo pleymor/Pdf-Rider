@@ -221,6 +221,7 @@ pdf-rider/
 │   └── Cargo.toml
 ├── store/listing/              # Microsoft Store listing as code (texts and media, 20 languages)
 ├── scripts/store/              # Store submission through the submission API (run by CI)
+├── scripts/social-preview.mjs  # GitHub social preview image (docs/social-preview.png)
 ├── scripts/winget/             # winget-pkgs update of a new release (run by CI)
 ├── packaging/winget/           # The winget manifest first submitted (Pleymor.PDFRider)
 ├── e2e/                        # Browser end-to-end checks (signature pad, rotated pages, viewer scrollbars, text selection, printed annotations, performance)
@@ -333,6 +334,14 @@ Check the listing offline (limits, image sizes, payload, zip; no network):
 
 ```bash
 node scripts/store/store-submit.js --dry-run [--msix file.msix] [--release-notes notes.md] [--out dir]
+```
+
+### Repository social preview
+
+The image shown when the repository is linked (GitHub > **Settings** > **Social preview**) is `docs/social-preview.png`, 1280 × 640: the Store super hero art with the app's name and a one-line description. It is not set by any workflow: after changing the hero art, render it again and upload it there by hand.
+
+```bash
+node scripts/social-preview.mjs [out]   # default docs/social-preview.png; CHROMIUM=<path> for another Chromium
 ```
 
 ### Branching & commit conventions
