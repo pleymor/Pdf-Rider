@@ -1241,12 +1241,20 @@ async function addPassword(tab: DocTab): Promise<void> {
   const out = await pickCopyTarget(tab, t.protectSuffix ?? "protected");
   if (!out) return;
   const stage = await unlockedPath(tab, "protect", tab.filePath);
+  // Written over its own file, which the tab reads from when it has no
+  // working copy: the tab then needs one, unencrypted (before the file is).
+  let working: string | null = null;
   try {
     const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
     await saveAnnotatedPdf(tab.loadPath, stage, tab.store.getAll(), tab.currentView().rotation, fv);
+    if (samePath(out, tab.filePath) && tab.displayFilePath === null) {
+      working = await unlockedPath(tab, "open", tab.filePath);
+      await stripAnnotationStreams(tab.filePath, working);
+    }
     await protectPdf(stage, out, pw.user, pw.owner);
     // Written over its own file: the document now has this password.
     if (heldAsSaved(tab, out)) {
+      if (working) { tab.displayFilePath = working; working = null; }
       tab.protection = { password: pw.user, restricted: false, owner: !pw.owner || pw.owner === pw.user };
       if (tab === cur) refreshChrome();
     }
@@ -1255,6 +1263,7 @@ async function addPassword(tab: DocTab): Promise<void> {
     showToast(errorText(err), true, { lead: t.protectFailed ?? "Could not protect the PDF." });
   } finally {
     void removeUnlocked(stage).catch(() => {});
+    if (working) void removeUnlocked(working).catch(() => {});
   }
 }
 

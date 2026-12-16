@@ -66,6 +66,25 @@ async function waitFor(fn, ms = 8000) {
   return v;
 }
 /** Answers Windows' Save As dialog with Enter: the name the app suggests. */
+
+/**
+ * Answers the Save As dialog with `path`, an existing file, and confirms its
+ * replacement (Yes: Alt+O in French, Alt+Y in English) until it is rewritten.
+ */
+async function saveAsOver(path) {
+  const before = readFileSync(path);
+  const keys = `%n${path.replace(/[+^%~(){}\[\]]/g, "{$&}").replace(/'/g, "''")}{ENTER}`;
+  // Once the Save As window is there (French or English title)
+  execSync(`powershell -NoProfile -Command "$w = New-Object -ComObject WScript.Shell; for ($i = 0; $i -lt 40; $i++) { if ($w.AppActivate('Enregistrer sous') -or $w.AppActivate('Save As')) { Start-Sleep -Milliseconds 300; $w.SendKeys('${keys}'); break }; Start-Sleep -Milliseconds 250 }"`, { stdio: "ignore" });
+  for (let i = 0; i < 8; i++) {
+    await sleep(800);
+    if (Buffer.compare(readFileSync(path), before) !== 0) return true;
+    // The replacement question: "Confirmer l'enregistrement" / "Confirm Save As"
+    execSync(`powershell -NoProfile -Command "$w = New-Object -ComObject WScript.Shell; if ($w.AppActivate('Confirmer') -or $w.AppActivate('Confirm Save As')) { Start-Sleep -Milliseconds 200; $w.SendKeys('${i % 2 ? "%y" : "%o"}') }"`, { stdio: "ignore" });
+  }
+  return Buffer.compare(readFileSync(path), before) !== 0;
+}
+
 function acceptSaveAs() {
   execSync(`powershell -NoProfile -Command "$w = New-Object -ComObject WScript.Shell; if ($w.AppActivate(${pids[0]})) { Start-Sleep -Milliseconds 400; $w.SendKeys('{ENTER}') }"`, { stdio: "ignore" });
 }
@@ -150,7 +169,9 @@ try {
     // An older build's prompt: answered wrong once (AES-128), else right
     promptAnswer = name === "user-aes-128" ? "not-the-password" : fx[name].password;
     void launch(file(name));
-    const shown = await waitFor(dialogShown, 12000);
+    // This file's question (not the last one's sheet, still closing)
+    const shown = await waitFor(async () => (await dialogShown()) &&
+      (await main.$eval("#password-lede", (e, n) => e.textContent.includes(n), `${name}.pdf`)), 12000);
     if (!shown) {
       await report(`${name}, window.prompt answered with ${promptAnswer === fx[name].password ? "the right" : "a wrong"} password`);
       check(false, `${name}: the app's password dialog appears`);
@@ -193,6 +214,7 @@ try {
     await entry.click();
     return true;
   };
+  let unprotectedCopy = null;
   const removed = await menu("remove-password");
   check(removed, "File › Remove password is offered for a document opened with its password");
   if (removed) {
@@ -200,6 +222,7 @@ try {
     await sleep(2000);
     acceptSaveAs();
     const unprotected = await newFile(before);
+    unprotectedCopy = unprotected;
     const plain = unprotected ? await openWith(unprotected) : "no file";
     check(/^user-aes-256 - .+\.pdf$/.test(unprotected?.split(/[\\/]/).pop() ?? "") && /USER-AES-256 - page 1/.test(plain),
       `Remove password writes a copy next to it (${unprotected?.split(/[\\/]/).pop()}), which opens without a password (${plain})`);
@@ -303,6 +326,32 @@ try {
     return dark;
   });
   check(rendered > 100, `its pages are drawn for printing and text recognition (${rendered} dark pixels on page 1)`);
+
+  // 9. Protect a document over its own file, then keep working on it: Save
+  // still writes it, protected (the tab must not read the file it encrypted)
+  if (unprotectedCopy) {
+    const tabName = unprotectedCopy.split(/[\\/]/).pop();
+    void launch(unprotectedCopy);
+    const shown = await waitFor(async () => (await tabs()).includes(tabName) && (await drawn()) > 0, 12000);
+    const offered = shown && await menu("add-password");
+    if (offered && await waitFor(() => main.$eval("#protect-dialog", (e) => !e.classList.contains("hidden")))) {
+      await main.fill("#protect-password", "self-secret");
+      await main.fill("#protect-confirm", "self-secret");
+      const plainBytes = readFileSync(unprotectedCopy);
+      await main.click("#protect-ok");
+      await sleep(2000);
+      await saveAsOver(unprotectedCopy);
+      await waitFor(async () => Buffer.compare(readFileSync(unprotectedCopy), plainBytes) !== 0, 5000);
+      check((await openWith(unprotectedCopy)) === "needs", `Protect with password can write over the document's own file (toasts ${JSON.stringify(await toasts())}; folder ${JSON.stringify(readdirSync(dir))})`);
+      const protectedBytes = readFileSync(unprotectedCopy);
+      await main.locator(".panes > .viewer-scroll:not([hidden])").first().click({ position: { x: 30, y: 30 } });
+      await main.keyboard.press("Control+s");
+      await waitFor(async () => Buffer.compare(readFileSync(unprotectedCopy), protectedBytes) !== 0, 10000);
+      const after = [await openWith(unprotectedCopy), await openWith(unprotectedCopy, "self-secret")];
+      check(after[0] === "needs" && /USER-AES-256 - page 1/.test(after[1]),
+        `then Save writes it again, with the new password (${after.join(" / ")}; toasts ${JSON.stringify(await toasts())})`);
+    } else check(false, `Protect with password is offered for the unprotected copy (${shown ? "tab open" : "not opened"})`);
+  }
 
   // 7. Closing the tabs deletes their decrypted copies
   for (let i = 0; i < 8 && (await tabs()).length; i++) {

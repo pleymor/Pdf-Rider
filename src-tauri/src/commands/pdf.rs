@@ -27,6 +27,14 @@ pub fn get_page_count(file_path: String) -> Result<u32, String> {
     Ok(doc.get_pages().len() as u32)
 }
 
+/// Whether two paths name the same existing file.
+fn same_file(a: &str, b: &str) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
 /// Burns `annotations` into the PDF content streams (visible in all viewers)
 /// and also stores them as editable JSON metadata so they can be re-loaded.
 ///
@@ -48,7 +56,11 @@ pub fn save_annotated_pdf_plain(
             })
             .unwrap_or(true);
         if prev_meta_empty {
-            std::fs::copy(&input_path, &output_path).map_err(|e| e.to_string())?;
+            // Saved over itself: already as it should be (and Windows refuses
+            // to copy a file onto itself).
+            if !same_file(&input_path, &output_path) {
+                std::fs::copy(&input_path, &output_path).map_err(|e| e.to_string())?;
+            }
             return Ok(());
         }
     }
@@ -668,6 +680,20 @@ h2 { font-size: 18px; }</style>
         assert_eq!(writer::load_meta(&saved).annotations.len(), 1);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(&out);
+    }
+
+    #[test]
+    fn saving_an_unchanged_file_over_itself_keeps_it() {
+        // Ctrl+S with nothing to apply: the fast path must not copy the file
+        // onto itself (Windows refuses: "used by another process", os error 32).
+        let (mut doc, _) = build_nested_pdf(1, 1);
+        let path = std::env::temp_dir().join("pdf-rider-test-save-over-itself.pdf");
+        doc.save(&path).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let p = path.to_string_lossy().into_owned();
+        save_annotated_pdf_plain(p.clone(), p, vec![], 0, vec![]).expect("saved over itself");
+        assert_eq!(std::fs::read(&path).unwrap(), before, "the file is unchanged");
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

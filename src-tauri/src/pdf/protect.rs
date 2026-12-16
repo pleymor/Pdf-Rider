@@ -335,7 +335,7 @@ fn stage_path(kind: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lopdf::{dictionary, Document, Object, Stream};
+    use lopdf::{dictionary, Document, Object, ObjectId, Stream};
 
     fn fixture(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/encrypted").join(format!("{name}.pdf"))
@@ -552,6 +552,42 @@ mod tests {
         protect(&unlocked, &file, "changed", "").unwrap();
         assert!(text(&file, Some("changed")).unwrap().contains("USER-RC4-128 - page 1"));
         assert_eq!(unlock(&file, "rider-rc4", &dir.path("y.pdf")).unwrap_err(), WRONG_PASSWORD, "the old password no longer opens it");
+    }
+
+    /// A file using object streams, its content streams' /Length indirect
+    /// (Acrobat / iLovePDF style), as pdf.rs and flatten.rs warn about.
+    fn object_stream_pdf(path: &Path, marker: &str) {
+        let tmp = path.with_extension("plain.pdf");
+        plain_pdf(&tmp, marker);
+        let mut doc = Document::load(&tmp).unwrap();
+        let _ = std::fs::remove_file(&tmp);
+        let streams: Vec<ObjectId> = doc.objects.iter().filter(|(_, o)| matches!(o, Object::Stream(_))).map(|(id, _)| *id).collect();
+        for id in streams {
+            let len = doc.get_object(id).unwrap().as_stream().unwrap().content.len() as i64;
+            let len_id = doc.add_object(Object::Integer(len));
+            doc.get_object_mut(id).unwrap().as_stream_mut().unwrap().dict.set("Length", Object::Reference(len_id));
+        }
+        let mut file = std::fs::File::create(path).unwrap();
+        doc.save_modern(&mut file).unwrap();
+        assert!(std::fs::read(path).unwrap().windows(6).any(|w| w == b"ObjStm"));
+    }
+
+    #[test]
+    fn object_stream_files_keep_their_content_through_every_rewrite() {
+        let dir = TempDir::new("objstm");
+        let plain = dir.path("plain.pdf");
+        object_stream_pdf(&plain, "OBJSTM PAGE");
+        // Protect it, unlock it, and write from the unlocked copy with the lock
+        let protected = dir.path("protected.pdf");
+        protect(&plain, &protected, "pw", "").unwrap();
+        assert!(text(&protected, Some("pw")).unwrap().contains("OBJSTM PAGE"), "protected");
+        let unlocked = dir.path("unlocked.pdf");
+        unlock(&protected, "pw", &unlocked).unwrap();
+        assert!(text(&unlocked, None).unwrap().contains("OBJSTM PAGE"), "unlocked");
+        let lock = Lock { source: protected.to_string_lossy().into_owned(), password: "pw".into() };
+        let resaved = dir.path("resaved.pdf");
+        with_lock(&resaved, Some(&lock), |out| std::fs::copy(&plain, out).map(|_| ()).map_err(|e| e.to_string())).unwrap();
+        assert!(text(&resaved, Some("pw")).unwrap().contains("OBJSTM PAGE"), "locked from an object-stream file");
     }
 
     #[test]
