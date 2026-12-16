@@ -91,6 +91,8 @@ pub fn run() {
             commands::shell::open_default_apps_settings,
             commands::shell::open_url,
             commands::shell::show_in_folder,
+            commands::rating::store_rating_available,
+            commands::rating::request_store_rating,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application")

@@ -133,6 +133,7 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 - **Print several PDFs from File Explorer**: select them, right-click › *Print* (when PDF Rider is the default PDF app). Explorer starts one process per file; they hand their file to the first one, which prints them one after another and reports any failure in a single dialog
 - Registers both open and print verbs: in HKCU for the portable exe (Settings › *Set as default*), by the installer for the setup version, and in the package manifest for the Microsoft Store (MSIX) version
 - **Print preview**: the Print sheet shows each sheet as it will come out, with the printer's real margins; each sheet takes its page's orientation automatically (a landscape page prints on a landscape sheet)
+- **Store rating, rarely** (Microsoft Store version only, never the portable exe or the installer): after the third task that worked (a document saved after placing a signature, a merge, a text recognition), a small card at the bottom right asks for a rating, once, then at most once more four months later. *Rate* opens the Store's own rating dialog (or its review page when the dialog cannot start); *Don't ask again* and the close button dismiss it; it goes away by itself after 30 s. Nothing is offered in exchange, and whatever the stars, every rating goes to the Store
 - Printing is done in-process (GDI), so it does not depend on the default PDF app or any other installed tool; print errors name the cause and what to do (printer not installed, no default printer, spooler stopped, …) with the Windows error code
 
 ---
@@ -200,6 +201,8 @@ pdf-rider/
 │   ├── i18n.ts                 # 20-language translation table
 │   ├── i18n-rider*.ts          # Strings added by the redesign, in the 20 languages
 │   ├── about.ts                # Settings › About: version (read at run time), release date
+│   ├── store-rating.ts         # When to ask for a Store rating (Store build only, rarely)
+│   ├── rating-prompt.ts        # The Store rating card
 │   ├── build-info.ts           # Release date stamped at build time (used by vite.config.ts)
 │   └── styles/app.css          # All styles
 ├── src-tauri/
@@ -211,6 +214,7 @@ pdf-rider/
 │   │   │   ├── ocr.rs          # ocr_languages, ocr_page, add_ocr_text, text export
 │   │   │   ├── cleanup.rs      # clean_preview, clean_page, write_cleaned_pdf
 │   │   │   ├── dialog.rs       # open/save dialog commands
+│   │   │   ├── rating.rs       # Store rating dialog (StoreContext, Store build only)
 │   │   │   └── shell.rs        # print, URL open, file association
 │   │   └── pdf/
 │   │       └── compress.rs     # PDF compression logic (lopdf)
@@ -218,6 +222,8 @@ pdf-rider/
 ├── store/listing/              # Microsoft Store listing as code (texts and media, 20 languages)
 ├── scripts/store/              # Store submission through the submission API (run by CI)
 ├── scripts/social-preview.mjs  # GitHub social preview image (docs/social-preview.png)
+├── scripts/winget/             # winget-pkgs update of a new release (run by CI)
+├── packaging/winget/           # The winget manifest first submitted (Pleymor.PDFRider)
 ├── e2e/                        # Browser end-to-end checks (signature pad, rotated pages, viewer scrollbars, text selection, printed annotations, performance)
 ├── specs/                      # Feature specifications (one folder per feature)
 └── index.html                  # Single-page app shell
@@ -320,7 +326,9 @@ The Store step is non-blocking: if it fails, the release stays published and **P
 
 Settings › About shows the release date: both release workflows set `PDF_RIDER_RELEASE=true` on their build step, and `vite.config.ts` then stamps the day of the build (UTC) into the app (`src/build-info.ts`; `PDF_RIDER_RELEASE_DATE=YYYY-MM-DD` sets another day). Any other build says *Development build* with the date of its last commit. The version shown is the one the app reports at run time (`tauri.conf.json`, set by the workflow).
 
-Secrets: `MICROSOFT_STORE_TENANT_ID`, `MICROSOFT_STORE_CLIENT_ID`, `MICROSOFT_STORE_CLIENT_SECRET` (an Entra app with the **Manager** role in Partner Center).
+**winget** (`Pleymor.PDFRider` in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs)): after the GitHub release, both release workflows run `scripts/winget/winget-update.ps1`, which opens the new version's pull request with Microsoft's `wingetcreate update` (the previous manifest is the template; the installer URL, its SHA256, the release date and the release notes link change). Skipped for a pre-release, does nothing without the `WINGET_TOKEN` secret, and non-blocking; **Update winget** retries it (`gh workflow run winget.yml -f version=X.Y.Z`). The winget-pkgs maintainers still review and merge each pull request. The first manifest submitted by hand is kept in [packaging/winget/](packaging/winget/).
+
+Secrets: `MICROSOFT_STORE_TENANT_ID`, `MICROSOFT_STORE_CLIENT_ID`, `MICROSOFT_STORE_CLIENT_SECRET` (an Entra app with the **Manager** role in Partner Center); `WINGET_TOKEN` (a classic GitHub token with the `public_repo` scope, of the account whose fork of winget-pkgs carries the pull requests; `wingetcreate` creates the fork if needed).
 
 Check the listing offline (limits, image sizes, payload, zip; no network):
 

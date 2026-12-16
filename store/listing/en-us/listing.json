@@ -1,8 +1,8 @@
 {
   "title": "PDF Rider",
-  "shortDescription": "Read, annotate, sign, merge, compress and print your PDFs on your PC, in tabs or side by side. Turn scans into text with Windows' own OCR. Light or dark theme, 20 languages. No account needed.",
+  "shortDescription": "Free and open source. Read, annotate, sign, merge, compress and print your PDFs on your PC, in tabs or side by side. Turn scans into text with Windows' own OCR. Light or dark theme, 20 languages. No account needed.",
   "description": [
-    "PDF Rider is a fast, lightweight PDF reader for Windows: read, annotate, sign, fill, merge, split, compress and print your PDFs, and turn scans into text, right on your PC. No account, no subscription, no telemetry: your files stay with you.",
+    "Free and open source. PDF Rider is a fast, lightweight PDF reader for Windows: read, annotate, sign, fill, merge, split, compress and print your PDFs, and turn scans into text, right on your PC. No account, no subscription, no telemetry: your files stay with you.",
     "",
     "Read: crisp pages at any zoom (PDF.js rendering), smooth scrolling, even through long documents and scans, fit to width or height, rotation and keyboard navigation. Drop a PDF on the window to open it.",
     "",
@@ -32,7 +32,9 @@
     "",
     "Light, dark or automatic theme (follows Windows), menus included. A tool rail with every tool one click away, side sheets next to the document, every view usable in a small window, everything from the keyboard, with screen-reader labels and high-contrast support.",
     "",
-    "Multilingual: the interface speaks English, French and 18 more languages. The Language setting in Settings switches it at once, no restart needed."
+    "Multilingual: the interface speaks English, French and 18 more languages. The Language setting in Settings switches it at once, no restart needed.",
+    "",
+    "Good to know: PDF Rider runs on Windows only. It adds text, shapes, signatures and form values to a PDF, but does not edit the text already in it. A drawn signature is not a qualified electronic signature (eIDAS). Recognized text outside the Western European alphabets (Cyrillic, Arabic, Asian scripts, letters such as Turkish ğ or Vietnamese ư) can be selected and copied, but is not yet kept when saving. The source code is on GitHub, under the MIT license."
   ],
   "features": [
     "Crisp reading at any zoom, fit to width or height, rotation",
@@ -53,12 +55,12 @@
     "Print from File Explorer: right-click one PDF or several, Print",
     "Full-screen slideshow, advancing by hand or by itself",
     "Light, dark or automatic theme; everything from the keyboard, screen readers, high contrast",
-    "No account, no subscription, no telemetry: your files stay on your PC",
+    "Free and open source, no account, no subscription, no telemetry: your files stay on your PC",
     "Interface in English, French and 18 more languages, switched in Settings"
   ],
   "keywords": [
     "PDF reader",
-    "PDF viewer",
+    "fill PDF form",
     "sign PDF",
     "annotate PDF",
     "merge PDF",
@@ -66,12 +68,12 @@
     "OCR PDF"
   ],
   "screenshotCaptions": [
-    "All your PDFs, one window. Each file opens in a tab, in a bright light theme or a calm dark one.",
-    "Side by side. Two documents next to each other, each with its own zoom, page and scroll.",
-    "Scribble with style. Boxes, circles and text right on the page, still editable later.",
     "Sign it. Done. A calligraphy pen, a big pad, a signature that stays sharp at any size.",
     "Scans become text. Windows' own OCR reads them on your PC: select, copy or export the text.",
     "Clean up the scan. Straight pages, white paper, no specks: a legible new copy, same layout.",
+    "All your PDFs, one window. Each file opens in a tab, in a bright light theme or a calm dark one.",
+    "Side by side. Two documents next to each other, each with its own zoom, page and scroll.",
+    "Scribble with style. Boxes, circles and text right on the page, still editable later.",
     "Preview, then print. Annotations, signatures and filled forms print too. Or right-click PDFs in Explorer, Print.",
     "Drop. Merge. Boom. Drop several PDFs on the window and they become one.",
     "Lighter files. Three presets shrink a PDF into a copy; the original stays as it is.",

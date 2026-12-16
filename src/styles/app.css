@@ -1238,6 +1238,10 @@ kbd {
 .toast.err .toast-msg { cursor: pointer; }
 .toast.err .toast-act { background: var(--canvas); border: 1px solid var(--stroke-strong); }
 .toast.err .toast-act:hover, .toast.err .toast-x:hover { background: var(--hover); }
+/* The Store rating prompt: at the right, clear of the toasts at the left. */
+.toast.rating-prompt { left: auto; right: 24px; max-width: min(560px, calc(100vw - 48px)); flex-wrap: wrap; }
+#app.no-rail ~ .toast.rating-prompt { left: auto; }
+.rating-never { background: transparent; }
 .toast.err :focus-visible { outline-color: var(--focus); }
 
 /* ── Context menu ───────────────────────────────────────────────────────── */

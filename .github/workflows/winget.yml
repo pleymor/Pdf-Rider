@@ -1,0 +1,30 @@
+name: Update winget
+
+# Re-run the winget-pkgs submission of a published release, e.g. when the step of
+# "Bump & Release" failed or was skipped. Needs the WINGET_TOKEN secret.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Released version, without the v (e.g. 1.0.2)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  winget:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Submit the version to winget
+        shell: pwsh
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Not a version: $env:VERSION" }
+          ./scripts/winget/winget-update.ps1 -Version $env:VERSION

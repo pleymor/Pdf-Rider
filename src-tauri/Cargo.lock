@@ -3016,6 +3016,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "winapi",
  "windows",
+ "windows-future",
  "winreg 0.52.0",
 ]
 

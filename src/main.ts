@@ -10,6 +10,8 @@ import { splitPath } from "./titlebar";
 import { renderPageThumbnail } from "./thumbnails";
 import { Sheet } from "./sheet";
 import { Toaster, runOrReport, type ToastOptions } from "./toast";
+import { RatingPrompter } from "./store-rating";
+import { RatingPrompt } from "./rating-prompt";
 import { shortcutFor, globalShortcutFor, isTyping, type ShortcutAction } from "./shortcuts";
 import { CompressModal, compressedCopyPath } from "./compress-modal";
 import { OcrBar, ocrBarState } from "./ocr-bar";
@@ -69,6 +71,8 @@ import {
   mergePdfs,
   pickDirectoryDialog,
   showInFolder,
+  storeRatingAvailable,
+  requestStoreRating,
   ocrPage,
   addOcrText,
   cleanPreview,
@@ -796,6 +800,26 @@ function tr() {
   return getTranslations(settingsModal.getSettings().language);
 }
 
+// The Microsoft Store rating prompt (#41): Store build only, after a task
+// that worked, rarely (rules in store-rating.ts).
+const ratingPrompt = new RatingPrompt(document.getElementById("rating-prompt")!, (answer) => {
+  ratingPrompter.answer(answer);
+  if (answer === "rated") void requestStoreRating().catch(() => { /* the dialog is the Store's: nothing to report */ });
+});
+const ratingPrompter = new RatingPrompter(localStorage, storeRatingAvailable, () => {
+  const t = tr();
+  ratingPrompt.show({
+    prompt: t.ratingPrompt ?? "",
+    rate: t.ratingRate ?? "",
+    never: t.ratingNever ?? "",
+    dismiss: t.toastDismiss ?? "Dismiss",
+  });
+});
+/** A task worked (signed document saved, merge, text recognition): may lead to the rating prompt. */
+function taskSucceeded(): void {
+  void ratingPrompter.taskSucceeded();
+}
+
 function showToast(msg: string, isError = false, extra: Omit<ToastOptions, "message" | "error"> = {}): void {
   toaster.setLabels({ dismiss: tr().toastDismiss });
   toaster.show({ message: msg, error: isError, ...extra });
@@ -994,6 +1018,8 @@ async function saveFile(forceDialog: boolean, tab: DocTab = cur): Promise<boolea
     void claimFile(target, tab.id).catch(() => {});
     if (tab === cur) refreshDocName();
     setDirty(false, tab);
+    // Each signing counts once, however many times the document is saved after.
+    if (tab.signedSinceSave) { tab.signedSinceSave = false; taskSucceeded(); }
     const t = tr();
     showToast(splitPath(target)[0], false, {
       lead: t.toastSaved ?? "Saved.",
@@ -1167,6 +1193,7 @@ async function recognizeText(tab: DocTab): Promise<void> {
     if (tab === cur) refreshChrome();
     setDirty(true, tab);
     showToast(plural(t, "ocrDoneOne", "ocrDoneOther", outcome.pages.length));
+    taskSucceeded();
   } catch (err) {
     if (!tab.closed) reportOcrError(err);
   } finally {
@@ -1443,6 +1470,7 @@ mergeModal.setConfirmHandler(async (paths) => {
     .replace("{files}", String(paths.length))
     .replace("{pages}", String(pages))
     .replace("{name}", fileNameOf(out)));
+  taskSucceeded();
   // Show the result in a new tab.
   void openPath(out);
   return true;
@@ -1939,6 +1967,7 @@ panesEl.addEventListener("click", (e: MouseEvent) => {
   const ann = pv.overlay.placeSignature(x, y, pendingSignature, pendingSignatureSize.width, pendingSignatureSize.height, pendingSignatureVector);
   store.add(ann);
   setDirty(true, tab);
+  tab.signedSinceSave = true;
 
   pendingSignature = null;
   hideSigPreview();

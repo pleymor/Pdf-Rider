@@ -266,6 +266,16 @@ export async function showInFolder(path: string): Promise<void> {
   return invoke<void>("show_in_folder", { path });
 }
 
+/** True only in the Microsoft Store (MSIX) build: the portable and installer builds never ask for a rating. */
+export async function storeRatingAvailable(): Promise<boolean> {
+  return invoke<boolean>("store_rating_available");
+}
+
+/** Opens the Store's own rating dialog (Store build only). */
+export async function requestStoreRating(): Promise<"rated" | "canceled" | "openedStorePage" | "timedOut"> {
+  return invoke("request_store_rating");
+}
+
 /** Opens an http/https URL in the system default browser. */
 export async function openUrl(url: string): Promise<void> {
   return invoke<void>("open_url", { url });

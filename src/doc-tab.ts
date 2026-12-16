@@ -41,6 +41,8 @@ export class DocTab {
   displayFilePath: string | null = null;
   password: string | null = null;
   dirty = false;
+  /** A signature was placed since the last save: the next save is a signed document (Store rating, #41). */
+  signedSinceSave = false;
   fitMode: FitMode = "none";
   /** View to reopen the document at after it was unloaded (or adopted). */
   view: ViewState = { scale: CSS_UNITS, rotation: 0, page: 1 };
