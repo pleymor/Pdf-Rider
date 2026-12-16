@@ -8,3 +8,6 @@
 
 # Scoop's bucket tests require CRLF in manifests: a checkout gives the copy that goes to a bucket
 packaging/scoop/*.json text eol=crlf
+
+# Test fixtures: bytes as written (encrypted streams must not be touched)
+*.pdf binary
