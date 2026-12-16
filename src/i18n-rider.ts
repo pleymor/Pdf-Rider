@@ -193,7 +193,7 @@ export const RIDER_EN: RiderStrings = {
   welcomeHeadline1: "Read it.",
   welcomeHeadline2: "Mark it.",
   welcomeHeadline3: "Sign it.",
-  welcomeLede: "PDF Rider opens, annotates, signs and reshapes your PDFs, on your computer, without an account.",
+  welcomeLede: "PDF Rider opens, annotates, signs, splits and merges your PDFs, on your computer, without an account.",
   welcomeDropTitle: "Drop a PDF here",
   welcomeDropSub: "Drop several at once to merge them.",
   welcomeOrPress: "or press",
