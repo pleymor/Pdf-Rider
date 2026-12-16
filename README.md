@@ -221,6 +221,8 @@ pdf-rider/
 │   └── Cargo.toml
 ├── store/listing/              # Microsoft Store listing as code (texts and media, 20 languages)
 ├── scripts/store/              # Store submission through the submission API (run by CI)
+├── scripts/winget/             # winget-pkgs update of a new release (run by CI)
+├── packaging/winget/           # The winget manifest first submitted (Pleymor.PDFRider)
 ├── e2e/                        # Browser end-to-end checks (signature pad, rotated pages, viewer scrollbars, text selection, printed annotations, performance)
 ├── specs/                      # Feature specifications (one folder per feature)
 └── index.html                  # Single-page app shell
@@ -323,7 +325,9 @@ The Store step is non-blocking: if it fails, the release stays published and **P
 
 Settings › About shows the release date: both release workflows set `PDF_RIDER_RELEASE=true` on their build step, and `vite.config.ts` then stamps the day of the build (UTC) into the app (`src/build-info.ts`; `PDF_RIDER_RELEASE_DATE=YYYY-MM-DD` sets another day). Any other build says *Development build* with the date of its last commit. The version shown is the one the app reports at run time (`tauri.conf.json`, set by the workflow).
 
-Secrets: `MICROSOFT_STORE_TENANT_ID`, `MICROSOFT_STORE_CLIENT_ID`, `MICROSOFT_STORE_CLIENT_SECRET` (an Entra app with the **Manager** role in Partner Center).
+**winget** (`Pleymor.PDFRider` in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs)): after the GitHub release, both release workflows run `scripts/winget/winget-update.ps1`, which opens the new version's pull request with Microsoft's `wingetcreate update` (the previous manifest is the template; the installer URL, its SHA256, the release date and the release notes link change). Skipped for a pre-release, does nothing without the `WINGET_TOKEN` secret, and non-blocking; **Update winget** retries it (`gh workflow run winget.yml -f version=X.Y.Z`). The winget-pkgs maintainers still review and merge each pull request. The first manifest submitted by hand is kept in [packaging/winget/](packaging/winget/).
+
+Secrets: `MICROSOFT_STORE_TENANT_ID`, `MICROSOFT_STORE_CLIENT_ID`, `MICROSOFT_STORE_CLIENT_SECRET` (an Entra app with the **Manager** role in Partner Center); `WINGET_TOKEN` (a classic GitHub token with the `public_repo` scope, of the account whose fork of winget-pkgs carries the pull requests; `wingetcreate` creates the fork if needed).
 
 Check the listing offline (limits, image sizes, payload, zip; no network):
 

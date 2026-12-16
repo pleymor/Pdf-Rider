@@ -136,6 +136,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # winget (Pleymor.PDFRider): open the new version's pull request in
+      # microsoft/winget-pkgs. Not for a pre-release; does nothing without the WINGET_TOKEN
+      # secret; non-blocking, the GitHub release is already out (retry: "Update winget").
+      - name: Submit the new version to winget
+        if: steps.prerelease.outputs.is_prerelease != 'true'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: ./scripts/winget/winget-update.ps1 -Version "${{ steps.version.outputs.version }}"
+
       # Store listing (default) or package only: input update_listing, and the repository
       # variable STORE_UPDATE_LISTING=false as a global switch to package only.
       - name: Choose the submission path
