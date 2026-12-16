@@ -57,6 +57,9 @@ jobs:
           $config.Run.Path = "$env:RUNNER_TEMP\bucket\Scoop-Bucket.Tests.ps1"
           $config.Run.PassThru = $true
           $config.Output.Verbosity = 'Detailed'
+          # With CI set, the tests validate only the files of the last git commit; this copy is
+          # no git repository and holds the one manifest, so validate every file, as locally
+          $env:CI = $null
           Push-Location "$env:RUNNER_TEMP\bucket"; $result = Invoke-Pester -Configuration $config; Pop-Location
           if ($result.FailedCount -ne 0) { throw "Scoop's bucket tests: $($result.FailedCount) failed" }
           # Informational: the version of the latest GitHub release, and whether the manifest is behind
