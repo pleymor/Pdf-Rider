@@ -96,7 +96,7 @@ jobs:
           Copy-Item packaging\scoop\pdf-rider.json $manifest -Force
           scoop update pdf-rider
           $want = (Get-Content $manifest -Raw | ConvertFrom-Json).version
-          Assert ((Get-Content "$app\current\manifest.json" -Raw | ConvertFrom-Json).version -eq $want) "updated to $want"
+          Assert ((Split-Path -Leaf "$((Get-Item "$app\current").Target)") -eq $want) "updated: current links to $want"
           Assert (Test-Association) 'association kept by an update'
 
           scoop uninstall pdf-rider
