@@ -1,0 +1,154 @@
+name: Packaging
+
+# Installs the Scoop manifest and the Chocolatey package of packaging/ on Windows, as a user
+# would, and checks what they leave behind. Publishes nothing.
+on:
+  pull_request:
+    paths:
+      - 'packaging/scoop/**'
+      - 'packaging/chocolatey/**'
+      - 'scripts/chocolatey/**'
+      - '.github/workflows/packaging.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The .pdf association that Settings > Set as default writes for the current user
+# (src-tauri/src/commands/shell.rs), pointing at a given exe.
+env:
+  SET_ASSOCIATION: |
+    function Set-Association($exe) {
+      New-Item 'HKCU:\Software\Classes\com.pdfrider.app\shell\open\command' -Force | Out-Null
+      Set-Item 'HKCU:\Software\Classes\com.pdfrider.app\shell\open\command' "`"$exe`" `"%1`""
+      New-Item 'HKCU:\Software\Classes\.pdf' -Force | Out-Null
+      Set-Item 'HKCU:\Software\Classes\.pdf' 'com.pdfrider.app'
+      New-Item 'HKCU:\Software\Classes\Applications\pdf-rider.exe' -Force | Out-Null
+    }
+    function Test-Association { Test-Path 'HKCU:\Software\Classes\com.pdfrider.app' }
+    function Assert($ok, $what) { if (-not $ok) { throw "FAILED: $what" } ; Write-Host "ok: $what" }
+
+jobs:
+  scoop:
+    runs-on: windows-latest
+    env:
+      SCOOP_GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Scoop
+        shell: pwsh
+        run: |
+          Invoke-RestMethod https://get.scoop.sh -OutFile "$env:RUNNER_TEMP\install-scoop.ps1"
+          & "$env:RUNNER_TEMP\install-scoop.ps1" -RunAsAdmin
+          "$env:USERPROFILE\scoop\shims" | Out-File $env:GITHUB_PATH -Append
+
+      - name: Scoop's bucket tests and checkver
+        shell: pwsh
+        run: |
+          Install-Module Pester -MinimumVersion 5.2 -Force -Scope CurrentUser -SkipPublisherCheck
+          Install-Module BuildHelpers -Force -Scope CurrentUser
+          $env:SCOOP_HOME = "$env:USERPROFILE\scoop\apps\scoop\current"
+          $bucket = New-Item -ItemType Directory "$env:RUNNER_TEMP\bucket\bucket" -Force
+          Copy-Item packaging\scoop\pdf-rider.json $bucket
+          Set-Content "$env:RUNNER_TEMP\bucket\Scoop-Bucket.Tests.ps1" ". `"$env:SCOOP_HOME\test\Import-Bucket-Tests.ps1`"`r`n" -NoNewline
+          $config = New-PesterConfiguration
+          $config.Run.Path = "$env:RUNNER_TEMP\bucket\Scoop-Bucket.Tests.ps1"
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          Push-Location "$env:RUNNER_TEMP\bucket"; Invoke-Pester -Configuration $config; Pop-Location
+          & "$env:SCOOP_HOME\bin\checkver.ps1" -App pdf-rider -Dir packaging\scoop
+
+      - name: Install 1.0.1, update to the manifest's version, uninstall
+        shell: pwsh
+        run: |
+          Invoke-Expression $env:SET_ASSOCIATION
+          $ErrorActionPreference = 'Stop'
+          $app = "$env:USERPROFILE\scoop\apps\pdf-rider"
+          $manifest = "$env:RUNNER_TEMP\pdf-rider.json"
+
+          # An older release first, to go through an update
+          $old = Get-Content packaging\scoop\pdf-rider.json -Raw | ConvertFrom-Json
+          $old.version = '1.0.1'
+          $old.architecture.'64bit'.url = 'https://github.com/pleymor/Pdf-Rider/releases/download/v1.0.1/pdf-rider-portable-1.0.1-win-x64.exe#/pdf-rider.exe'
+          $old.architecture.'64bit'.hash = '5ed4487906eb4b929f631083ae0c568a6d2f22c239bc5811b22cbfb8f06847ee'
+          $old | ConvertTo-Json -Depth 10 | Set-Content $manifest
+          scoop install $manifest
+          Assert (Test-Path "$app\current\pdf-rider.exe") 'exe installed under current'
+          Assert (Test-Path "$env:USERPROFILE\scoop\shims\pdf-rider.exe") 'pdf-rider shim'
+          Assert (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Scoop Apps\PDF Rider.lnk") 'Start Menu shortcut'
+
+          # The shim starts the app (WebView2 is on the runner) and does not wait for it
+          Start-Process pdf-rider
+          Start-Sleep 8
+          Assert ($null -ne (Get-Process pdf-rider -ErrorAction SilentlyContinue | Where-Object Path -like "$app\*")) 'the app runs'
+          Get-Process pdf-rider -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 2
+
+          # The app registers the path it was started from: through the shim, current\
+          Set-Association "$app\current\pdf-rider.exe"
+          Copy-Item packaging\scoop\pdf-rider.json $manifest -Force
+          scoop update pdf-rider
+          $want = (Get-Content $manifest -Raw | ConvertFrom-Json).version
+          Assert ((Get-Content "$app\current\manifest.json" -Raw | ConvertFrom-Json).version -eq $want) "updated to $want"
+          Assert (Test-Association) 'association kept by an update'
+
+          scoop uninstall pdf-rider
+          Assert (-not (Test-Path $app)) 'app folder removed'
+          Assert (-not (Test-Association)) 'association removed by uninstall'
+          Assert ((Get-ItemProperty 'HKCU:\Software\Classes\.pdf').'(default)' -eq '') '.pdf no longer points at the ProgID'
+
+          # An association of another copy (the installer's) is left alone
+          scoop install packaging\scoop\pdf-rider.json
+          Set-Association "$env:LOCALAPPDATA\PDF Rider\pdf-rider-portable.exe"
+          scoop uninstall pdf-rider
+          Assert (Test-Association) "another copy's association kept"
+
+  chocolatey:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the package of the template's version
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content packaging\chocolatey\pdf-rider\pdf-rider.nuspec -Raw)).package.metadata.version
+          ./scripts/chocolatey/choco-pack.ps1 -Version $version -OutputDirectory "$env:RUNNER_TEMP\choco"
+
+      - name: Install, run, uninstall
+        shell: pwsh
+        run: |
+          Invoke-Expression $env:SET_ASSOCIATION
+          $ErrorActionPreference = 'Stop'
+          $lib = "$env:ChocolateyInstall\lib\pdf-rider\tools"
+          $shortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'PDF Rider.lnk'
+
+          choco install pdf-rider --source "$env:RUNNER_TEMP\choco" -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "choco install failed ($LASTEXITCODE)" }
+          Assert (Test-Path "$lib\pdf-rider.exe") 'exe in the package folder'
+          Assert (Test-Path "$env:ChocolateyInstall\bin\pdf-rider.exe") 'pdf-rider shim'
+          Assert (Test-Path $shortcut) 'Start Menu shortcut'
+
+          # A GUI shim (pdf-rider.exe.gui) returns at once
+          $timer = [Diagnostics.Stopwatch]::StartNew()
+          & "$env:ChocolateyInstall\bin\pdf-rider.exe"
+          Assert ($timer.Elapsed.TotalSeconds -lt 20) 'the shim does not wait for the window'
+          Start-Sleep 8
+          Assert ($null -ne (Get-Process pdf-rider -ErrorAction SilentlyContinue | Where-Object Path -like "$lib\*")) 'the app runs'
+          Get-Process pdf-rider -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 2
+
+          # An association of another copy (the installer's) is left alone
+          Set-Association "$env:LOCALAPPDATA\PDF Rider\pdf-rider-portable.exe"
+          choco uninstall pdf-rider -y
+          if ($LASTEXITCODE -ne 0) { throw "choco uninstall failed ($LASTEXITCODE)" }
+          Assert (Test-Association) "another copy's association kept"
+          Assert (-not (Test-Path "$env:ChocolateyInstall\bin\pdf-rider.exe")) 'shim removed'
+          Assert (-not (Test-Path $shortcut)) 'shortcut removed'
+
+          # This package's own association is removed
+          choco install pdf-rider --source "$env:RUNNER_TEMP\choco" -y --no-progress
+          Set-Association "$lib\pdf-rider.exe"
+          choco uninstall pdf-rider -y
+          Assert (-not (Test-Association)) 'association removed by uninstall'
+          Assert (-not (Test-Path "$env:ChocolateyInstall\lib\pdf-rider")) 'package folder removed'

@@ -34,3 +34,7 @@ src-tauri/WixTools/
 target/
 pdfium.dll
 e2e/out/
+
+# Chocolatey: the exe embedded by scripts/chocolatey/choco-pack.ps1, and the packages it builds
+packaging/chocolatey/pdf-rider/tools/pdf-rider.exe
+*.nupkg

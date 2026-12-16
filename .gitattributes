@@ -5,3 +5,6 @@
 # after it, which Node and vitest reject as an invalid token.
 *.js  text eol=lf
 *.mjs text eol=lf
+
+# Scoop's bucket tests require CRLF in manifests: a checkout gives the copy that goes to a bucket
+packaging/scoop/*.json text eol=crlf

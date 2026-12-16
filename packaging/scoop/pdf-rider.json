@@ -1,0 +1,46 @@
+{
+    "version": "1.1.0",
+    "description": "Free, open-source PDF reader: annotate, sign, fill forms, merge, compress and OCR, offline and without telemetry.",
+    "homepage": "https://github.com/pleymor/Pdf-Rider",
+    "license": "MIT",
+    "notes": [
+        "PDF Rider needs Microsoft Edge WebView2 (part of Windows 11 and of up-to-date Windows 10).",
+        "Settings > Set as default makes PDF Rider the app for .pdf files of your user; uninstalling removes that association."
+    ],
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/pleymor/Pdf-Rider/releases/download/v1.1.0/pdf-rider-portable-1.1.0-win-x64.exe#/pdf-rider.exe",
+            "hash": "27910aaa4918c45b7eeb3299ebc219c51c1a1891975ac9ddd85f059287980fb1"
+        }
+    },
+    "bin": "pdf-rider.exe",
+    "shortcuts": [
+        [
+            "pdf-rider.exe",
+            "PDF Rider"
+        ]
+    ],
+    "pre_uninstall": [
+        "if ($subCommand -eq 'uninstall') {",
+        "    $progId = 'HKCU:\\Software\\Classes\\com.pdfrider.app'",
+        "    $open = (Get-ItemProperty \"$progId\\shell\\open\\command\" -ErrorAction SilentlyContinue).'(default)'",
+        "    if ($open -and $open.IndexOf((Split-Path $dir) + '\\', [StringComparison]::OrdinalIgnoreCase) -ge 0) {",
+        "        Remove-Item $progId -Recurse -Force",
+        "        Remove-Item 'HKCU:\\Software\\Classes\\Applications\\pdf-rider.exe' -Recurse -Force -ErrorAction SilentlyContinue",
+        "        if ((Get-ItemProperty 'HKCU:\\Software\\Classes\\.pdf' -ErrorAction SilentlyContinue).'(default)' -eq 'com.pdfrider.app') {",
+        "            Set-ItemProperty 'HKCU:\\Software\\Classes\\.pdf' -Name '(default)' -Value ''",
+        "        }",
+        "    }",
+        "}"
+    ],
+    "checkver": {
+        "github": "https://github.com/pleymor/Pdf-Rider"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/pleymor/Pdf-Rider/releases/download/v$version/pdf-rider-portable-$version-win-x64.exe#/pdf-rider.exe"
+            }
+        }
+    }
+}

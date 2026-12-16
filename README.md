@@ -161,7 +161,7 @@ Three ways to get it, all free (sizes of v1.0.1):
 
 Windows 10 or 11, 64-bit (x64). The app draws its interface with Microsoft Edge WebView2, which is part of Windows 11 and of up-to-date Windows 10; if it is missing, the installer downloads it and the portable exe needs it installed first ([from Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/)). The installer and the portable exe are not code-signed yet, so Windows SmartScreen may warn before running them; the Store package is signed by the Store.
 
-Not yet in winget or Scoop.
+Not yet in winget, Scoop or Chocolatey. Their manifests are ready in [packaging/](packaging/). To install the portable exe with Scoop now: `scoop install https://raw.githubusercontent.com/pleymor/Pdf-Rider/main/packaging/scoop/pdf-rider.json`.
 
 ---
 
@@ -334,6 +334,8 @@ node e2e/perf/jpeg-decoder.e2e.mjs
 
 The **CI** workflow (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: on Windows, in two parallel jobs, the frontend tests and build with `cargo clippy -- -D warnings`, and `cargo test` (including the printing tests against the real print spooler); on Linux the browser end-to-end checks above (the signature check's `draw` stage only, the `stamp` stage needs the Rust writer).
 
+The **Packaging** workflow (`.github/workflows/packaging.yml`) runs on pull requests that touch `packaging/scoop`, `packaging/chocolatey` or `scripts/chocolatey`. On Windows it installs, starts, updates and uninstalls the Scoop manifest and the Chocolatey package, and runs Scoop's bucket tests and checkver (see [packaging/scoop](packaging/scoop/README.md) and [packaging/chocolatey](packaging/chocolatey/README.md)).
+
 ### Releasing
 
 GitHub > **Actions** > **Bump & Release** > **Run workflow**, choose `patch`, `minor` or `major`. The workflow builds the portable exe, the installer and the MSIX (`build-msix.ps1`), pushes the tag, creates the GitHub release with generated notes, then submits to the Microsoft Store (app `9NJD0V2MC740`) through the submission API (`scripts/store/store-submit.js`):
@@ -347,7 +349,11 @@ Settings › About shows the release date: both release workflows set `PDF_RIDER
 
 **winget** (`Pleymor.PDFRider` in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs)): after the GitHub release, both release workflows run `scripts/winget/winget-update.ps1`, which opens the new version's pull request with Microsoft's `wingetcreate update` (the previous manifest is the template; the installer URL, its SHA256, the release date and the release notes link change). Skipped for a pre-release, does nothing without the `WINGET_TOKEN` secret, and non-blocking; **Update winget** retries it (`gh workflow run winget.yml -f version=X.Y.Z`). The winget-pkgs maintainers still review and merge each pull request. The first manifest submitted by hand is kept in [packaging/winget/](packaging/winget/).
 
-Secrets: `MICROSOFT_STORE_TENANT_ID`, `MICROSOFT_STORE_CLIENT_ID`, `MICROSOFT_STORE_CLIENT_SECRET` (an Entra app with the **Manager** role in Partner Center); `WINGET_TOKEN` (a classic GitHub token with the `public_repo` scope, of the account whose fork of winget-pkgs carries the pull requests; `wingetcreate` creates the fork if needed).
+**Chocolatey** (`pdf-rider`, [packaging/chocolatey/](packaging/chocolatey/README.md)): after the GitHub release, both release workflows run `scripts/chocolatey/choco-pack.ps1 -Push`. It builds the package around the release's portable exe and pushes it to the Community Repository for moderation. Skipped for a pre-release, does nothing without the `CHOCOLATEY_API_KEY` secret, and non-blocking; **Update Chocolatey** retries it (`gh workflow run chocolatey.yml -f version=X.Y.Z`).
+
+**Scoop** ([packaging/scoop/](packaging/scoop/README.md)): no release step. The manifest's `checkver` and `autoupdate` let a bucket update it.
+
+Secrets: `MICROSOFT_STORE_TENANT_ID`, `MICROSOFT_STORE_CLIENT_ID`, `MICROSOFT_STORE_CLIENT_SECRET` (an Entra app with the **Manager** role in Partner Center); `WINGET_TOKEN` (a classic GitHub token with the `public_repo` scope, of the account whose fork of winget-pkgs carries the pull requests; `wingetcreate` creates the fork if needed); `CHOCOLATEY_API_KEY` (the API key of the Chocolatey account that owns `pdf-rider`, set once the first version is approved).
 
 Check the listing offline (limits, image sizes, payload, zip; no network):
 
