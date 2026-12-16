@@ -33,7 +33,7 @@ function startScreenKeys(): (keyof Translations)[] {
  */
 const FALSE_CLAIMS: Record<string, string[]> = {
   en: ["reorder", "rearrang", "reorganiz", "reorganis", "reshape", "highlight"],
-  fr: ["réorganis", "réorganis", "remanie", "réordonn", "surlign"],
+  fr: ["réorganis","remanie", "réordonn", "surlign"],
   es: ["reorganiz", "reordena", "resalt", "subray"],
   pt: ["reorganiz", "reordena", "realç", "marca-texto"],
   de: ["anordn", "sortier", "hervorheb", "bearbeitet"],
@@ -56,9 +56,10 @@ const FALSE_CLAIMS: Record<string, string[]> = {
 
 describe("start screen claims", () => {
   it("the app really has no page reordering and no highlighter", () => {
-    // If one of these fails, the feature exists: update FALSE_CLAIMS.
+    // If one of these fails, the feature exists: update FALSE_CLAIMS. The
+    // typed literals also fail `tsc` (npm run build) when the types change.
     const pageOp: Record<keyof PageOperation, true> = { page: true, rotation: true, delete: true };
-    expect(Object.keys(pageOp)).toEqual(["page", "rotation", "delete"]);
+    void pageOp;
     expect(read("src/tauri-bridge.ts")).toMatch(/interface PageOperation \{\s*page: number;\s*rotation: number;\s*delete: boolean;\s*\}/);
     const tools: ToolKind[] = ["select", "rect", "circle", "text", "signature"];
     expect(read("src/models.ts")).toContain(`export type ToolKind = ${tools.map(t => `"${t}"`).join(" | ")};`);
