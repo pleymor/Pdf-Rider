@@ -133,6 +133,7 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 - **Print several PDFs from File Explorer**: select them, right-click › *Print* (when PDF Rider is the default PDF app). Explorer starts one process per file; they hand their file to the first one, which prints them one after another and reports any failure in a single dialog
 - Registers both open and print verbs: in HKCU for the portable exe (Settings › *Set as default*), by the installer for the setup version, and in the package manifest for the Microsoft Store (MSIX) version
 - **Print preview**: the Print sheet shows each sheet as it will come out, with the printer's real margins; each sheet takes its page's orientation automatically (a landscape page prints on a landscape sheet)
+- **Store rating, rarely** (Microsoft Store version only, never the portable exe or the installer): after the third task that worked (a document saved after placing a signature, a merge, a text recognition), a small card at the bottom right asks for a rating, once, then at most once more four months later. *Rate* opens the Store's own rating dialog (or its review page when the dialog cannot start); *Don't ask again* and the close button dismiss it; it goes away by itself after 30 s. Nothing is offered in exchange, and whatever the stars, every rating goes to the Store
 - Printing is done in-process (GDI), so it does not depend on the default PDF app or any other installed tool; print errors name the cause and what to do (printer not installed, no default printer, spooler stopped, …) with the Windows error code
 
 ---
@@ -200,6 +201,8 @@ pdf-rider/
 │   ├── i18n.ts                 # 20-language translation table
 │   ├── i18n-rider*.ts          # Strings added by the redesign, in the 20 languages
 │   ├── about.ts                # Settings › About: version (read at run time), release date
+│   ├── store-rating.ts         # When to ask for a Store rating (Store build only, rarely)
+│   ├── rating-prompt.ts        # The Store rating card
 │   ├── build-info.ts           # Release date stamped at build time (used by vite.config.ts)
 │   └── styles/app.css          # All styles
 ├── src-tauri/
@@ -211,6 +214,7 @@ pdf-rider/
 │   │   │   ├── ocr.rs          # ocr_languages, ocr_page, add_ocr_text, text export
 │   │   │   ├── cleanup.rs      # clean_preview, clean_page, write_cleaned_pdf
 │   │   │   ├── dialog.rs       # open/save dialog commands
+│   │   │   ├── rating.rs       # Store rating dialog (StoreContext, Store build only)
 │   │   │   └── shell.rs        # print, URL open, file association
 │   │   └── pdf/
 │   │       └── compress.rs     # PDF compression logic (lopdf)
