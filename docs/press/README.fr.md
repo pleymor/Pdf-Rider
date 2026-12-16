@@ -53,6 +53,7 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 - Onglets dans une seule fenêtre ; un fichier n'est jamais ouvert deux fois ; un onglet glissé hors de la barre prend sa propre fenêtre
 - Deux documents côte à côte, chacun avec son zoom, sa page et son défilement
 - Diaporama plein écran, avance manuelle ou automatique
+- Les images (JPEG, PNG, GIF, BMP, WebP, TIFF) et les BD CBZ s'ouvrent aussi dans un onglet, en lecture seule, une page par image dans l'ordre de lecture ; enregistrez-en une en PDF pour l'annoter ou la signer
 
 **Annoter, signer, remplir**
 - Annotations texte (gras, italique, souligné, taille, couleur, alignement), rectangles et cercles, toujours modifiables à la réouverture du fichier
@@ -87,6 +88,7 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 - **Pas de modification du texte ou des images existants.** PDF Rider ajoute du texte, des formes, des signatures et des valeurs de formulaire ; il ne change pas ce qui se trouve déjà dans le PDF.
 - **Les signatures ne sont pas qualifiées eIDAS.** Une signature est un dessin ou une image posée sur la page, pas une signature numérique à certificat, ni une signature électronique qualifiée au sens du règlement européen eIDAS.
 - **L'OCR hors des alphabets d'Europe occidentale n'est pas encore enregistré.** Le texte reconnu dans d'autres écritures (cyrillique, arabe, écritures asiatiques et indiennes, lettres comme le ğ turc ou le ư vietnamien) se sélectionne et se copie après la reconnaissance, mais n'est pas encore conservé à l'enregistrement. La reconnaissance ne propose que les langues d'OCR installées dans Windows, et une page scannée de travers doit d'abord être pivotée.
+- **Peu de formats en dehors du PDF.** Les images et les BD CBZ s'ouvrent ; EPUB, MOBI, CBR, DjVu, XPS et CHM, non.
 - **Pas encore signé numériquement.** L'installateur et l'exécutable portable ne sont pas signés, donc Windows SmartScreen peut afficher un avertissement avant de les lancer. Le paquet du Microsoft Store est signé par le Store : c'est le téléchargement recommandé.
 - **Pas encore dans winget ni Scoop.**
 - **Pas une suite PDF complète.** Pas de création de PDF ni de conversion depuis d'autres formats, pas de caviardage ni de comparaison de documents.
