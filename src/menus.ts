@@ -15,6 +15,8 @@ export type ToolbarEvent =
   | { type: "save" }
   | { type: "save-as" }
   | { type: "flatten" }
+  | { type: "add-password" }
+  | { type: "remove-password" }
   | { type: "compress" }
   | { type: "ocr" }
   | { type: "clean-scan" }
@@ -50,6 +52,8 @@ export interface MenuItemDef {
   event: ToolbarEvent;
   icon?: string;
   requiresDoc?: boolean;
+  /** Only for a password-protected document. */
+  requiresProtected?: boolean;
 }
 
 export interface MenuDef {
@@ -69,6 +73,8 @@ export const MENUS: readonly MenuDef[] = [
       { label: "btnSave", shortcut: "Ctrl+S", event: { type: "save" }, icon: ICON_C_SAVE, requiresDoc: true },
       { label: "btnSaveAs", shortcut: "Ctrl+Shift+S", event: { type: "save-as" }, requiresDoc: true },
       { label: "menuFlatten", event: { type: "flatten" }, requiresDoc: true },
+      { label: "menuAddPassword", event: { type: "add-password" }, requiresDoc: true },
+      { label: "menuRemovePassword", event: { type: "remove-password" }, requiresDoc: true, requiresProtected: true },
       { label: "btnCompress", shortcut: "Ctrl+Shift+E", event: { type: "compress" }, icon: ICON_FEAT_COMPRESS, requiresDoc: true },
       { label: "menuMerge", event: { type: "merge" }, icon: ICON_FEAT_MERGE },
       null,

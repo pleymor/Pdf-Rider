@@ -26,6 +26,8 @@
     "",
     "Gérer les pages : faites pivoter ou supprimez des pages d'un coup d'œil, puis appliquez.",
     "",
+    "Mots de passe : un PDF protégé demande son mot de passe dans l’application, puis s’ouvre comme les autres ; ce que vous en enregistrez garde le mot de passe. Fichier › Supprimer le mot de passe enregistre une copie sans, et Fichier › Protéger par mot de passe enregistre une copie chiffrée en AES-256. Le mot de passe n’est jamais conservé.",
+    "",
     "Imprimer : l'aperçu montre chaque feuille telle qu'elle sortira, avec les vraies marges de l'imprimante, une feuille à la fois (Feuille 1 sur 5). Annotations, signatures et champs remplis s'impriment aussi. Chaque feuille prend automatiquement l'orientation de sa page ; Ajuster à la page ou Taille réelle. Depuis l'Explorateur de fichiers, sélectionnez un ou plusieurs PDF, clic droit, Imprimer (quand PDF Rider est l'application PDF par défaut).",
     "",
     "Présenter : affichez le PDF en diaporama plein écran, depuis la première page ou la page actuelle, sur fond noir ou blanc, avec avance manuelle ou automatique.",

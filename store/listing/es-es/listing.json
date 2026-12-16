@@ -26,6 +26,8 @@
     "",
     "Gestionar páginas: gira o elimina páginas de un vistazo y luego aplica los cambios.",
     "",
+    "Contraseñas: un PDF protegido pide su contraseña en la aplicación y luego se abre como cualquier otro; lo que guardes de él conserva la contraseña. Archivo › Quitar la contraseña guarda una copia sin ella, y Archivo › Proteger con contraseña guarda una copia cifrada con AES-256. La contraseña nunca se guarda.",
+    "",
     "Imprimir: la vista previa muestra cada hoja tal como saldrá, con los márgenes reales de la impresora, hoja por hoja (Hoja 1 de 5). Las anotaciones, las firmas y los campos de formulario rellenados también se imprimen. Cada hoja adopta automáticamente la orientación de su página; Ajustar a la página o Tamaño real. Desde el Explorador de archivos, selecciona uno o varios PDF, clic derecho, Imprimir (cuando PDF Rider es la aplicación PDF predeterminada).",
     "",
     "Presentar: muestra el PDF como una presentación a pantalla completa, desde la primera página o la actual, sobre fondo negro o blanco, con avance manual o automático.",

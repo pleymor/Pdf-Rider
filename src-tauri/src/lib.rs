@@ -47,6 +47,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .on_window_event(app_windows::on_window_event)
+        .setup(|_| {
+            // Decrypted copies of protected documents a crash left behind. Here, in
+            // the first process only: a second one hands its files over and exits
+            // before setup, and must not take the copies of open tabs.
+            pdf::protect::discard_unlocked(&std::env::temp_dir(), None, &[]);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::compress::compress_pdf,
             commands::dialog::open_pdf_dialog,
@@ -73,6 +80,12 @@ pub fn run() {
             commands::pdf::split_pdf,
             commands::pdf::merge_pdfs,
             commands::pdf::check_merge_input,
+            commands::protect::pdf_lock_info,
+            commands::protect::unlock_pdf,
+            commands::protect::is_owner_password,
+            commands::protect::protect_pdf,
+            commands::protect::discard_unlocked,
+            commands::protect::remove_unlocked,
             commands::print::list_printers,
             commands::print::print_pages,
             commands::print::printer_paper,

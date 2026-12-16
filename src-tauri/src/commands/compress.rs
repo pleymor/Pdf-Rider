@@ -6,6 +6,7 @@ use serde::Serialize;
 
 use crate::pdf::compress::{self, CompressionLevel};
 use crate::pdf::load::load_document;
+use crate::pdf::protect::{with_lock, Lock};
 
 /// Returned to the frontend after a successful compression.
 #[derive(Serialize)]
@@ -22,8 +23,7 @@ pub struct CompressResult {
 /// chose to replace it in the Save As dialog). The output is written to a
 /// temporary file next to it and renamed over it only once complete, so a
 /// failed write never leaves it truncated.
-#[tauri::command]
-pub fn compress_pdf(
+pub fn compress_pdf_plain(
     input_path: String,
     output_path: String,
     level: String,
@@ -77,6 +77,20 @@ fn save_atomically(doc: &mut Document, out: &Path) -> Result<u64, String> {
     result
 }
 
+/// `compress_pdf_plain`, with the protection of `lock` put back on what it writes
+/// (a document opened with its password: see pdf/protect.rs).
+#[tauri::command]
+pub fn compress_pdf(input_path: String, output_path: String, level: String, lock: Option<Lock>) -> Result<CompressResult, String> {
+    let locked = lock.is_some();
+    let out = output_path.clone();
+    let mut r = with_lock(Path::new(&output_path), lock.as_ref(), |dest| compress_pdf_plain(input_path, dest.to_string_lossy().into_owned(), level))?;
+    // The size of the file written, protection included
+    if locked {
+        r.compressed_bytes = std::fs::metadata(&out).map_err(|e| e.to_string())?.len();
+    }
+    Ok(r)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,7 +134,7 @@ mod tests {
     }
 
     fn compress(input: &Path, output: &Path) -> Result<CompressResult, String> {
-        compress_pdf(input.to_string_lossy().into(), output.to_string_lossy().into(), "ebook".into())
+        compress_pdf_plain(input.to_string_lossy().into(), output.to_string_lossy().into(), "ebook".into())
     }
 
     #[test]

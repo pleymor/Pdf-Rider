@@ -52,6 +52,24 @@ describe("title-bar menus", () => {
     expect(save.disabled).toBe(false);
   });
 
+  it("offers Protect with password for any document, Remove password only for a protected one", () => {
+    const entry = (ev: string) => $<HTMLButtonElement>(`.menu-entry[data-event="${ev}"]`);
+    expect(entry("add-password").textContent).toContain("Protect with password…");
+    expect(entry("remove-password").textContent).toContain("Remove password…");
+    expect([entry("add-password").disabled, entry("remove-password").disabled]).toEqual([true, true]);
+    bar.setLoaded(true);
+    expect([entry("add-password").disabled, entry("remove-password").disabled]).toEqual([false, true]);
+    bar.setProtected(true);
+    expect(entry("remove-password").disabled).toBe(false);
+    bar.setLoaded(false);
+    expect(entry("remove-password").disabled).toBe(true);
+    bar.setLoaded(true);
+    bar.setProtected(false);
+    expect(entry("remove-password").disabled).toBe(true);
+    entry("add-password").click();
+    expect(events).toContainEqual({ type: "add-password" });
+  });
+
   it("moves through entries and menus with the arrow keys", () => {
     bar.setLoaded(true);
     menuBtn("file").click();
@@ -96,7 +114,7 @@ describe("title-bar menus", () => {
 
   it("keeps the shortcut hints next to the entries", () => {
     expect(visibleEntries("file").map(b => b.querySelector(".shortcut")?.textContent ?? "")).toEqual(
-      ["Ctrl+O", "Ctrl+W", "Ctrl+S", "Ctrl+Shift+S", "", "Ctrl+Shift+E", "", "", "", "", "Ctrl+P", ""]);
+      ["Ctrl+O", "Ctrl+W", "Ctrl+S", "Ctrl+Shift+S", "", "", "", "Ctrl+Shift+E", "", "", "", "", "Ctrl+P", ""]);
   });
 });
 

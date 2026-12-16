@@ -54,6 +54,15 @@ export class MergeModal {
     this.bind();
   }
 
+  /**
+   * Where to read a listed file to check it: a password-protected document
+   * open in the app is read from its unlocked copy (see main.ts).
+   */
+  private readablePath: (path: string) => string = (p) => p;
+  setReadablePath(fn: (path: string) => string): void {
+    this.readablePath = fn;
+  }
+
   setConfirmHandler(cb: ConfirmHandler): void {
     this.confirm = cb;
   }
@@ -98,7 +107,7 @@ export class MergeModal {
 
   private async check(item: MergeItem): Promise<void> {
     try {
-      const pages = await checkMergeInput(item.path);
+      const pages = await checkMergeInput(this.readablePath(item.path));
       this.list.setStatus(item.id, { state: "ok", pages });
     } catch (err) {
       this.list.setStatus(item.id, { state: "error", message: errorText(err) });

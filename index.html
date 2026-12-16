@@ -180,6 +180,49 @@
         </footer>
       </div>
 
+      <!-- Password of a protected PDF (to open it, or its owner password). The password is never kept. -->
+      <div id="password-dialog" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="password-title" aria-describedby="password-lede">
+        <header class="sheet-head">
+          <h2 id="password-title" data-i18n="passwordTitle">Password required</h2>
+          <button type="button" id="password-close-btn" class="ib sheet-close" title="Cancel" aria-label="Cancel" data-i18n-title="passwordCancel" data-i18n-aria="passwordCancel"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </header>
+        <p id="password-lede" class="sheet-lede"></p>
+        <form id="password-form" class="sheet-body" novalidate>
+          <label class="field-label" id="password-label" for="password-input" data-i18n="passwordLabel">Password</label>
+          <input type="password" id="password-input" class="field-input wide-input" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="password-error" aria-invalid="false" />
+          <label class="check"><input type="checkbox" id="password-show" /><span data-i18n="passwordShow">Show password</span></label>
+          <p id="password-error" class="note error" role="alert" hidden></p>
+        </form>
+        <footer class="sheet-foot">
+          <button type="button" id="password-cancel-btn" class="btn" data-i18n="passwordCancel">Cancel</button>
+          <button type="submit" id="password-ok-btn" class="btn brand" form="password-form"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="3" y="7" width="10" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span id="password-ok-label" data-i18n="passwordOpen">Open</span></button>
+        </footer>
+      </div>
+
+      <!-- Protect with password: a copy encrypted with AES-256. The passwords are never kept. -->
+      <div id="protect-dialog" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="protect-title" aria-describedby="protect-lede">
+        <header class="sheet-head">
+          <h2 id="protect-title" data-i18n="protectTitle">Protect with password</h2>
+          <button type="button" id="protect-close-btn" class="ib sheet-close" title="Cancel" aria-label="Cancel" data-i18n-title="passwordCancel" data-i18n-aria="passwordCancel"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </header>
+        <p id="protect-lede" class="sheet-lede" data-i18n="protectLede">Saves a copy that opens only with this password, encrypted with AES-256. Keep the password safe: without it, the copy cannot be opened.</p>
+        <form id="protect-form" class="sheet-body" novalidate>
+          <label class="field-label" for="protect-password" data-i18n="protectPassword">Password</label>
+          <input type="password" id="protect-password" class="field-input wide-input" autocomplete="new-password" spellcheck="false" autocapitalize="off" aria-describedby="protect-error" aria-invalid="false" />
+          <label class="field-label" for="protect-confirm" data-i18n="protectConfirm">Confirm password</label>
+          <input type="password" id="protect-confirm" class="field-input wide-input" autocomplete="new-password" spellcheck="false" autocapitalize="off" aria-describedby="protect-error" aria-invalid="false" />
+          <label class="field-label" for="protect-owner" data-i18n="protectOwner">Owner password (optional)</label>
+          <input type="password" id="protect-owner" class="field-input wide-input" autocomplete="new-password" spellcheck="false" autocapitalize="off" aria-describedby="protect-owner-hint" />
+          <p id="protect-owner-hint" class="note" data-i18n="protectOwnerHint">A second password that also opens the copy. Leave it empty to use the password above.</p>
+          <label class="check"><input type="checkbox" id="protect-show" /><span data-i18n="protectShow">Show passwords</span></label>
+          <p id="protect-error" class="note error" role="alert" hidden></p>
+        </form>
+        <footer class="sheet-foot">
+          <button type="button" id="protect-cancel-btn" class="btn" data-i18n="passwordCancel">Cancel</button>
+          <button type="submit" id="protect-ok" class="btn brand" form="protect-form"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="3" y="7" width="10" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span data-i18n="protectRun">Protect and save as…</span></button>
+        </footer>
+      </div>
+
       <div id="scan-modal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="scan-title-span">
         <header class="sheet-head">
           <h2 id="scan-title-span" data-i18n="ocrSheetTitle">Scanned documents</h2>

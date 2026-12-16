@@ -21,7 +21,9 @@
 //!
 //! Document info, XMP metadata and viewer preferences come from the first
 //! file. Encrypted inputs are refused: their content would have to be
-//! decrypted and written out unprotected.
+//! decrypted and written out unprotected. A protected document open in a tab
+//! is merged from its unlocked copy, and the merged file gets its protection
+//! (`merge_pdfs`' lock, see pdf/protect.rs).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -93,7 +95,7 @@ fn display_name(path: &str) -> String {
 
 fn encrypted_error(name: &str) -> String {
     format!(
-        "{name} is encrypted (password-protected or with usage restrictions), so it cannot be merged. Remove the protection in the app that created it, then try again."
+        "{name} is encrypted (password-protected or with usage restrictions), so it cannot be merged from the disk. Open it in PDF Rider with its password first: a protected document open in a tab can be merged."
     )
 }
 

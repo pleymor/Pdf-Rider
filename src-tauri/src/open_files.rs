@@ -195,9 +195,11 @@ impl OpenFiles {
         self.claims.retain(|c| c.tab != tab);
     }
 
-    /// A window closed: its tabs no longer hold anything.
-    pub fn release_window(&mut self, window: &str) {
+    /// A window closed: its tabs no longer hold anything. Returns those tabs.
+    pub fn release_window(&mut self, window: &str) -> Vec<String> {
+        let tabs = self.claims.iter().filter(|c| c.window == window).map(|c| c.tab.clone()).collect();
         self.claims.retain(|c| c.window != window);
+        tabs
     }
 
     /// A tab moved to another window, with its file.
@@ -328,7 +330,7 @@ mod tests {
         r.move_tab("t2", "w1");
         assert_eq!(r.window_of("t2"), Some("w1"));
         assert_eq!(r.find(&key(2, "b"), "tx"), Some(OpenElsewhere { window: "w1".into(), tab: "t2".into() }));
-        r.release_window("main");
+        assert_eq!(r.release_window("main"), vec!["t1".to_string()], "the tabs it held, the moved one not");
         assert_eq!(r.find(&key(1, "a"), "tx"), None);
         assert!(r.find(&key(2, "b"), "tx").is_some());
     }

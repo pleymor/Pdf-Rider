@@ -26,6 +26,8 @@
     "",
     "Halaman: putar atau hapus halaman sekilas pandang, lalu terapkan.",
     "",
+    "Kata sandi: PDF yang dilindungi kata sandi menanyakan kata sandinya di aplikasi, lalu terbuka seperti yang lain; apa yang Anda simpan darinya tetap memakai kata sandi itu. File › Hapus kata sandi menyimpan salinan tanpa kata sandi, dan File › Lindungi dengan kata sandi menyimpan salinan terenkripsi AES-256. Kata sandi tidak pernah disimpan.",
+    "",
     "Cetak: pratinjau menampilkan setiap lembar persis seperti hasil cetaknya nanti, dengan margin printer yang sebenarnya, satu lembar demi satu lembar (Lembar 1 dari 5). Anotasi, tanda tangan, dan isian formulir ikut tercetak. Setiap lembar otomatis mengikuti orientasi halamannya; Sesuaikan halaman atau Ukuran asli. Dari File Explorer, pilih satu atau beberapa PDF, klik kanan, Cetak (jika PDF Rider adalah aplikasi PDF default).",
     "",
     "Presentasi: tampilkan PDF sebagai slideshow layar penuh, dari halaman pertama atau halaman saat ini, dengan latar hitam atau putih, maju secara manual atau otomatis.",

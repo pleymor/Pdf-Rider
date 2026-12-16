@@ -46,7 +46,7 @@ How it compares with Adobe Acrobat — Reader against Reader, and the tools Adob
 | **Compress PDFs** | Yes | Not among its free tools (paid plans) | Yes |
 | **Edit the existing text and images of a PDF** | **No** — text you add is an annotation | No | Yes |
 
-Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com/acrobat/pdf-reader.html) ("free and includes basic tools to view, annotate, fill out forms, and sign documents"; editing, compressing and turning scans into editable PDFs are listed for the paid plans) and its [pricing page](https://www.adobe.com/acrobat/pricing.html). Acrobat does much that PDF Rider does not (PDF creation and conversion, redaction, password protection, comparison, cloud and mobile apps); pick by what you need.
+Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com/acrobat/pdf-reader.html) ("free and includes basic tools to view, annotate, fill out forms, and sign documents"; editing, compressing and turning scans into editable PDFs are listed for the paid plans) and its [pricing page](https://www.adobe.com/acrobat/pricing.html). Acrobat does much that PDF Rider does not (PDF creation and conversion, redaction, comparison, cloud and mobile apps); pick by what you need.
 
 ---
 
@@ -112,9 +112,15 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 - **File › Merge PDFs…**, *Merge* in the tool rail or *Merge PDFs…* on the start screen : add PDFs with the file picker or by dropping them, put them in order by dragging or with the arrows, then *Merge & Save As…*; the merged file opens in the viewer
 - Pages are copied as they are — text stays text, page sizes and orientation are unchanged
 - Bookmarks, form fields (a duplicate field name gets a `_2` suffix so values stay separate), links and PDF Rider's editable annotations are kept; document info comes from the first file
-- Encrypted or damaged files are named in the list with the reason, before merging
+- Encrypted or damaged files are named in the list with the reason, before merging; a password-protected document open in a tab can be merged, and the merged file keeps its password
 
 ![Merge side sheet: three PDFs in order, with their first page and folder](docs/screenshots/merge.png)
+
+### Password-protected PDFs
+- A PDF that needs a password asks for it in the app's own dialog (in every interface language); a wrong password says so and asks again, *Cancel* opens nothing. A file with only an owner password (restrictions on printing, copying…) opens without a question
+- Once open, the document is used like any other: read, annotate, sign, fill, print, OCR, compress, split, merge. **What you save from it keeps its protection** — the same passwords and restrictions — so *Save* never writes it out unprotected by accident
+- **File › Remove password** saves a copy without protection ("*name* - unprotected.pdf" by default); **File › Protect with password** saves a copy encrypted with **AES-256**, the password typed twice, with an optional owner password ("*name* - protected.pdf"). For a file whose permissions restrict it, both first ask for its owner password
+- The password stays in memory while the tab is open: it is never logged, saved or sent. To show and edit the document, PDF Rider works on a decrypted copy in your Windows temp folder, deleted when the tab or its window closes (and at the next start if the app was stopped abruptly)
 
 ### Internationalized
 - **20 languages** — switch instantly in Settings, no restart required
@@ -320,6 +326,12 @@ After changing Settings › About or how the release date is stamped, run the Ab
 
 ```bash
 npm run e2e:about
+```
+
+After changing how password-protected PDFs are opened or saved (`src-tauri/src/pdf/protect.rs`, the password dialog, `tab.lock`), run the password check **on Windows, against the real app** (a build that embeds the frontend: `npm run build`, then `cargo build --features tauri/custom-protocol` in `src-tauri`). It writes PDFs encrypted with RC4 128-bit, AES-128 and AES-256 user passwords and one with only an owner password (`e2e/encrypted-pdfs.mjs`), opens them as Explorer does and checks the password dialog (wrong password, Cancel, owner-only files open without a question), that Save, Compress, Split, Merge and Print to PDF keep the password, *Remove password* and *Protect with password* (AES-256), and that no decrypted copy is left in the temp folder once the tabs are closed. Run it with Windows' node; it answers Windows' Save As dialog itself:
+
+```bash
+node e2e/password-app.e2e.mjs path\to\pdf-rider-portable.exe
 ```
 
 After changing how the viewer renders pages (pre-rendering, releasing far pages, the render queue, page sizes), run the performance check. It opens the real viewer in Chromium at 150 % scale on synthetic PDFs built on the fly, then fails if scrolling a 200-page document at 6000 px/s shows a blank page in more than 10 % of the frames, if its canvases hold more than 250 MiB while it is scrolled to the end, or if a 120-page document of mixed page sizes, opened at page 80, has a page at the wrong size or moves the page on screen once its page sizes are read. The full benchmark it comes from (opening and scrolling times per stage, memory, real app on Windows) is in `e2e/perf/` and [docs/perf-checkup.md](docs/perf-checkup.md):

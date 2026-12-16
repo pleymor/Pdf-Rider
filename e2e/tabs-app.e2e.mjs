@@ -191,7 +191,7 @@ try {
   await other.evaluate(async ({ x, y }) => {
     const id = document.querySelector(".tab").dataset.id;
     // What the tab bar does on a drop outside the window
-    const snap = { v: 1, id, filePath: document.querySelector(".tab").title.split("\n")[0], outputPath: null, displayFilePath: null, password: null, dirty: false, annotations: [], history: { undo: [], redo: [] }, formValues: [], fitMode: "none", view: { scale: 96 / 72, rotation: 0, page: 1 } };
+    const snap = { v: 1, id, filePath: document.querySelector(".tab").title.split("\n")[0], outputPath: null, displayFilePath: null, protection: null, dirty: false, annotations: [], history: { undo: [], redo: [] }, formValues: [], fitMode: "none", view: { scale: 96 / 72, rotation: 0, page: 1 } };
     await window.__TAURI_INTERNALS__.invoke("move_tab", { tab: id, snapshot: snap, point: { x, y }, newWindow: false });
   }, target);
   t = await waitFor(async () => { const x = await tabsOf(main); return x.length === 3 ? x : null; });

@@ -69,6 +69,7 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 - Division : une page par fichier, toutes les N pages, ou par plages
 - Compression en trois réglages (Écran, E-book, Impression) dans une copie ; l'original est conservé
 - Rotation et suppression de pages
+- PDF protégés par mot de passe : le mot de passe est demandé dans l'application et conservé sur tout ce qui est enregistré depuis le document ; le supprimer, ou protéger une copie en AES-256
 
 **Impression et Windows**
 - Aperçu avant impression avec les vraies marges de l'imprimante ; annotations, signatures et formulaires remplis s'impriment aussi
@@ -88,7 +89,7 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 - **L'OCR hors des alphabets d'Europe occidentale n'est pas encore enregistré.** Le texte reconnu dans d'autres écritures (cyrillique, arabe, écritures asiatiques et indiennes, lettres comme le ğ turc ou le ư vietnamien) se sélectionne et se copie après la reconnaissance, mais n'est pas encore conservé à l'enregistrement. La reconnaissance ne propose que les langues d'OCR installées dans Windows, et une page scannée de travers doit d'abord être pivotée.
 - **Pas encore signé numériquement.** L'installateur et l'exécutable portable ne sont pas signés, donc Windows SmartScreen peut afficher un avertissement avant de les lancer. Le paquet du Microsoft Store est signé par le Store : c'est le téléchargement recommandé.
 - **Pas encore dans winget ni Scoop.**
-- **Pas une suite PDF complète.** Pas de création de PDF ni de conversion depuis d'autres formats, pas de caviardage, de protection par mot de passe ni de comparaison de documents.
+- **Pas une suite PDF complète.** Pas de création de PDF ni de conversion depuis d'autres formats, pas de caviardage ni de comparaison de documents.
 
 La comparaison avec Adobe Acrobat Reader et Acrobat Pro, fonction par fonction et avec les sources, est dans le [README › Why PDF Rider?](../../README.md#why-pdf-rider) (en anglais).
 

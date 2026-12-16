@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::cleanup::{self, CleanMode, Layers};
 use crate::ocr::{self, OcrResult};
 use crate::pdf::load::load_document;
+use crate::pdf::protect::{with_lock, Lock};
 use crate::pdf::ocr_text::OcrWord;
 use crate::pdf::scan_pages::{replace_pages, CleanedPage};
 
@@ -135,8 +136,10 @@ pub fn write_cleaned(session: &str, input_path: &str, output_path: &str, pages: 
 }
 
 #[tauri::command]
-pub async fn write_cleaned_pdf(session: String, input_path: String, output_path: String, pages: Vec<CleanedPagePlacement>) -> Result<usize, String> {
-    tauri::async_runtime::spawn_blocking(move || write_cleaned(&session, &input_path, &output_path, pages))
+pub async fn write_cleaned_pdf(session: String, input_path: String, output_path: String, pages: Vec<CleanedPagePlacement>, lock: Option<Lock>) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_lock(Path::new(&output_path), lock.as_ref(), |dest| write_cleaned(&session, &input_path, &dest.to_string_lossy(), pages))
+    })
         .await
         .map_err(|e| e.to_string())?
 }

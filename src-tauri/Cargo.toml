@@ -24,6 +24,10 @@ tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 lopdf = "0.39"
+# Password protection (pdf/protect.rs): random AES-256 file keys, and the owner password
+# of RC4/AES-128 files (MD5). Both crates are already in the build through lopdf.
+getrandom = "0.3"
+md5 = { package = "md-5", version = "0.10" }
 image = { version = "0.25", features = ["png", "jpeg"] }
 fax = "0.2"
 base64 = "0.22"

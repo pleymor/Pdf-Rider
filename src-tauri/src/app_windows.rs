@@ -81,7 +81,11 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEven
         WindowEvent::Destroyed => {
             let role = state.router.lock().unwrap().role(window.label());
             state.router.lock().unwrap().remove_window(window.label());
-            state.open_files.lock().unwrap().release_window(window.label());
+            let tabs = state.open_files.lock().unwrap().release_window(window.label());
+            // The decrypted copies of its protected documents (pdf/protect.rs)
+            for tab in tabs {
+                crate::pdf::protect::discard_unlocked(&std::env::temp_dir(), Some(&tab), &[]);
+            }
             if role == Some(Role::Print) {
                 state.print_queue.lock().unwrap().abort(window.label());
             }
