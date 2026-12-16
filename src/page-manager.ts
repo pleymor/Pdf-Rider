@@ -1,16 +1,35 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { fill, plural, type Translations } from "./i18n";
 import type { PageOperation } from "./tauri-bridge";
-import { ICON_DELETE, ICON_ROTATE_CW, ICON_C_CHECK } from "./icons";
+import { ICON_DELETE, ICON_ROTATE_CW, ICON_C_CHECK, ICON_C_UNDO } from "./icons";
 import { RIDER_EN } from "./i18n-rider";
+import { REORDER_EN } from "./i18n-reorder";
+import { moveBlock, dropStart, movedItems } from "./page-order";
 
 interface PageState {
   page: number;
   rotation: number;
   deleted: boolean;
+  /** Moved by the user (names it, rather than its neighbour, in the pending changes). */
+  moved?: boolean;
 }
 
 type ConfirmHandler = (operations: PageOperation[]) => void;
+
+/** A press on a thumbnail, which becomes a drag once the mouse travels. */
+interface Press {
+  card: HTMLElement;
+  x: number;
+  y: number;
+  /** Pressed on a page of a multi-page selection: a click (no drag) selects that page alone. */
+  keepGroup: boolean;
+  dragging: boolean;
+  /** Where the pages would land: in front of the thumbnail at this index (cards.length: at the end). */
+  slot: number | null;
+}
+
+/** Mouse travel (px) that turns a press into a drag. */
+const DRAG_THRESHOLD = 6;
 
 const RENDER_WIDTH_CSS = 800;
 const THUMB_WIDTH_MIN = 120;
@@ -20,15 +39,23 @@ const THUMB_WIDTH_STORAGE_KEY = "pdf-rider:page-manager-thumb-width";
 
 /**
  * Manage pages (direction C): a page of the work area, not a dialog. A bar
- * acts on the selected pages (Rotate, Delete) next to the thumbnail size;
- * thumbnails show a check badge when selected and a tag when rotated or
- * deleted (never colour alone); a footer lists the pending changes with
- * Discard and Apply changes.
+ * acts on the selected pages (Rotate, Delete, Undo) next to the thumbnail
+ * size; thumbnails show a check badge when selected and a tag when rotated or
+ * deleted (never colour alone), and are dragged, or moved with Ctrl+arrow
+ * keys, to a new place; a footer lists the pending changes with Discard and
+ * Apply changes.
  */
 export class PageManagerModal {
   private selCount!: HTMLElement;
   private barRotate!: HTMLButtonElement;
   private barDelete!: HTMLButtonElement;
+  private barUndo!: HTMLButtonElement;
+  private live!: HTMLElement;
+  private undoStack: PageState[][] = [];
+  private redoStack: PageState[][] = [];
+  private press: Press | null = null;
+  private _pressMove = (e: MouseEvent) => this.handlePressMove(e);
+  private _pressUp = (e: MouseEvent) => this.handlePressUp(e);
   private closeHandlers: (() => void)[] = [];
   private backdrop: HTMLElement;
   private container: HTMLElement;
@@ -80,9 +107,9 @@ export class PageManagerModal {
     return !this.backdrop.classList.contains("hidden");
   }
 
-  /** Pages rotated or marked for deletion and not applied yet. */
+  /** Pages rotated, marked for deletion or moved, and not applied yet. */
   hasChanges(): boolean {
-    return this.pageStates.some(s => s.deleted || s.rotation !== 0);
+    return this.pageStates.some(s => s.deleted || s.rotation !== 0) || this.movedPages().size > 0;
   }
 
   applyTranslations(t: Translations): void {
@@ -105,6 +132,9 @@ export class PageManagerModal {
     this.selectedIndices.clear();
     this.anchorIndex = null;
     this.focusedIndex = null;
+    this.undoStack = [];
+    this.redoStack = [];
+    this.live.textContent = "";
     this.grid.innerHTML = "";
 
     for (let i = 1; i <= pageCount; i++) {
@@ -117,7 +147,7 @@ export class PageManagerModal {
 
     for (let i = 0; i < pageCount; i++) {
       const state = this.pageStates[i];
-      const card = this.createCard(i, state, pdfDoc);
+      const card = this.createCard(state, pdfDoc);
       this.cards.push(card);
       this.grid.appendChild(card);
     }
@@ -125,11 +155,15 @@ export class PageManagerModal {
     this.updateDeleteButtons();
     this.updateDeletedCounter();
     this.refreshSelectionBar();
+    this.refreshUndo();
     this.grid.focus();
   }
 
   close(): void {
     if (!this.isOpen()) return;
+    this.endPress();
+    this.undoStack = [];
+    this.redoStack = [];
     this.backdrop.classList.add("hidden");
     document.getElementById("app")?.classList.remove("page-open");
     document.removeEventListener("keydown", this._keydownHandler);
@@ -176,11 +210,17 @@ export class PageManagerModal {
       b.addEventListener("click", action);
       return b;
     };
-    this.barRotate = barButton(ICON_ROTATE_CW, "Rotate", "menuRotate", () => {
-      for (const i of this.targetsFromKeyboard()) this.rotateOne(i);
-      this.updateDeletedCounter();
-    });
+    this.barRotate = barButton(ICON_ROTATE_CW, "Rotate", "menuRotate", () => this.rotateFromKeyboard());
     this.barDelete = barButton(ICON_DELETE, "Delete", "pmDeleteTag", () => this.deleteFromKeyboard());
+    this.barUndo = barButton(ICON_C_UNDO, REORDER_EN.pmUndo, "pmUndo", () => this.undo());
+    this.barUndo.classList.add("pm-undo");
+    this.barUndo.setAttribute("aria-keyshortcuts", "Control+Z");
+    this.barUndo.disabled = true;
+
+    // Said to screen readers after a move ("Page 3 moved to position 1.").
+    this.live = document.createElement("span");
+    this.live.className = "sr-only pm-live";
+    this.live.setAttribute("role", "status");
 
     const sep = document.createElement("div");
     sep.className = "vsep";
@@ -213,7 +253,14 @@ export class PageManagerModal {
     });
 
     zoomGroup.append(zoomLabel, zoomSlider);
-    header.append(titleEl, this.selCount, sep, this.barRotate, this.barDelete, spacer, zoomGroup);
+    header.append(titleEl, this.selCount, sep, this.barRotate, this.barDelete, this.barUndo, spacer, zoomGroup);
+
+    // How to move pages, for screen readers.
+    const hint = document.createElement("p");
+    hint.id = "pm-move-hint";
+    hint.className = "sr-only";
+    hint.textContent = REORDER_EN.pmMoveHint;
+    this._i18nText.set(hint, "pmMoveHint");
 
     // Grid
     const grid = document.createElement("div");
@@ -222,6 +269,7 @@ export class PageManagerModal {
     grid.setAttribute("role", "listbox");
     grid.setAttribute("aria-multiselectable", "true");
     grid.setAttribute("aria-labelledby", "pm-title");
+    grid.setAttribute("aria-describedby", hint.id);
     grid.addEventListener("mousedown", (e) => {
       if (e.target === grid) {
         this.clearSelection();
@@ -254,7 +302,7 @@ export class PageManagerModal {
     applyBtn.addEventListener("click", () => this.handleApply());
 
     footer.append(deletedCounter, cancelBtn, applyBtn);
-    container.append(header, grid, footer);
+    container.append(header, hint, this.live, grid, footer);
 
     container.addEventListener(
       "wheel",
@@ -281,11 +329,12 @@ export class PageManagerModal {
   }
 
   private createCard(
-    index: number,
     state: PageState,
     pdfDoc: PDFDocumentProxy,
   ): HTMLElement {
     const card = document.createElement("div");
+    // Thumbnails move: actions look up where the card is now.
+    const index = () => this.cards.indexOf(card);
     card.className = "page-thumbnail-card";
     card.tabIndex = 0;
     card.setAttribute("role", "option");
@@ -310,13 +359,24 @@ export class PageManagerModal {
     // Render thumbnail async at high resolution; CSS controls displayed size
     void this.renderThumbnail(state.page, canvas, pdfDoc);
 
-    // Selection: clicking on the canvas area selects the card
+    // Selection: clicking on the canvas area selects the card; pressing and
+    // moving drags it (with the rest of the selection when it is part of it).
     canvasWrapper.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
       e.preventDefault();
-      this.handleCardClick(index, e);
+      const i = index();
+      const keepGroup = !e.shiftKey && !e.ctrlKey && !e.metaKey
+        && this.selectedIndices.has(i) && this.selectedIndices.size > 1;
+      if (keepGroup) {
+        card.focus();
+        this.focusedIndex = i;
+      } else {
+        this.handleCardClick(i, e);
+      }
+      this.beginPress(card, e, keepGroup);
     });
     card.addEventListener("focus", () => {
-      this.focusedIndex = index;
+      this.focusedIndex = index();
     });
 
     // Controls
@@ -337,7 +397,7 @@ export class PageManagerModal {
     this._i18nTitle.set(rotateBtn, "pmRotatePage");
     rotateBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      this.rotateTargets(index);
+      this.rotateTargets(index());
     });
 
     const deleteBtn = document.createElement("span");
@@ -348,7 +408,7 @@ export class PageManagerModal {
     deleteBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       if (deleteBtn.classList.contains("disabled")) return;
-      this.toggleDeleteTargets(index);
+      this.toggleDeleteTargets(index());
     });
 
     const actions = document.createElement("span");
@@ -523,12 +583,22 @@ export class PageManagerModal {
 
   private rotateTargets(index: number): void {
     const targets = this.resolveTargets(index);
+    if (targets.length === 0) return;
+    this.record();
     for (const i of targets) this.rotateOne(i);
   }
 
   private rotateOne(index: number): void {
     const state = this.pageStates[index];
     state.rotation = (state.rotation + 90) % 360;
+    this.showRotation(index);
+    this.refreshCardState(index);
+    this.updateDeletedCounter();
+  }
+
+  /** Turns the thumbnail at `index` to its page's pending rotation. */
+  private showRotation(index: number): void {
+    const state = this.pageStates[index];
     const wrapper = this.cards[index].querySelector(
       ".page-thumbnail-canvas-wrapper",
     ) as HTMLElement | null;
@@ -541,8 +611,6 @@ export class PageManagerModal {
         ? `rotate(${state.rotation}deg)${ratio < 1 ? ` scale(${ratio.toFixed(3)})` : ""}`
         : "";
     }
-    this.refreshCardState(index);
-    this.updateDeletedCounter();
   }
 
   private toggleDeleteTargets(index: number): void {
@@ -557,6 +625,7 @@ export class PageManagerModal {
       if (aliveCount - wouldDelete < 1) return;
     }
 
+    this.record();
     for (const i of targets) {
       this.pageStates[i].deleted = goingToDelete;
       this.cards[i].classList.toggle("deleted", goingToDelete);
@@ -565,6 +634,218 @@ export class PageManagerModal {
     this.refreshSelectionBar();
     this.updateDeleteButtons();
     this.updateDeletedCounter();
+  }
+
+  // ── Order ───────────────────────────────────────────────────────────────
+
+  /** Pages of the result that were moved (deleted pages left out). */
+  private movedPages(): Set<number> {
+    const kept = this.pageStates.filter(s => !s.deleted);
+    return movedItems(kept.map(s => s.page), new Set(kept.filter(s => s.moved).map(s => s.page)));
+  }
+
+  /** Moves the selected (or focused) pages by `delta` places: Ctrl+arrow keys. */
+  private moveTargetsBy(delta: number): void {
+    const targets = this.targetsFromKeyboard();
+    if (targets.length === 0) return;
+    this.moveTargets(targets, targets[0] + delta);
+  }
+
+  /**
+   * Moves the pages at `targets` (ascending) as one block starting at
+   * position `start`, keeps them selected, the focused one focused, and says
+   * where they went. At an end already, says so.
+   */
+  private moveTargets(targets: number[], start: number, sayEdge = true): void {
+    const n = this.pageStates.length;
+    const at = Math.max(0, Math.min(n - targets.length, start));
+    const t: Partial<Translations> = this._translations ?? {};
+    const unchanged = targets.every((i, k) => i === at + k);
+    if (unchanged) {
+      if (sayEdge) this.announce(start <= targets[0] ? (t.pmAtStart ?? REORDER_EN.pmAtStart) : (t.pmAtEnd ?? REORDER_EN.pmAtEnd));
+      return;
+    }
+    this.record();
+    const focusedCard = this.focusedIndex !== null ? this.cards[this.focusedIndex] : null;
+    for (const i of targets) this.pageStates[i].moved = true;
+    const pages = targets.map(i => this.pageStates[i].page);
+    this.pageStates = moveBlock(this.pageStates, targets, at);
+    this.cards = moveBlock(this.cards, targets, at);
+    this.grid.append(...this.cards);
+    this.setSelection(targets.map((_, k) => at + k));
+    this.anchorIndex = at;
+    this.restoreFocus(focusedCard ?? this.cards[at]);
+    this.updateDeletedCounter();
+    // Positions in the saved document, as the footer gives them: pages marked for deletion do not count.
+    const first = this.pageStates.slice(0, at).filter(s => !s.deleted).length + 1;
+    const kept = this.pageStates.slice(at, at + pages.length).filter(s => !s.deleted).length;
+    const last = first + Math.max(kept, 1) - 1;
+    this.announce(pages.length === 1
+      ? fill(t.pmMovedOne ?? REORDER_EN.pmMovedOne, { n: pages[0], pos: first })
+      : fill(t.pmMovedMany ?? REORDER_EN.pmMovedMany, { list: pages.join(", "), first, last }));
+  }
+
+  /** Focus back on `card` after the thumbnails were put in a new order. */
+  private restoreFocus(card: HTMLElement): void {
+    const i = this.cards.indexOf(card);
+    if (i < 0) return;
+    this.focusedIndex = i;
+    card.focus();
+    card.scrollIntoView?.({ block: "nearest" });
+  }
+
+  private announce(message: string): void {
+    this.live.textContent = message;
+  }
+
+  // ── Undo ────────────────────────────────────────────────────────────────
+
+  private snapshot(): PageState[] {
+    return this.pageStates.map(s => ({ ...s }));
+  }
+
+  /** Called before each change, so that Undo can bring the pages back. */
+  private record(): void {
+    this.undoStack.push(this.snapshot());
+    this.redoStack = [];
+    this.refreshUndo();
+  }
+
+  private undo(): void {
+    const prev = this.undoStack.pop();
+    if (!prev) return;
+    this.redoStack.push(this.snapshot());
+    this.restore(prev);
+  }
+
+  private redo(): void {
+    const next = this.redoStack.pop();
+    if (!next) return;
+    this.undoStack.push(this.snapshot());
+    this.restore(next);
+  }
+
+  private refreshUndo(): void {
+    this.barUndo.disabled = this.undoStack.length === 0;
+  }
+
+  /** Puts the pages (order, rotation, deletion) as in `states`; the selection follows its pages. */
+  private restore(states: PageState[]): void {
+    const cardOf = new Map(this.pageStates.map((s, i) => [s.page, this.cards[i]]));
+    const selected = new Set([...this.selectedIndices].map(i => this.cards[i]));
+    const focusedCard = this.focusedIndex !== null ? this.cards[this.focusedIndex] : null;
+    this.pageStates = states.map(s => ({ ...s }));
+    this.cards = this.pageStates.map(s => cardOf.get(s.page)!);
+    this.grid.append(...this.cards);
+    this.cards.forEach((card, i) => {
+      card.classList.toggle("deleted", this.pageStates[i].deleted);
+      this.showRotation(i);
+      this.refreshCardState(i);
+    });
+    this.setSelection(this.cards.flatMap((c, i) => selected.has(c) ? [i] : []));
+    if (focusedCard) this.restoreFocus(focusedCard);
+    this.updateDeleteButtons();
+    this.updateDeletedCounter();
+    this.refreshUndo();
+  }
+
+  // ── Drag ────────────────────────────────────────────────────────────────
+
+  private beginPress(card: HTMLElement, e: MouseEvent, keepGroup: boolean): void {
+    this.endPress();
+    this.press = { card, x: e.clientX, y: e.clientY, keepGroup, dragging: false, slot: null };
+    document.addEventListener("mousemove", this._pressMove);
+    document.addEventListener("mouseup", this._pressUp);
+  }
+
+  /** The pages a drag carries: the selection when the pressed page is part of it. */
+  private dragTargets(): number[] {
+    if (!this.press) return [];
+    const i = this.cards.indexOf(this.press.card);
+    return this.selectedIndices.has(i) ? [...this.selectedIndices].sort((a, b) => a - b) : [i];
+  }
+
+  private handlePressMove(e: MouseEvent): void {
+    const press = this.press;
+    if (!press) return;
+    // Released outside the window (no mouseup came): the drag is over, nothing moves.
+    if ((e.buttons & 1) === 0) {
+      this.endPress();
+      return;
+    }
+    if (!press.dragging) {
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_THRESHOLD) return;
+      press.dragging = true;
+      this.backdrop.classList.add("pm-dragging");
+      for (const i of this.dragTargets()) this.cards[i].classList.add("drag-source");
+    }
+    e.preventDefault();
+    // Near the top or bottom edge, scroll to reach pages out of view.
+    const g = this.grid.getBoundingClientRect();
+    const edge = 48;
+    if (e.clientY < g.top + edge) this.grid.scrollTop -= 24;
+    else if (e.clientY > g.bottom - edge) this.grid.scrollTop += 24;
+    this.showDropSlot(this.slotAt(e.clientX, e.clientY));
+  }
+
+  /** The slot under the pointer: in front of the nearest thumbnail, or after it past its middle. */
+  private slotAt(x: number, y: number): number | null {
+    let best = -1;
+    let bestDist = Infinity;
+    let after = false;
+    this.cards.forEach((card, i) => {
+      const r = card.getBoundingClientRect();
+      const dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+      const dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      // Rows first: a pointer between two rows belongs to the nearer one.
+      const d = dy * 4 + dx;
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+        after = x > r.left + r.width / 2;
+      }
+    });
+    return best < 0 ? null : best + (after ? 1 : 0);
+  }
+
+  /** The insertion mark: a bar in front of (or after) a thumbnail. */
+  private showDropSlot(slot: number | null): void {
+    if (!this.press) return;
+    this.press.slot = slot;
+    for (const c of this.cards) c.classList.remove("drop-before", "drop-after");
+    if (slot === null) return;
+    if (slot < this.cards.length) this.cards[slot].classList.add("drop-before");
+    else this.cards[this.cards.length - 1]?.classList.add("drop-after");
+  }
+
+  private handlePressUp(e: MouseEvent): void {
+    const press = this.press;
+    if (!press) return;
+    if (press.dragging) {
+      e.preventDefault();
+      const targets = this.dragTargets();
+      const slot = press.slot;
+      this.endPress();
+      if (slot !== null && targets.length > 0) this.moveTargets(targets, dropStart(targets, slot), false);
+      return;
+    }
+    // A click on a page of the selection, without a drag: that page alone.
+    if (press.keepGroup) {
+      const i = this.cards.indexOf(press.card);
+      this.setSelection([i]);
+      this.anchorIndex = i;
+    }
+    this.endPress();
+  }
+
+  /** Ends a press or drag; a drag ended this way (Esc) moves nothing. */
+  private endPress(): void {
+    document.removeEventListener("mousemove", this._pressMove);
+    document.removeEventListener("mouseup", this._pressUp);
+    if (!this.press) return;
+    this.press = null;
+    this.backdrop.classList.remove("pm-dragging");
+    for (const c of this.cards) c.classList.remove("drag-source", "drop-before", "drop-after");
   }
 
   // ── Keyboard ────────────────────────────────────────────────────────────
@@ -584,6 +865,45 @@ export class PageManagerModal {
 
     // Enter and Space on a focused button press that button.
     if (tag === "BUTTON" && (e.key === "Enter" || e.key === " ")) return;
+
+    // Esc during a drag drops nothing and keeps the page open.
+    if (e.key === "Escape" && this.press?.dragging) {
+      e.preventDefault();
+      this.endPress();
+      return;
+    }
+
+    // Ctrl+arrow keys, Ctrl+Home, Ctrl+End move the selected pages; Ctrl+Z, Ctrl+Y undo and redo.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const step: Record<string, () => number> = {
+        ArrowLeft: () => -1,
+        ArrowRight: () => 1,
+        ArrowUp: () => -this.computeRowSize(),
+        ArrowDown: () => this.computeRowSize(),
+      };
+      const k = e.key;
+      if (k in step && !e.shiftKey) {
+        e.preventDefault();
+        this.moveTargetsBy(step[k]());
+        return;
+      }
+      if ((k === "Home" || k === "End") && !e.shiftKey) {
+        e.preventDefault();
+        const targets = this.targetsFromKeyboard();
+        if (targets.length) this.moveTargets(targets, k === "Home" ? 0 : this.pageStates.length);
+        return;
+      }
+      if (k === "z" || k === "Z") {
+        e.preventDefault();
+        if (e.shiftKey) this.redo(); else this.undo();
+        return;
+      }
+      if (k === "y" || k === "Y") {
+        e.preventDefault();
+        this.redo();
+        return;
+      }
+    }
 
     switch (e.key) {
       case "Escape":
@@ -663,6 +983,7 @@ export class PageManagerModal {
   private rotateFromKeyboard(): void {
     const targets = this.targetsFromKeyboard();
     if (targets.length === 0) return;
+    this.record();
     for (const i of targets) this.rotateOne(i);
   }
 
@@ -710,17 +1031,22 @@ export class PageManagerModal {
 
   // ── Footer counter ──────────────────────────────────────────────────────
 
-  /** "2 changes waiting: page 5 rotated, page 6 deleted." */
+  /** "3 changes waiting: page 4 moved to position 1, page 5 rotated, page 6 deleted." */
   private updateDeletedCounter(): void {
     const t: Partial<Translations> = this._translations ?? {};
     const changes: string[] = [];
+    // Moves first, at their place in the saved document.
+    const moved = this.movedPages();
+    this.pageStates.filter(s => !s.deleted).forEach((s, i) => {
+      if (moved.has(s.page)) changes.push(fill(t.pmMovedPage ?? REORDER_EN.pmMovedPage, { n: s.page, pos: i + 1 }));
+    });
     for (const s of this.pageStates) {
       if (s.deleted) changes.push(fill(t.pmDeletedPage ?? RIDER_EN.pmDeletedPage, { n: s.page }));
       else if (s.rotation) changes.push(fill(t.pmRotatedPage ?? RIDER_EN.pmRotatedPage, { n: s.page }));
     }
     this.deletedCounter.replaceChildren();
     if (changes.length === 0) {
-      this.deletedCounter.textContent = t.pmNoChanges ?? RIDER_EN.pmNoChanges;
+      this.deletedCounter.textContent = t.pmNoChangesMove ?? REORDER_EN.pmNoChangesMove;
       return;
     }
     const lead = document.createElement("b");
@@ -737,8 +1063,12 @@ export class PageManagerModal {
     }
   }
 
+  /** Sends every page, in its new order (the page numbers ascending when none moved). */
   private handleApply(): void {
-    const operations: PageOperation[] = this.pageStates.map((s) => ({
+    const states = this.movedPages().size > 0
+      ? this.pageStates
+      : [...this.pageStates].sort((a, b) => a.page - b.page);
+    const operations: PageOperation[] = states.map((s) => ({
       page: s.page,
       rotation: s.rotation,
       delete: s.deleted,
