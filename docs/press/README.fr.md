@@ -2,7 +2,7 @@
 
 [English](README.md) · **Français**
 
-Tout ce qu'il faut pour parler de PDF Rider, sur une seule page : les faits, les présentations, les logos, les captures d'écran, la bande-annonce, et ce que l'application fait et ne fait pas. À jour pour la **version 1.1.0** (16 décembre 2026). Chaque affirmation se vérifie dans le code source de ce dépôt ou sur la [fiche du Microsoft Store](https://apps.microsoft.com/detail/9NJD0V2MC740).
+Tout ce qu'il faut pour parler de PDF Rider, sur une seule page : les faits, les présentations, les logos, les captures d'écran, la bande-annonce, et ce que l'application fait et ne fait pas. À jour pour la **version 1.1.0** (16 décembre 2026). Chaque affirmation se vérifie dans le code source de ce dépôt, sur la [page des versions](https://github.com/pleymor/Pdf-Rider/releases) (dates et tailles de téléchargement) ou sur la [fiche du Microsoft Store](https://apps.microsoft.com/detail/9NJD0V2MC740).
 
 **Une question, une interview, une version de test ?** Il n'y a rien à acheter, donc pas besoin de version de test. Posez vos questions dans une [issue GitHub](https://github.com/pleymor/Pdf-Rider/issues/new) de ce dépôt : la réponse sera publique elle aussi.
 
@@ -108,7 +108,7 @@ Le logo est une page blanche penchée en avant, avec deux traits de vitesse, sur
 | <img src="../../store/listing/en-us/media/hero/super-hero-art-16x9-3840x2160.png" width="240" alt="Visuel large : des pages en mouvement, sans texte"> | [Visuel large](../../store/listing/en-us/media/hero/super-hero-art-16x9-3840x2160.png), sans texte | PNG 3840 × 2160 |
 | <img src="../social-preview.png" width="240" alt="Bannière : visuel large avec le nom et une phrase de description en anglais"> | [Bannière](../social-preview.png) avec le nom et une phrase de description (en anglais) | PNG 1280 × 640 |
 
-La police de titre de l'application et de ces visuels est [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (SIL Open Font License 1.1).
+La police de titre de l'application et de la bannière est [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (SIL Open Font License 1.1).
 
 ## Captures d'écran
 
@@ -127,7 +127,7 @@ Les captures du Microsoft Store, PNG 1920 × 1080 : la vraie application sur des
 | <img src="../../store/listing/fr-fr/media/screenshots/09-compress-light.png" width="320" alt="Compression en trois réglages"> | Clair | Des fichiers plus légers. ([taille réelle](../../store/listing/fr-fr/media/screenshots/09-compress-light.png)) | [EN](../../store/listing/en-us/media/screenshots/09-compress-light.png) |
 | <img src="../../store/listing/fr-fr/media/screenshots/10-slideshow-dark.png" width="320" alt="Diaporama plein écran"> | Sombre | Place au spectacle ! ([taille réelle](../../store/listing/fr-fr/media/screenshots/10-slideshow-dark.png)) | [EN](../../store/listing/en-us/media/screenshots/10-slideshow-dark.png) |
 
-Sans légende, la fenêtre seule (PNG 1280 × 800, interface en anglais) : [vue principale, sombre](../screenshots/main-page.png), [thème clair](../screenshots/light-theme.png), [côte à côte](../screenshots/side-by-side.png), [OCR](../screenshots/ocr.png), [nettoyage](../screenshots/clean-up.png), [annotations](../screenshots/annotations.png), [signature](../screenshots/signature.png), [aperçu avant impression](../screenshots/print-preview.png), [fusion](../screenshots/merge.png), [compression](../screenshots/compression.png), [paramètres en allemand](../screenshots/i18n.png).
+Sans légende, la fenêtre seule (PNG 1280 × 800, interface en anglais sauf la dernière) : [vue principale, sombre](../screenshots/main-page.png), [thème clair](../screenshots/light-theme.png), [côte à côte](../screenshots/side-by-side.png), [OCR](../screenshots/ocr.png), [nettoyage](../screenshots/clean-up.png), [annotations](../screenshots/annotations.png), [signature](../screenshots/signature.png), [aperçu avant impression](../screenshots/print-preview.png), [fusion](../screenshots/merge.png), [compression](../screenshots/compression.png), [paramètres en allemand](../screenshots/i18n.png).
 
 ## Bande-annonce
 
@@ -138,7 +138,7 @@ Sans légende, la fenêtre seule (PNG 1280 × 800, interface en anglais) : [vue 
 - Français : [trailer.mp4](../../store/listing/fr-fr/media/trailer/trailer.mp4), [vignette](../../store/listing/fr-fr/media/trailer/thumbnail.png)
 - Anglais : [trailer.mp4](../../store/listing/en-us/media/trailer/trailer.mp4), [vignette](../../store/listing/en-us/media/trailer/thumbnail.png)
 
-La même bande-annonce est diffusée sur la [page du Microsoft Store](https://apps.microsoft.com/detail/9NJD0V2MC740).
+C'est aussi la bande-annonce de la [fiche du Microsoft Store](https://apps.microsoft.com/detail/9NJD0V2MC740) (`store/listing/store.json`).
 
 ---
 

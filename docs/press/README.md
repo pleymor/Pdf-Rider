@@ -2,7 +2,7 @@
 
 **English** · [Français](README.fr.md)
 
-Everything needed to write about PDF Rider, on one page: facts, pitches, logos, screenshots, the trailer, and what the app does and does not do. Accurate for **version 1.1.0** (16 December 2026). Every claim can be checked in this repository's source code or on the [Microsoft Store listing](https://apps.microsoft.com/detail/9NJD0V2MC740).
+Everything needed to write about PDF Rider, on one page: facts, pitches, logos, screenshots, the trailer, and what the app does and does not do. Accurate for **version 1.1.0** (16 December 2026). Every claim can be checked in this repository's source code, on the [releases page](https://github.com/pleymor/Pdf-Rider/releases) (dates and download sizes) or on the [Microsoft Store listing](https://apps.microsoft.com/detail/9NJD0V2MC740).
 
 **Questions, interviews, a review copy?** There is nothing to buy, so no review copy is needed. Ask anything in a [GitHub issue](https://github.com/pleymor/Pdf-Rider/issues/new) on this repository: the answer will be public too.
 
@@ -108,7 +108,7 @@ The mark is a white page leaning forward with two speed strokes, on crimson (`#B
 | <img src="../../store/listing/en-us/media/hero/super-hero-art-16x9-3840x2160.png" width="240" alt="Hero art: pages in motion, no text"> | [Hero art](../../store/listing/en-us/media/hero/super-hero-art-16x9-3840x2160.png), no text | 3840 × 2160 PNG |
 | <img src="../social-preview.png" width="240" alt="Banner: hero art with the name and a one-line description"> | [Banner](../social-preview.png) with the name and a one-line description | 1280 × 640 PNG |
 
-The display font of the app and of these images is [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (SIL Open Font License 1.1).
+The display font of the app and of the banner is [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (SIL Open Font License 1.1).
 
 ## Screenshots
 
@@ -127,7 +127,7 @@ The Microsoft Store screenshots, 1920 × 1080 PNG, the real app on synthetic doc
 | <img src="../../store/listing/en-us/media/screenshots/09-compress-light.png" width="320" alt="Compress sheet with three presets"> | Light | Lighter files. ([full size](../../store/listing/en-us/media/screenshots/09-compress-light.png)) | [FR](../../store/listing/fr-fr/media/screenshots/09-compress-light.png) |
 | <img src="../../store/listing/en-us/media/screenshots/10-slideshow-dark.png" width="320" alt="Full-screen slideshow"> | Dark | Showtime! ([full size](../../store/listing/en-us/media/screenshots/10-slideshow-dark.png)) | [FR](../../store/listing/fr-fr/media/screenshots/10-slideshow-dark.png) |
 
-Without captions, just the window (1280 × 800 PNG, English interface): [main view, dark](../screenshots/main-page.png), [light theme](../screenshots/light-theme.png), [side by side](../screenshots/side-by-side.png), [OCR](../screenshots/ocr.png), [clean up](../screenshots/clean-up.png), [annotations](../screenshots/annotations.png), [signature](../screenshots/signature.png), [print preview](../screenshots/print-preview.png), [merge](../screenshots/merge.png), [compress](../screenshots/compression.png), [settings in German](../screenshots/i18n.png).
+Without captions, just the window (1280 × 800 PNG, English interface except the last): [main view, dark](../screenshots/main-page.png), [light theme](../screenshots/light-theme.png), [side by side](../screenshots/side-by-side.png), [OCR](../screenshots/ocr.png), [clean up](../screenshots/clean-up.png), [annotations](../screenshots/annotations.png), [signature](../screenshots/signature.png), [print preview](../screenshots/print-preview.png), [merge](../screenshots/merge.png), [compress](../screenshots/compression.png), [settings in German](../screenshots/i18n.png).
 
 ## Trailer
 
@@ -138,7 +138,7 @@ Without captions, just the window (1280 × 800 PNG, English interface): [main vi
 - English: [trailer.mp4](../../store/listing/en-us/media/trailer/trailer.mp4), [thumbnail](../../store/listing/en-us/media/trailer/thumbnail.png)
 - French: [trailer.mp4](../../store/listing/fr-fr/media/trailer/trailer.mp4), [thumbnail](../../store/listing/fr-fr/media/trailer/thumbnail.png)
 
-The same trailer plays on the [Microsoft Store page](https://apps.microsoft.com/detail/9NJD0V2MC740).
+It is also the trailer of the [Microsoft Store listing](https://apps.microsoft.com/detail/9NJD0V2MC740) (`store/listing/store.json`).
 
 ---
 
