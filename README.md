@@ -46,7 +46,7 @@ How it compares with Adobe Acrobat — Reader against Reader, and the tools Adob
 | **Compress PDFs** | Yes | Not among its free tools (paid plans) | Yes |
 | **Edit the existing text and images of a PDF** | **No** — text you add is an annotation | No | Yes |
 
-Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com/acrobat/pdf-reader.html) ("free and includes basic tools to view, annotate, fill out forms, and sign documents"; editing, compressing and turning scans into editable PDFs are listed for the paid plans) and its [pricing page](https://www.adobe.com/acrobat/pricing.html). Acrobat does much that PDF Rider does not (PDF creation and conversion, redaction, password protection, comparison, cloud and mobile apps); pick by what you need.
+Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com/acrobat/pdf-reader.html) ("free and includes basic tools to view, annotate, fill out forms, and sign documents"; editing, compressing and turning scans into editable PDFs are listed for the paid plans) and its [pricing page](https://www.adobe.com/acrobat/pricing.html). Acrobat does much that PDF Rider does not (PDF creation and conversion, redaction, comparison, cloud and mobile apps); pick by what you need.
 
 ---
 
@@ -112,9 +112,15 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 - **File › Merge PDFs…**, *Merge* in the tool rail or *Merge PDFs…* on the start screen : add PDFs with the file picker or by dropping them, put them in order by dragging or with the arrows, then *Merge & Save As…*; the merged file opens in the viewer
 - Pages are copied as they are — text stays text, page sizes and orientation are unchanged
 - Bookmarks, form fields (a duplicate field name gets a `_2` suffix so values stay separate), links and PDF Rider's editable annotations are kept; document info comes from the first file
-- Encrypted or damaged files are named in the list with the reason, before merging
+- Encrypted or damaged files are named in the list with the reason, before merging; a password-protected document open in a tab can be merged, and the merged file keeps its password
 
 ![Merge side sheet: three PDFs in order, with their first page and folder](docs/screenshots/merge.png)
+
+### Password-protected PDFs
+- A PDF that needs a password asks for it in the app's own dialog (in every interface language); a wrong password says so and asks again, *Cancel* opens nothing. A file with only an owner password (restrictions on printing, copying…) opens without a question
+- Once open, the document is used like any other: read, annotate, sign, fill, print, OCR, compress, split, merge. **What you save from it keeps its protection** — the same passwords and restrictions — so *Save* never writes it out unprotected by accident
+- **File › Remove password** saves a copy without protection ("*name* - unprotected.pdf" by default); **File › Protect with password** saves a copy encrypted with **AES-256**, the password typed twice, with an optional owner password ("*name* - protected.pdf"). For a file whose permissions restrict it, both first ask for its owner password
+- The password stays in memory while the tab is open: it is never logged, saved or sent. To show and edit the document, PDF Rider works on a decrypted copy in your Windows temp folder, deleted when the tab or its window closes (and at the next start if the app was stopped abruptly)
 
 ### Internationalized
 - **20 languages** — switch instantly in Settings, no restart required

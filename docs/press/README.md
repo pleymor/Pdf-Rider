@@ -69,6 +69,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 - Split: one file per page, every N pages, or chosen ranges
 - Compress with three presets (Screen, Ebook, Print) into a copy; the original is kept
 - Rotate or delete pages
+- Password-protected PDFs: asks for the password in the app, keeps it on everything saved from the document; remove it, or protect a copy with AES-256
 
 **Print and Windows**
 - Print preview with the printer's real margins; annotations, signatures and filled forms print too
@@ -88,7 +89,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 - **OCR outside Western European scripts is not saved yet.** Recognized text in other scripts (Cyrillic, Arabic, Asian and Indic scripts, letters such as Turkish ğ or Vietnamese ư) can be selected and copied after recognition, but is not yet kept when the file is saved. Recognition only offers the OCR languages installed in Windows, and a page scanned sideways must be rotated first.
 - **Not code-signed yet.** The installer and the portable executable are not code-signed, so Windows SmartScreen may warn before running them. The Microsoft Store package is signed by the Store, which is why it is the recommended download.
 - **Not yet in winget or Scoop.**
-- **Not a full PDF suite.** No PDF creation or conversion from other formats, redaction, password protection or document comparison.
+- **Not a full PDF suite.** No PDF creation or conversion from other formats, redaction or document comparison.
 
 How it compares with Adobe Acrobat Reader and Acrobat Pro, feature by feature, with sources: [README › Why PDF Rider?](../../README.md#why-pdf-rider)
 

@@ -26,6 +26,8 @@
     "",
     "Quản lý trang: xoay hoặc xóa trang chỉ trong nháy mắt, rồi áp dụng.",
     "",
+    "Mật khẩu: PDF được bảo vệ bằng mật khẩu sẽ hỏi mật khẩu ngay trong ứng dụng, rồi mở như mọi tệp khác; những gì bạn lưu từ đó vẫn giữ mật khẩu. Tệp › Gỡ mật khẩu lưu một bản sao không có mật khẩu, còn Tệp › Bảo vệ bằng mật khẩu lưu một bản sao mã hóa AES-256. Mật khẩu không bao giờ được lưu lại.",
+    "",
     "In: bản xem trước hiển thị từng tờ đúng như khi in ra, với lề thực của máy in, lần lượt từng tờ (Tờ 1 / 5). Chú thích, chữ ký và các trường biểu mẫu đã điền cũng được in ra. Mỗi tờ tự động theo hướng của trang tương ứng; chọn Vừa trang hoặc Kích thước thực. Trong File Explorer, chọn một hoặc nhiều PDF, nhấp chuột phải, chọn In (khi PDF Rider là ứng dụng PDF mặc định).",
     "",
     "Trình chiếu: hiển thị PDF dưới dạng trình chiếu toàn màn hình, từ trang đầu hoặc trang hiện tại, trên nền đen hoặc trắng, chuyển trang thủ công hoặc tự động.",
