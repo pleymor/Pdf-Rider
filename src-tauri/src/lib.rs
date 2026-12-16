@@ -1,5 +1,6 @@
 mod app_windows;
 mod commands;
+mod formats;
 mod menu_theme;
 pub mod ocr;
 pub mod cleanup;
@@ -29,6 +30,7 @@ pub fn run() {
     if !startup.should_print {
         // Keep Explorer's print verb pointing at this executable
         commands::shell::refresh_print_verb();
+        commands::formats::refresh_open_with();
     }
 
     let state = AppState {
@@ -58,6 +60,10 @@ pub fn run() {
             commands::compress::compress_pdf,
             commands::dialog::open_pdf_dialog,
             commands::dialog::open_pdfs_dialog,
+            commands::dialog::open_documents_dialog,
+            commands::formats::open_as_pdf,
+            commands::formats::open_with_state,
+            commands::formats::set_open_with,
             commands::dialog::save_pdf_dialog,
             commands::dialog::pick_directory_dialog,
             commands::ocr::ocr_languages,

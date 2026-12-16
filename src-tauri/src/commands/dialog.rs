@@ -46,6 +46,48 @@ pub async fn open_pdfs_dialog(app: AppHandle, window: WebviewWindow) -> Result<V
         .collect())
 }
 
+/// Names of the Open dialog's filters, in the interface language.
+#[derive(serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OpenLabels {
+    pub all: Option<String>,
+    pub pdf: Option<String>,
+    pub images: Option<String>,
+    pub comics: Option<String>,
+}
+
+/// The Open dialog's filters: every format opened first (the default), then each kind.
+fn open_filters(labels: &OpenLabels) -> Vec<(String, Vec<&'static str>)> {
+    let images: Vec<&str> = crate::formats::IMAGE_EXTS.to_vec();
+    let comics: Vec<&str> = crate::formats::COMIC_EXTS.to_vec();
+    let mut all = vec!["pdf"];
+    all.extend(&images);
+    all.extend(&comics);
+    let name = |l: &Option<String>, en: &str| l.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| en.to_string());
+    vec![
+        (name(&labels.all, "PDF, images and comics"), all),
+        (name(&labels.pdf, "PDF Files"), vec!["pdf"]),
+        (name(&labels.images, "Images"), images),
+        (name(&labels.comics, "Comics (CBZ)"), comics),
+    ]
+}
+
+/// File › Open: PDFs, images and comic archives, several at once. Returns
+/// the selected paths (empty if cancelled).
+#[tauri::command]
+pub async fn open_documents_dialog(app: AppHandle, window: WebviewWindow, labels: Option<OpenLabels>) -> Result<Vec<String>, String> {
+    let mut dialog = app.dialog().file().set_parent(&window);
+    for (name, exts) in open_filters(&labels.unwrap_or_default()) {
+        dialog = dialog.add_filter(name, &exts);
+    }
+    Ok(dialog
+        .blocking_pick_files()
+        .unwrap_or_default()
+        .into_iter()
+        .map(filepath_to_string)
+        .collect())
+}
+
 /// Where a Save As dialog starts: the folder to open (only when asked for and
 /// it still exists) and the file name to suggest.
 fn save_dialog_start(current_path: &str, in_original_folder: bool) -> (Option<PathBuf>, String) {
@@ -100,6 +142,19 @@ pub async fn pick_directory_dialog(app: AppHandle, window: WebviewWindow) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_offers_every_format_first_then_each_kind() {
+        let f = open_filters(&OpenLabels::default());
+        let names: Vec<&str> = f.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["PDF, images and comics", "PDF Files", "Images", "Comics (CBZ)"]);
+        for e in ["pdf", "jpg", "png", "webp", "tiff", "cbz"] {
+            assert!(f[0].1.contains(&e), "{e}");
+        }
+        let fr = OpenLabels { all: Some("Tous".into()), images: Some(" ".into()), ..Default::default() };
+        let f = open_filters(&fr);
+        assert_eq!((f[0].0.as_str(), f[2].0.as_str()), ("Tous", "Images"));
+    }
 
     #[test]
     fn compress_save_as_opens_in_the_original_files_folder() {
