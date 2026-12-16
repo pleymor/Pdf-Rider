@@ -245,6 +245,7 @@ pdf-rider/
 ├── scripts/social-preview.mjs  # GitHub social preview image (docs/social-preview.png)
 ├── scripts/winget/             # winget-pkgs update of a new release (run by CI)
 ├── packaging/winget/           # The winget manifest first submitted (Pleymor.PDFRider)
+├── docs/press/                 # Press kit, English and French (links checked by scripts/press/__tests__/)
 ├── e2e/                        # Browser end-to-end checks (signature pad, rotated pages, viewer scrollbars, text selection, printed annotations, performance)
 ├── specs/                      # Feature specifications (one folder per feature)
 └── index.html                  # Single-page app shell
