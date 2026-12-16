@@ -9,7 +9,7 @@
 //
 // Env: CHROMIUM (path to a Chromium executable, optional).
 // GitHub's limits: at least 640 × 320, 1280 × 640 advised, under 1 MB.
-import { mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -48,6 +48,7 @@ try {
   await tab.screenshot({ path: out });
 } finally {
   await browser.close();
+  rmSync(work, { recursive: true, force: true });
 }
 const size = statSync(out).size;
 console.log(`${out}: 1280 × 640, ${(size / 1024).toFixed(0)} KiB`);
