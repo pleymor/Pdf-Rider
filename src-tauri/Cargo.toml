@@ -1,6 +1,7 @@
 [package]
 name = "pdf-rider"
-version = "0.2.31"
+# Set by the release workflow (.github/workflows/bump.yml) from the latest v* tag.
+version = "0.0.0"
 description = "A simple, lightweight PDF rider with annotations and signing"
 authors = []
 edition = "2021"
