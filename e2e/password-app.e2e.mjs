@@ -10,7 +10,10 @@
 //   - a file with only an owner password opens without a question;
 //   - Save keeps the password; Remove password writes a copy that opens
 //     without one; Protect with password writes an AES-256 copy that needs it
-//     (for a file restricted by an owner password, after asking for it);
+//     (for a file restricted by an owner password, after asking for it), also
+//     over the document's own file, which Save then writes again;
+//   - Compress, a signed or annotated Save, Split, Merge and Print to PDF
+//     keep the password; the pages are drawn for printing and OCR;
 //   - the decrypted copies in the temp folder are gone once the tabs close.
 // What happens at each step is printed (OBSERVED lines), so a run on an older
 // build records how it behaved.
@@ -19,7 +22,8 @@
 //   npm run build && cd src-tauri && cargo build --features tauri/custom-protocol
 //   node e2e/password-app.e2e.mjs <path\to\pdf-rider-portable.exe>
 //
-// Windows' Save As dialog is answered with Enter (the name the app suggests).
+// Windows' Save As dialog is answered with Enter (the name the app suggests),
+// or with the file's own name and Yes to replace it (French or English Windows).
 // Only the processes this script started are stopped, by their process id.
 // Env: PORT (default 9337), SHOTS (folder for screenshots). Exit code 1 when a
 // check fails.

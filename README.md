@@ -328,6 +328,12 @@ After changing Settings › About or how the release date is stamped, run the Ab
 npm run e2e:about
 ```
 
+After changing how password-protected PDFs are opened or saved (`src-tauri/src/pdf/protect.rs`, the password dialog, `tab.lock`), run the password check **on Windows, against the real app** (a build that embeds the frontend: `npm run build`, then `cargo build --features tauri/custom-protocol` in `src-tauri`). It writes PDFs encrypted with RC4 128-bit, AES-128 and AES-256 user passwords and one with only an owner password (`e2e/encrypted-pdfs.mjs`), opens them as Explorer does and checks the password dialog (wrong password, Cancel, owner-only files open without a question), that Save, Compress, Split, Merge and Print to PDF keep the password, *Remove password* and *Protect with password* (AES-256), and that no decrypted copy is left in the temp folder once the tabs are closed. Run it with Windows' node; it answers Windows' Save As dialog itself:
+
+```bash
+node e2e/password-app.e2e.mjs path\to\pdf-rider-portable.exe
+```
+
 After changing how the viewer renders pages (pre-rendering, releasing far pages, the render queue, page sizes), run the performance check. It opens the real viewer in Chromium at 150 % scale on synthetic PDFs built on the fly, then fails if scrolling a 200-page document at 6000 px/s shows a blank page in more than 10 % of the frames, if its canvases hold more than 250 MiB while it is scrolled to the end, or if a 120-page document of mixed page sizes, opened at page 80, has a page at the wrong size or moves the page on screen once its page sizes are read. The full benchmark it comes from (opening and scrolling times per stage, memory, real app on Windows) is in `e2e/perf/` and [docs/perf-checkup.md](docs/perf-checkup.md):
 
 ```bash
