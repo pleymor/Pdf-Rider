@@ -1,5 +1,6 @@
 pub mod compress;
 pub mod dialog;
+pub mod formats;
 pub mod ocr;
 pub mod cleanup;
 pub mod pdf;

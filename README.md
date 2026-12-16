@@ -122,6 +122,15 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 - **File › Remove password** saves a copy without protection ("*name* - unprotected.pdf" by default); **File › Protect with password** saves a copy encrypted with **AES-256**, the password typed twice, with an optional owner password ("*name* - protected.pdf"). For a file whose permissions restrict it, both first ask for its owner password
 - The password stays in memory while the tab is open: it is never logged, saved or sent. To show and edit the document, PDF Rider works on a decrypted copy in your Windows temp folder, deleted when the tab or its window closes (and at the next start if the app was stopped abruptly)
 
+### Images and comics
+- **JPEG, PNG, GIF, BMP, WebP and TIFF images** and **CBZ comics** open in a tab like a PDF: from *File › Open*, by dropping them on the window, or from Explorer's *Open with*
+- An image is one page, at its size (100 % shows it pixel for pixel), turned the way its camera's EXIF orientation says; a comic is one page per image, in reading order (*page2* before *page10*), without the files the system adds (`__MACOSX`, hidden files, `ComicInfo.xml`)
+- Reading works as for a PDF: page navigation, zoom and fit, rotate the view, side by side, slideshow, print
+- They open **read-only**: annotate, sign, OCR, compress, split, manage pages and passwords say so and offer **Save as PDF…**, which writes "*name*.pdf" beside the original (never changed); the tab then works like any PDF
+- A damaged image, a CBZ without images or protected by a password, and a CBR (RAR archive) say why they cannot be opened. **EPUB, MOBI, CBR, DjVu, XPS and CHM do not open yet**
+- Converted on the PC: each file becomes a PDF in your Windows temp folder (JPEG embedded as is, other images stored losslessly), deleted when its tab closes; nothing is uploaded
+- **Settings › Images and comics** adds PDF Rider to Explorer's *Open with* for these files; it never makes PDF Rider their default app (the Microsoft Store version lists them in *Open with* by itself)
+
 ### Internationalized
 - **20 languages** — switch instantly in Settings, no restart required
 - UI fully translated: English, Français, 中文, हिन्दी, Español, العربية, বাংলা, Русский, Português, اردو, Bahasa Indonesia, Deutsch, 日本語, Kiswahili, मराठी, తెలుగు, Türkçe, தமிழ், Tiếng Việt, 한국어
@@ -332,6 +341,12 @@ After changing how password-protected PDFs are opened or saved (`src-tauri/src/p
 
 ```bash
 node e2e/password-app.e2e.mjs path\to\pdf-rider-portable.exe
+```
+
+After changing how images and comics are opened (`src-tauri/src/formats/`, `src/formats.ts`, the read-only tabs), run the formats check **on Windows, against the real app** (built as for the password check). It draws PNG, JPEG (with an EXIF orientation), WebP, GIF and BMP images and writes a CBZ, opens them as Explorer does, and checks that each opens in its own tab with its pages drawn and in reading order, that the slideshow and rotation work, that Annotate and Compress say the file is read-only and offer *Save as PDF…*, that *Save as PDF* writes "*name*.pdf" beside the image, that a damaged image, an empty CBZ and a CBR say why they cannot be opened, and that the temp PDFs are gone once the tabs are closed. It answers Windows' Save As dialog with keystrokes; `NO_DIALOGS=1` skips that step when the desktop is in use:
+
+```bash
+node e2e/formats-app.e2e.mjs path\to\pdf-rider-portable.exe
 ```
 
 After changing how the viewer renders pages (pre-rendering, releasing far pages, the render queue, page sizes), run the performance check. It opens the real viewer in Chromium at 150 % scale on synthetic PDFs built on the fly, then fails if scrolling a 200-page document at 6000 px/s shows a blank page in more than 10 % of the frames, if its canvases hold more than 250 MiB while it is scrolled to the end, or if a 120-page document of mixed page sizes, opened at page 80, has a page at the wrong size or moves the page on screen once its page sizes are read. The full benchmark it comes from (opening and scrolling times per stage, memory, real app on Windows) is in `e2e/perf/` and [docs/perf-checkup.md](docs/perf-checkup.md):

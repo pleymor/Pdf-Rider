@@ -39,6 +39,7 @@ import { fileNameOf, defaultMergedName } from "./merge-list";
 import { errorText, isPrintCancelled, describeLoadError } from "./print-errors";
 import { runPrintSession, failureReport, fileName } from "./print-session";
 import { getTranslations, applyTranslationsToDOM, plural, fill } from "./i18n";
+import { kindOf, pdfNameFor, formatErrorKey, needsPdf } from "./formats";
 import {
   defaultToolState,
   type Annotation,
@@ -49,7 +50,8 @@ import {
   CSS_UNITS,
 } from "./models";
 import {
-  openPdfsDialog,
+  openDocumentsDialog,
+  openAsPdf,
   savePdfDialog,
   saveAnnotatedPdf,
   flattenPdf,
@@ -303,6 +305,8 @@ async function syncView(): Promise<void> {
     toolbar.hideTextStyles();
     toolbar.hideShapeStyles();
     Sheet.closeCurrent();
+    // An image or a comic is read-only: annotate mode does not follow into it.
+    if (cur.converted && toolbar.annotationMode) setAnnotationMode(false);
   }
   const split = !!model.split;
   panesEl.classList.toggle("split", split);
@@ -461,7 +465,11 @@ async function openPath(path: string, knownPassword?: string): Promise<void> {
   setupTab(tab);
   model.add(id);
   const opening = (async () => {
-    const source = await unlockIfProtected(tab, path, knownPassword);
+    const kind = kindOf(path);
+    // A CBR goes to the backend too: it says why it cannot be opened yet.
+    const source = kind === "image" || kind === "comic" || /\.cbr$/i.test(path)
+      ? await convertForTab(tab, path, kind === "image" ? "image" : "comic")
+      : await unlockIfProtected(tab, path, knownPassword);
     return source !== null && openDocument(tab, source, path);
   })();
   tab.loading = opening.then(() => {});
@@ -629,6 +637,15 @@ function wirePageOverlay(pv: PdfPageView, tab: DocTab): void {
   const { store, history } = tab;
 
   ov.onAnnotationCreated((ann: Annotation) => {
+    // An image or a comic is read-only (a tool left on from another tab).
+    if (!writable("annotate", tab)) {
+      // Drop the shape just drawn: the page shows its stored annotations again (none).
+      if (pv.rendered && pv.viewport) {
+        ov.syncToPage(pv.pageNum, tab.viewer.scale, pv.viewport.height / tab.viewer.scale, store.getForPage(pv.pageNum), pv.viewport);
+      }
+      toolbar.clearActiveTool();
+      return;
+    }
     history.push(store.getAll());
     store.add(ann);
     setDirty(true, tab);
@@ -995,7 +1012,10 @@ async function openDocument(tab: DocTab, path: string, asPath: string = path): P
 /** File › Open, the "+" of the tab bar, Ctrl+O: each chosen file in its own tab. */
 async function openFile(): Promise<void> {
   let paths: string[];
-  try { paths = await openPdfsDialog(); } catch { return; }
+  const t = tr();
+  try {
+    paths = await openDocumentsDialog({ all: t.openFilterAll, pdf: t.openFilterPdf, images: t.openFilterImages, comics: t.openFilterComics });
+  } catch { return; }
   for (const p of paths) await openPath(p);
 }
 
@@ -1003,8 +1023,11 @@ async function openFile(): Promise<void> {
 async function saveFile(forceDialog: boolean, tab: DocTab = cur): Promise<boolean> {
   if (!tab.filePath) return false;
   let target: string;
-  if (forceDialog) {
-    const picked = await savePdfDialog(tab.filePath);
+  // An image or a comic is saved as a PDF beside it, never over it.
+  if (forceDialog || tab.converted) {
+    const picked = tab.converted
+      ? await savePdfDialog(pdfNameFor(tab.filePath), { inOriginalFolder: true })
+      : await savePdfDialog(tab.filePath);
     if (!picked) return false;
     // Never write over a file open in another tab (of any window).
     let other: { window: string; tab: string } | null = null;
@@ -1024,6 +1047,8 @@ async function saveFile(forceDialog: boolean, tab: DocTab = cur): Promise<boolea
     const view = tab.currentView();
     await saveAnnotatedPdf(tab.loadPath, target, tab.store.getAll(), view.rotation, fv, tab.lock);
     tab.filePath = target;
+    // Now a PDF: every tool works on it.
+    tab.converted = null;
     // The tab now holds the file it saved to (its identity may change when it is rewritten).
     void claimFile(target, tab.id).catch(() => {});
     if (tab === cur) refreshDocName();
@@ -1143,6 +1168,51 @@ async function unlockIfProtected(tab: DocTab, path: string, knownPassword?: stri
   tab.protection = { password, restricted: info.restricted, owner: state.owner };
   showToast(t.protectedNote ?? "Password-protected: the files you save from it keep the password.");
   return out;
+}
+
+// ── Images and comics (#69) ───────────────────────────────────────────────────
+// An image or a comic archive is converted into a PDF in the temp folder (a
+// working copy deleted with the tab, like the unlocked ones), which the tab
+// shows read-only. Save writes that PDF beside the original (Save as PDF),
+// after which the tab is a PDF like any other.
+
+/** Converts `path` for `tab`; the PDF to show, or null when it failed (said why) or the tab closed. */
+async function convertForTab(tab: DocTab, path: string, kind: "image" | "comic"): Promise<string | null> {
+  const out = `${await tempDir()}pdf-rider-unlocked-converted-${tab.id}-${Date.now()}-${await basename(path)}.pdf`;
+  try {
+    const result = await openAsPdf(path, out);
+    if (tab.closed) { void removeUnlocked(out).catch(() => {}); return null; }
+    tab.converted = kind;
+    if (result.skipped > 0) {
+      showToast(plural(tr(), "formatSkippedOne", "formatSkippedOther", result.skipped, { name: fileNameOf(path) }), true);
+    }
+    return out;
+  } catch (err) {
+    reportOpenFailure(path, err);
+    return null;
+  }
+}
+
+/** Says why `path` could not be opened, in the interface language when the reason is known. */
+function reportOpenFailure(path: string, err: unknown): void {
+  const t = tr();
+  const key = formatErrorKey(errorText(err));
+  showToast(key ? t[key] ?? "" : errorText(err), true, {
+    lead: (t.formatOpenFailed ?? "Could not open {name}.").replace("{name}", fileNameOf(path)),
+  });
+}
+
+/**
+ * Whether `action` may run on the tab: on an image or a comic, a tool that
+ * writes the document says to save it as a PDF first, with a button to.
+ */
+function writable(action: string, tab: DocTab = cur): boolean {
+  if (!tab.converted || !needsPdf(action)) return true;
+  const t = tr();
+  showToast((t.formatReadOnly ?? "{name} is open for reading only. Save it as a PDF to use this tool.").replace("{name}", fileNameOf(tab.filePath)), false, {
+    action: { label: t.formatSaveAsPdf ?? "Save as PDF…", run: () => void saveFile(true, tab) },
+  });
+  return false;
 }
 
 /** Runs `use` on the tab's file as saved: the file itself, or a fresh unlocked copy (deleted after). */
@@ -1302,6 +1372,8 @@ compressModal.onConfirm(async (level) => {
 async function detectScan(tab: DocTab): Promise<void> {
   const doc = tab.viewer.document;
   if (!doc || tab.scanned !== null) return;
+  // An image or a comic has no text, and recognizing it writes a PDF: no offer.
+  if (tab.converted) { tab.scanned = false; return; }
   // After the first pages are drawn: their operator lists are cached then.
   await new Promise<void>(r => (window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 200)))(() => r(), { timeout: 1500 }));
   if (tab.closed || tab.viewer.document !== doc) return;
@@ -1325,7 +1397,7 @@ function refreshOcrBar(): void {
   scanSheet.setBusy(!!tab.ocr);
 }
 
-ocrBar.onRun(() => void recognizeText(cur));
+ocrBar.onRun(() => { if (writable("ocr")) void recognizeText(cur); });
 ocrBar.onCancel(() => cur.ocr?.ctrl.abort());
 ocrBar.onDismiss(() => { cur.ocrDismissed = true; refreshOcrBar(); });
 
@@ -1437,9 +1509,9 @@ async function openScanSheet(): Promise<void> {
   scanSheet.open(fill(tr().ocrSheetLanguage ?? "Language: {name}", { name: label }), !!cur.ocr);
 }
 
-scanSheet.onRecognize(() => void recognizeText(cur));
+scanSheet.onRecognize(() => { if (writable("ocr")) void recognizeText(cur); });
 scanSheet.onExport(() => void exportText(cur));
-scanSheet.onClean(() => void openCleanSheet(cur));
+scanSheet.onClean(() => { if (writable("clean-scan")) void openCleanSheet(cur); });
 
 // ── Clean up the scan ─────────────────────────────────────────────────────────
 
@@ -1660,7 +1732,8 @@ function openMergeModal(): void {
     ? (t.mergeUnsavedNote ?? "Unsaved changes to {name} are not included. Save them first to merge them.")
         .replace("{name}", fileNameOf(cur.filePath))
     : null;
-  mergeModal.open(cur.filePath ? [cur.filePath] : [], note, cur.filePath);
+  const seed = cur.filePath && !cur.converted ? cur.filePath : "";
+  mergeModal.open(seed ? [seed] : [], note, seed);
 }
 
 /** The open tab holding `path` with a password, if any. */
@@ -1722,7 +1795,8 @@ printModal.onConfirm(async (settings) => {
   try {
     if (isPdfPrinter(settings.printerName)) {
       const path = tab.filePath;
-      const out = await savePdfDialog(path);
+      // Never suggest the image or comic itself as the PDF to write.
+      const out = await savePdfDialog(tab.converted ? pdfNameFor(path) : path);
       if (!out) return;
       try {
         // The pages as shown: with the annotations and form values of the app.
@@ -1800,6 +1874,10 @@ document.getElementById("welcome-open-btn")?.addEventListener("click", async () 
 // ── Toolbar events ────────────────────────────────────────────────────────────
 
 toolbar.on(async (e) => {
+  if (!writable(e.type)) {
+    if (e.type === "tool-change") toolbar.setAnnotationMode(false);
+    return;
+  }
   switch (e.type) {
     case "open":
       await openFile();
@@ -1852,7 +1930,7 @@ toolbar.on(async (e) => {
     case "rotate":
       if (cur.viewer.isLoaded()) {
         await cur.viewer.rotate();
-        setDirty(true);
+        if (!cur.converted) setDirty(true);
       }
       break;
 
@@ -2007,6 +2085,7 @@ function redo(): void {
 }
 
 async function runShortcut(action: ShortcutAction): Promise<void> {
+  if (!writable(action)) return;
   switch (action) {
     case "slideshow-first":
     case "slideshow-current":
@@ -2140,6 +2219,7 @@ pageManagerModal.onClose(() => { if (rail.current === "pages") restoreRail(); })
 settingsModal.onClose(() => { if (rail.current === "settings") restoreRail(); });
 
 rail.onSelect((tool: RailTool) => {
+  if (!writable(tool)) { restoreRail(); return; }
   switch (tool) {
     case "read":
       void leavePages().then(ok => { if (ok) setAnnotationMode(false); else rail.setActive("pages"); });
@@ -2203,6 +2283,7 @@ panesEl.addEventListener("click", (e: MouseEvent) => {
   const pageNum = parseInt(wrapper.dataset.page ?? "0");
   const pv = tab.viewer.pageViews.find(p => p.pageNum === pageNum);
   if (!pv) return;
+  if (!writable("sign", tab)) return;
 
   const rect = wrapper.getBoundingClientRect();
   const x = e.clientX - rect.left;
@@ -2299,7 +2380,7 @@ panesEl.addEventListener("wheel", async (e: WheelEvent) => {
 /** Shows what dropping will do: open the file, or merge several. */
 function showDropOverlay(paths: string[]): void {
   const t = tr();
-  const pdfs = paths.filter(p => p.toLowerCase().endsWith(".pdf"));
+  const pdfs = paths.filter(p => kindOf(p) !== null);
   const merging = mergeModal.isOpen();
   document.getElementById("drop-file")!.textContent = pdfs.length >= 2
     ? plural(t, "mergeFilesOne", "mergeFilesOther", pdfs.length)
@@ -2332,10 +2413,12 @@ function hideDropOverlay(): void {
           if (pdfs.length < event.payload.paths.length) showToast("Only PDF files can be merged.", true);
           return;
         }
-        const pdfs = event.payload.paths.filter((p: string) => p.toLowerCase().endsWith(".pdf"));
-        // Each PDF in its own tab (merging stays in its menu).
-        for (const p of pdfs) await openPath(p);
-        if (pdfs.length < event.payload.paths.length) showToast("Only PDF files can be opened.", true);
+        const docsDropped = event.payload.paths.filter((p: string) => kindOf(p) !== null);
+        // Each PDF, image or comic in its own tab (merging stays in its menu).
+        for (const p of docsDropped) await openPath(p);
+        for (const p of event.payload.paths) {
+          if (kindOf(p) === null) reportOpenFailure(p, /\.cbr$/i.test(p) ? "FORMAT_RAR" : "FORMAT_UNSUPPORTED");
+        }
       }
     });
   } catch {

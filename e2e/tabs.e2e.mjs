@@ -101,7 +101,8 @@ function fakeTauri() {
         }
         case "move_tab": e2e.moved.push(args); return "w9";
         case "read_annotations": return [];
-        case "open_pdfs_dialog": return e2e.nextOpen.splice(0);
+        case "open_pdfs_dialog":
+        case "open_documents_dialog": return e2e.nextOpen.splice(0); // File › Open (PDFs, images, comics)
         case "save_annotated_pdf": e2e.saved.push(args.outputPath); return null;
         case "plugin:dialog|message": return e2e.dialogAnswer;
         case "plugin:window|is_maximized": return false;
