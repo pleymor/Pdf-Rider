@@ -10,7 +10,7 @@
     "",
     "Anotar: texto (negrita, cursiva, subrayado, tamaño, color, alineación), rectángulos y círculos, directamente sobre la página. Las anotaciones siguen siendo editables al volver a abrir el archivo. Archivo › Acoplar anotaciones… guarda una copia en la que las anotaciones y los campos de formulario rellenados ya no se pueden modificar.",
     "",
-    "Firmar: dibuja tu firma con una pluma caligráfica en un panel grande y redimensionable, o elige un archivo de imagen. Guárdala para la próxima vez y colócala en la página: una firma dibujada se inserta como vector, nítida a cualquier tamaño, y conserva sus proporciones.",
+    "Firmar: dibuja tu firma con una pluma caligráfica en un panel grande y redimensionable, o elige un archivo de imagen. Guárdala para la próxima vez y colócala en la página: una firma dibujada se inserta como vector, nítida a cualquier tamaño, y conserva sus proporciones. Archivo › Firmar con un certificado… añade una firma digital con tu propio certificado, de Windows (tarjetas inteligentes incluidas) o de un archivo .pfx, visible o no, en un archivo nuevo; la clave privada nunca sale de Windows. Un PDF firmado muestra quién lo firmó y si ha cambiado desde entonces.",
     "",
     "Formularios: campos de texto, casillas de verificación y botones de opción, con Tab para pasar de un campo a otro. Los valores se guardan en el PDF.",
     "",

@@ -10,7 +10,7 @@
     "",
     "Annoter : texte (gras, italique, souligné, taille, couleur, alignement), rectangles et cercles, directement sur la page. Les annotations restent modifiables quand vous rouvrez le fichier. Fichier › Incruster les annotations… enregistre une copie où annotations et champs remplis ne sont plus modifiables.",
     "",
-    "Signer : dessinez votre signature avec une plume calligraphique sur un grand pavé redimensionnable, ou choisissez un fichier image. Gardez-la pour la prochaine fois, puis placez-la sur la page : une signature dessinée est posée en vectoriel, nette à toute taille, et garde ses proportions.",
+    "Signer : dessinez votre signature avec une plume calligraphique sur un grand pavé redimensionnable, ou choisissez un fichier image. Gardez-la pour la prochaine fois, puis placez-la sur la page : une signature dessinée est posée en vectoriel, nette à toute taille, et garde ses proportions. Fichier › Signer avec un certificat… ajoute une signature numérique avec votre propre certificat, depuis Windows (cartes à puce comprises) ou un fichier .pfx, visible ou non, dans un nouveau fichier ; la clé privée ne quitte jamais Windows. Un PDF signé indique qui l’a signé et s’il a changé depuis.",
     "",
     "Formulaires : champs texte, cases à cocher et boutons radio, avec Tab pour passer d'un champ à l'autre. Les valeurs sont enregistrées dans le PDF.",
     "",

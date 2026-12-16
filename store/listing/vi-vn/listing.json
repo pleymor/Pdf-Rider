@@ -10,7 +10,7 @@
     "",
     "Chú thích: văn bản (đậm, nghiêng, gạch chân, cỡ chữ, màu, căn lề), hình chữ nhật và hình tròn, ngay trên trang. Chú thích vẫn chỉnh sửa được khi bạn mở lại tệp. Tệp › Làm phẳng chú thích… lưu một bản sao trong đó chú thích và các trường biểu mẫu đã điền không thể chỉnh sửa nữa.",
     "",
-    "Ký: vẽ chữ ký bằng bút thư pháp trên một bảng ký lớn, đổi được kích thước, hoặc chọn một tệp hình ảnh. Lưu lại cho lần sau rồi đặt lên trang: chữ ký vẽ tay được chèn dưới dạng vector, sắc nét ở mọi kích thước và giữ nguyên tỷ lệ.",
+    "Ký: vẽ chữ ký bằng bút thư pháp trên một bảng ký lớn, đổi được kích thước, hoặc chọn một tệp hình ảnh. Lưu lại cho lần sau rồi đặt lên trang: chữ ký vẽ tay được chèn dưới dạng vector, sắc nét ở mọi kích thước và giữ nguyên tỷ lệ. Tệp › Ký bằng chứng chỉ… thêm chữ ký số bằng chứng chỉ của chính bạn, từ Windows (kể cả thẻ thông minh) hoặc một tệp .pfx, hiển thị hoặc không, vào một tệp mới; khóa riêng không bao giờ rời khỏi Windows. PDF đã ký cho biết ai đã ký và tài liệu có thay đổi kể từ đó hay không.",
     "",
     "Biểu mẫu: trường văn bản, hộp kiểm và nút chọn, nhấn Tab để chuyển giữa các trường. Giá trị được lưu thẳng vào PDF.",
     "",

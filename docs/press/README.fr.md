@@ -42,7 +42,7 @@ Les documents scannés sont particulièrement soignés. Un PDF scanné s'ouvre a
 
 L'application n'a ni compte, ni publicité, ni télémétrie, et ne fait aucune requête réseau d'elle-même. Elle parle 20 langues, suit le mode clair ou sombre de Windows, s'utilise entièrement au clavier et prend en charge les lecteurs d'écran et le contraste élevé. Le code source est sur GitHub, sous licence MIT.
 
-Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modifie pas le texte déjà présent dans un PDF (ce que vous ajoutez est une annotation), et une signature dessinée n'est ni une signature numérique à certificat, ni une signature électronique qualifiée eIDAS. Les limites sont détaillées plus bas.
+Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modifie pas le texte déjà présent dans un PDF (ce que vous ajoutez est une annotation), et s'il signe avec un certificat, il ne produit pas à lui seul de signature électronique qualifiée eIDAS. Les limites sont détaillées plus bas.
 
 ---
 
@@ -58,6 +58,7 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 - Annotations texte (gras, italique, souligné, taille, couleur, alignement), rectangles et cercles, toujours modifiables à la réouverture du fichier
 - Signature dessinée à la plume calligraphique sur un grand pavé, ou depuis une image ; une signature dessinée est posée en vectoriel, nette à toute taille, et peut être gardée pour la prochaine fois
 - Incruster les annotations : une copie où annotations et champs remplis ne sont plus modifiables
+- Signature avec un certificat : depuis Windows (cartes à puce comprises) ou un fichier .pfx, avec un cadre visible ou de façon invisible, dans un nouveau fichier (PAdES, la clé privée ne quitte pas Windows, aucun serveur d'horodatage) ; un PDF signé indique qui l'a signé et s'il a changé depuis
 - Remplissage des formulaires : champs texte, cases à cocher, boutons radio ; les valeurs sont enregistrées dans le PDF
 
 **Scans**
@@ -85,7 +86,7 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 
 - **Windows uniquement.** Windows 10 et 11, 64 bits (x64). Pas de version macOS, Linux, mobile ou web.
 - **Pas de modification du texte ou des images existants.** PDF Rider ajoute du texte, des formes, des signatures et des valeurs de formulaire ; il ne change pas ce qui se trouve déjà dans le PDF.
-- **Les signatures ne sont pas qualifiées eIDAS.** Une signature est un dessin ou une image posée sur la page, pas une signature numérique à certificat, ni une signature électronique qualifiée au sens du règlement européen eIDAS.
+- **Les signatures ne sont pas qualifiées eIDAS par elles-mêmes.** Une signature dessinée est un dessin ou une image posée sur la page. *Signer avec un certificat* produit une signature numérique (PAdES B-B) avec votre propre certificat ; c'est une signature électronique qualifiée au sens du règlement européen eIDAS seulement si le certificat et la carte qui le porte sont qualifiés. Elle n'est pas horodatée (aucun serveur d'horodatage n'est appelé) : l'heure de signature est celle du PC.
 - **L'OCR hors des alphabets d'Europe occidentale n'est pas encore enregistré.** Le texte reconnu dans d'autres écritures (cyrillique, arabe, écritures asiatiques et indiennes, lettres comme le ğ turc ou le ư vietnamien) se sélectionne et se copie après la reconnaissance, mais n'est pas encore conservé à l'enregistrement. La reconnaissance ne propose que les langues d'OCR installées dans Windows, et une page scannée de travers doit d'abord être pivotée.
 - **Pas encore signé numériquement.** L'installateur et l'exécutable portable ne sont pas signés, donc Windows SmartScreen peut afficher un avertissement avant de les lancer. Le paquet du Microsoft Store est signé par le Store : c'est le téléchargement recommandé.
 - **Pas encore dans winget ni Scoop.**

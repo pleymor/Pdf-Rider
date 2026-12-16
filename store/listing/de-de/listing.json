@@ -10,7 +10,7 @@
     "",
     "Anmerkung: Text (fett, kursiv, unterstrichen, Größe, Farbe, Ausrichtung), Rechtecke und Kreise, direkt auf der Seite. Anmerkungen bleiben bearbeitbar, wenn Sie die Datei wieder öffnen. Datei › Anmerkungen einbetten… speichert eine Kopie, in der Anmerkungen und ausgefüllte Formularfelder nicht mehr bearbeitet werden können.",
     "",
-    "Signieren: Zeichnen Sie Ihre Unterschrift mit einer Kalligrafiefeder auf einem großen Feld, dessen Größe Sie anpassen können, oder wählen Sie eine Bilddatei. Speichern Sie sie für das nächste Mal und platzieren Sie sie auf der Seite: Eine gezeichnete Unterschrift wird als Vektorgrafik eingefügt, bleibt in jeder Größe scharf und behält ihre Proportionen.",
+    "Signieren: Zeichnen Sie Ihre Unterschrift mit einer Kalligrafiefeder auf einem großen Feld, dessen Größe Sie anpassen können, oder wählen Sie eine Bilddatei. Speichern Sie sie für das nächste Mal und platzieren Sie sie auf der Seite: Eine gezeichnete Unterschrift wird als Vektorgrafik eingefügt, bleibt in jeder Größe scharf und behält ihre Proportionen. Datei › Mit Zertifikat signieren… fügt eine digitale Signatur mit Ihrem eigenen Zertifikat hinzu, aus Windows (Smartcards eingeschlossen) oder aus einer .pfx-Datei, sichtbar oder unsichtbar, in einer neuen Datei; der private Schlüssel verlässt Windows nie. Ein signiertes PDF zeigt, wer es signiert hat und ob es seitdem geändert wurde.",
     "",
     "Formulare: Textfelder, Kontrollkästchen und Optionsfelder, mit Tab springen Sie von Feld zu Feld. Die Werte werden im PDF gespeichert.",
     "",

@@ -42,7 +42,7 @@ Scanned documents get special care. A scanned PDF opens with an offer to recogni
 
 The app has no account, no ads and no telemetry, and makes no network requests of its own. It speaks 20 languages, follows Windows' light or dark mode, works entirely from the keyboard and supports screen readers and high contrast. The source code is on GitHub under the MIT license.
 
-What it is not: PDF Rider runs on Windows only, it does not edit the text already in a PDF (what you add is an annotation), and a drawn signature is not a certificate-based or eIDAS-qualified electronic signature. The limits are listed below.
+What it is not: PDF Rider runs on Windows only, it does not edit the text already in a PDF (what you add is an annotation), and it signs with a certificate but does not make qualified electronic signatures under eIDAS by itself. The limits are listed below.
 
 ---
 
@@ -57,6 +57,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 **Annotate, sign, fill**
 - Text annotations (bold, italic, underline, size, colour, alignment), rectangles and circles, still editable when the file is reopened
 - Signature drawn with a calligraphy pen on a large pad, or from an image; drawn signatures are placed as vectors, sharp at any size, and can be kept for next time
+- Sign with a certificate: from Windows (smart cards included) or a .pfx file, with a visible box or invisibly, in a new file (PAdES, the private key never leaves Windows, no timestamp server); a signed PDF shows who signed it and whether it changed since
 - Flatten annotations: a copy where annotations and filled fields can no longer be edited
 - Fill forms: text fields, checkboxes, radio buttons; values are saved in the PDF
 
@@ -85,7 +86,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 
 - **Windows only.** Windows 10 and 11, 64-bit (x64). No macOS, Linux, mobile or web version.
 - **No editing of existing text or images.** PDF Rider adds text, shapes, signatures and form values; it does not change what is already in the PDF.
-- **Signatures are not eIDAS-qualified.** A signature is a drawing or an image placed on the page, not a certificate-based digital signature, and not a qualified electronic signature under the EU eIDAS regulation.
+- **Signatures are not eIDAS-qualified by themselves.** A drawn signature is a drawing or an image placed on the page. *Sign with a certificate* makes a digital signature (PAdES B-B) with your own certificate; it is a qualified electronic signature under the EU eIDAS regulation only when the certificate and the card holding it are qualified ones. It adds no timestamp (no timestamp server is called), so the signing time is the PC's clock.
 - **OCR outside Western European scripts is not saved yet.** Recognized text in other scripts (Cyrillic, Arabic, Asian and Indic scripts, letters such as Turkish ğ or Vietnamese ư) can be selected and copied after recognition, but is not yet kept when the file is saved. Recognition only offers the OCR languages installed in Windows, and a page scanned sideways must be rotated first.
 - **Not code-signed yet.** The installer and the portable executable are not code-signed, so Windows SmartScreen may warn before running them. The Microsoft Store package is signed by the Store, which is why it is the recommended download.
 - **Not yet in winget or Scoop.**
