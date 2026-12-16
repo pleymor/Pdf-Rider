@@ -3,7 +3,9 @@
 # PDF Rider
 
 **A fast, lightweight, open-source PDF reader for Windows.**
-Read, annotate, sign, fill forms, compress, and turn scans into text — all in a single 5.5 MB portable executable. No installer. No subscription. No telemetry.
+Read, annotate, sign, fill forms, compress, and turn scans into text on your PC. Get it from the Microsoft Store, as a 3 MB installer, or as a 6.7 MB portable executable that needs no installer. No subscription. No telemetry.
+
+<a href="https://apps.microsoft.com/detail/9NJD0V2MC740"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft Store"></a>
 
 [![Latest Release](https://img.shields.io/github/v/release/pleymor/pdf-rider?style=flat-square&label=Download)](https://github.com/pleymor/pdf-rider/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
@@ -26,16 +28,23 @@ Read, annotate, sign, fill forms, compress, and turn scans into text — all in 
 
 ## Why PDF Rider?
 
-Most PDF tools are either bloated desktop applications that take minutes to install and gigabytes of disk space, or cloud-based services that upload your documents to a third-party server. PDF Rider is neither.
+PDF Rider is a small, free and open-source app that does on your PC what you would otherwise reach for a paid PDF plan or an upload to an online tool to do: recognize the text of a scan, merge, compress. Nothing is sent anywhere: the app makes no network requests of its own (its content security policy, in `src-tauri/tauri.conf.json`, allows none) and OCR uses the engine built into Windows.
 
-| | PDF Rider | Adobe Acrobat | Online tools |
+How it compares with Adobe Acrobat — Reader against Reader, and the tools Adobe keeps for its paid plans against Pro:
+
+| | PDF Rider | Acrobat Reader | Acrobat Pro |
 |---|---|---|---|
-| **Binary size** | 5.5 MB | ~4 GB | — |
-| **Installer required** | No | Yes | No |
-| **Works offline** | Yes | Yes | No |
-| **Your files stay local** | Always | Yes | No |
-| **Price** | Free & open source | ~€180/year | Freemium |
-| **Startup** | Instant | Slow | Browser-dependent |
+| **Price** | Free, open source (MIT) | Free | Subscription: US$239.88/year prepaid, or US$19.99/month on an annual plan ([adobe.com](https://www.adobe.com/acrobat/pricing.html), US prices, December 2026; they vary by region) |
+| **Platforms** | **Windows 10 and 11 (x64) only** | Windows, macOS, iOS, Android, web | Windows, macOS, iOS, Android, web |
+| **Read, print, annotate** | Yes | Yes | Yes |
+| **Fill forms** | Yes | Yes | Yes |
+| **Sign** | A drawn or image signature placed on the page — **not** a certificate-based digital signature, and not a qualified electronic signature under eIDAS | Yes | Yes, and request and track e-signatures |
+| **Turn scans into text (OCR)** | Yes, on your PC with Windows' OCR; characters outside Western European scripts are selectable after recognition but not yet saved in the file | Not among its free tools (paid plans) | Yes |
+| **Merge PDFs** | Yes | Not among its free tools (paid plans) | Yes |
+| **Compress PDFs** | Yes | Not among its free tools (paid plans) | Yes |
+| **Edit the existing text and images of a PDF** | **No** — text you add is an annotation | No | Yes |
+
+Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com/acrobat/pdf-reader.html) ("free and includes basic tools to view, annotate, fill out forms, and sign documents"; editing, compressing and turning scans into editable PDFs are listed for the paid plans) and its [pricing page](https://www.adobe.com/acrobat/pricing.html). Acrobat does much that PDF Rider does not (PDF creation and conversion, redaction, password protection, comparison, cloud and mobile apps); pick by what you need.
 
 ---
 
@@ -77,7 +86,7 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 ### Compress
 - **Three quality presets**: Screen (smallest), Ebook (balanced), Print (high quality)
 - JPEG re-encoding, FlateDecode stream compression, metadata stripping, dead object pruning
-- Typical result: **35% size reduction** with no visible quality loss
+- How much a file shrinks depends on its content: mostly on the size and quality of its images; a file of text and vectors gains little
 - Saves a copy: the Save As dialog opens in the original's folder and suggests "name - compressed.pdf" (the suffix follows the app's language), so the original is kept unless you choose to replace it
 
 ![Compress PDF side sheet with the three presets](docs/screenshots/compression.png)
@@ -141,7 +150,17 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 
 **[→ Download the latest release](https://github.com/pleymor/pdf-rider/releases/latest)**
 
-Single portable `.exe`, 5.5 MB. Drop it anywhere and run it — no installer, no dependencies.
+Three ways to get it, all free (sizes of v1.0.1):
+
+| | Size | |
+|---|---|---|
+| **[Microsoft Store](https://apps.microsoft.com/detail/9NJD0V2MC740)** | 3.6 MB package (MSIX) | Installs and updates through the Store |
+| **Installer** (`pdf-rider-<version>-win-x64-setup.exe`, on the [releases page](https://github.com/pleymor/pdf-rider/releases/latest)) | 3.0 MB | Installs for your user and registers PDF Rider as a PDF app; uninstall from Windows' *Installed apps* |
+| **Portable** (`pdf-rider-portable-<version>-win-x64.exe`, on the [releases page](https://github.com/pleymor/pdf-rider/releases/latest)) | 6.7 MB | No installer: drop it anywhere and run it |
+
+Windows 10 or 11, 64-bit (x64). The app draws its interface with Microsoft Edge WebView2, which is part of Windows 11 and of up-to-date Windows 10; if it is missing, the installer downloads it and the portable exe needs it installed first ([from Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/)). The installer and the portable exe are not code-signed yet, so Windows SmartScreen may warn before running them; the Store package is signed by the Store.
+
+Not yet in winget or Scoop.
 
 ---
 
