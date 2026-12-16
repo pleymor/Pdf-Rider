@@ -305,6 +305,8 @@ async function syncView(): Promise<void> {
     toolbar.hideTextStyles();
     toolbar.hideShapeStyles();
     Sheet.closeCurrent();
+    // An image or a comic is read-only: annotate mode does not follow into it.
+    if (cur.converted && toolbar.annotationMode) setAnnotationMode(false);
   }
   const split = !!model.split;
   panesEl.classList.toggle("split", split);
@@ -635,6 +637,15 @@ function wirePageOverlay(pv: PdfPageView, tab: DocTab): void {
   const { store, history } = tab;
 
   ov.onAnnotationCreated((ann: Annotation) => {
+    // An image or a comic is read-only (a tool left on from another tab).
+    if (!writable("annotate", tab)) {
+      // Drop the shape just drawn: the page shows its stored annotations again (none).
+      if (pv.rendered && pv.viewport) {
+        ov.syncToPage(pv.pageNum, tab.viewer.scale, pv.viewport.height / tab.viewer.scale, store.getForPage(pv.pageNum), pv.viewport);
+      }
+      toolbar.clearActiveTool();
+      return;
+    }
     history.push(store.getAll());
     store.add(ann);
     setDirty(true, tab);
@@ -1784,7 +1795,8 @@ printModal.onConfirm(async (settings) => {
   try {
     if (isPdfPrinter(settings.printerName)) {
       const path = tab.filePath;
-      const out = await savePdfDialog(path);
+      // Never suggest the image or comic itself as the PDF to write.
+      const out = await savePdfDialog(tab.converted ? pdfNameFor(path) : path);
       if (!out) return;
       try {
         // The pages as shown: with the annotations and form values of the app.
@@ -2271,6 +2283,7 @@ panesEl.addEventListener("click", (e: MouseEvent) => {
   const pageNum = parseInt(wrapper.dataset.page ?? "0");
   const pv = tab.viewer.pageViews.find(p => p.pageNum === pageNum);
   if (!pv) return;
+  if (!writable("sign", tab)) return;
 
   const rect = wrapper.getBoundingClientRect();
   const x = e.clientX - rect.left;
