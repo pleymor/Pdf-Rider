@@ -24,12 +24,18 @@ $installer = "https://github.com/$Repository/releases/download/v$Version/pdf-rid
 $temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
 $wingetcreate = Join-Path $temp 'wingetcreate.exe'
 
+# wingetcreate fills ReleaseDate only when the previous manifest has none: give the
+# release's own publication day (UTC), also right when this runs later as a retry.
+$release = Invoke-RestMethod "https://api.github.com/repos/$Repository/releases/tags/v$Version"
+$releaseDate = ([datetime]$release.published_at).ToUniversalTime().ToString('yyyy-MM-dd')
+
 Invoke-WebRequest 'https://aka.ms/wingetcreate/latest' -OutFile $wingetcreate
 
 & $wingetcreate update Pleymor.PDFRider `
   --version $Version `
   --urls "$installer|x64" `
-  --release-notes-url "https://github.com/$Repository/releases/tag/v$Version" `
+  --release-date $releaseDate `
+  --release-notes-url"https://github.com/$Repository/releases/tag/v$Version" `
   --prtitle "New version: Pleymor.PDFRider version $Version" `
   --submit `
   --token $env:WINGET_TOKEN
