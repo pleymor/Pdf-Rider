@@ -23,6 +23,8 @@ on:
 
 permissions:
   contents: write
+  # SignPath reads the unsigned files from this run's artifacts
+  actions: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -81,11 +83,40 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      # Built in two passes so that the app exe can be signed before the installer packs it:
+      # the exe (also shipped as the portable exe), then the NSIS installer around it.
       - name: Build Tauri app
-        run: npm run tauri build
+        run: npm run tauri build -- --no-bundle
         env:
           # Settings › About shows this build's date as the release date
           PDF_RIDER_RELEASE: 'true'
+
+      # Code signing through SignPath: does nothing without the SIGNPATH_API_TOKEN secret
+      # (docs/code-signing.md). Each signing request waits for its approval in SignPath.
+      - name: Sign the app exe
+        uses: ./.github/actions/sign-windows
+        with:
+          name: app-exe
+          files: src-tauri/target/release/pdf-rider-portable.exe
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+
+      - name: Build the installer
+        run: npm run tauri bundle
+
+      - name: Sign the installer
+        uses: ./.github/actions/sign-windows
+        with:
+          name: installer
+          files: src-tauri/target/release/bundle/nsis/PDF Rider_${{ steps.version.outputs.version }}_x64-setup.exe
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
 
       - name: Build MSIX package
         shell: pwsh
@@ -102,6 +133,12 @@ jobs:
              "pdf-rider-${VERSION}-win-x64-setup.exe"
           cp "msix-output/PDFRider_${VERSION}.0_x64.msix" \
              "pdf-rider-${VERSION}-win-x64.msix"
+
+      - name: Code signing status
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          ./scripts/signing/authenticode-status.ps1 "pdf-rider-portable-$v-win-x64.exe" "pdf-rider-$v-win-x64-setup.exe"
 
       - name: Check pre-release
         id: prerelease
