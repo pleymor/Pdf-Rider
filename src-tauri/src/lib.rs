@@ -56,6 +56,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::compress::compress_pdf,
+            commands::convert::open_images_dialog,
+            commands::convert::image_info,
+            commands::convert::images_to_pdf,
+            commands::convert::write_image_file,
+            commands::convert::existing_files,
             commands::dialog::open_pdf_dialog,
             commands::dialog::open_pdfs_dialog,
             commands::dialog::save_pdf_dialog,

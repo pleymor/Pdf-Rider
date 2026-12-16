@@ -28,6 +28,8 @@
     "",
     "Palavras-passe: um PDF protegido pede a palavra-passe na aplicação e depois abre como qualquer outro; o que guardar a partir dele mantém a palavra-passe. Ficheiro › Remover a palavra-passe guarda uma cópia sem ela, e Ficheiro › Proteger com palavra-passe guarda uma cópia cifrada com AES-256. A palavra-passe nunca é guardada.",
     "",
+    "Imagens e PDF: Ficheiro › Criar PDF a partir de imagens… (ou largue imagens no ecrã inicial) junta imagens JPEG, PNG, TIFF (todas as páginas de um TIFF de várias páginas), BMP, GIF e WebP num novo PDF, pela ordem que escolher, ao tamanho de cada imagem ou em páginas A4 ou Letter, e abre-o; depois pode reconhecer o texto. Ficheiro › Exportar páginas como imagens… guarda todas as páginas, a atual ou um intervalo como ficheiros PNG ou JPEG de 96 a 600 ppp, um ficheiro por página com o nome do documento, com ou sem as anotações e os campos preenchidos.",
+    "",
     "Imprimir: a pré-visualização mostra cada folha tal como vai sair, com as margens reais da impressora, uma folha de cada vez (Folha 1 de 5). As anotações, as assinaturas e os campos de formulário preenchidos também são impressos. Cada folha adota automaticamente a orientação da sua página; Ajustar à página ou Tamanho real. No Explorador de Ficheiros, selecione um ou vários PDF, clique com o botão direito, Imprimir (quando o PDF Rider é a aplicação PDF predefinida).",
     "",
     "Apresentar: mostre o PDF como apresentação em ecrã inteiro, a partir da primeira página ou da página atual, com fundo preto ou branco, com avanço manual ou automático.",

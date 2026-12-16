@@ -29,6 +29,8 @@ lopdf = "0.39"
 getrandom = "0.3"
 md5 = { package = "md-5", version = "0.10" }
 image = { version = "0.25", features = ["png", "jpeg"] }
+# Multi-page TIFFs read page by page (pdf/images.rs). Already in the build through image.
+tiff = "0.11"
 fax = "0.2"
 base64 = "0.22"
 winreg = "0.52"

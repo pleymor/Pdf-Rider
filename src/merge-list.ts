@@ -18,6 +18,9 @@ export class MergeList {
   private _items: MergeItem[] = [];
   private nextId = 1;
 
+  /** `min`: the fewest files the list needs (two to merge, one image for a PDF). */
+  constructor(private readonly min = 2) {}
+
   get items(): readonly MergeItem[] {
     return this._items;
   }
@@ -68,7 +71,7 @@ export class MergeList {
   }
 
   readiness(): MergeReadiness {
-    if (this._items.length < 2) return "too-few";
+    if (this._items.length < this.min) return "too-few";
     if (this._items.some(i => i.status.state === "error")) return "has-errors";
     if (this._items.some(i => i.status.state === "checking")) return "checking";
     return "ready";

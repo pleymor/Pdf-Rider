@@ -447,3 +447,33 @@ export async function discardUnlocked(tab: string, keep: string[] = []): Promise
 export async function removeUnlocked(path: string): Promise<void> {
   return invoke<void>("remove_unlocked", { path });
 }
+
+// ── Conversions ───────────────────────────────────────────────────────────────
+
+export type ImagesPageSizeArg = "fit" | "a4" | "letter";
+export type ImagesOrientationArg = "auto" | "portrait" | "landscape";
+
+/** File picker for images (several at once); `label` names the filter. */
+export async function openImagesDialog(label: string): Promise<string[]> {
+  return invoke<string[]>("open_images_dialog", { label });
+}
+
+/** How many pages an image gives (more than one for a multi-page TIFF); rejects with IMAGE_UNREADABLE. */
+export async function imageInfo(path: string): Promise<{ pages: number }> {
+  return invoke<{ pages: number }>("image_info", { path });
+}
+
+/** Writes a new PDF from the images, in order; returns its page count. */
+export async function imagesToPdf(paths: string[], outputPath: string, pageSize: ImagesPageSizeArg, orientation: ImagesOrientationArg): Promise<number> {
+  return invoke<number>("images_to_pdf", { paths, outputPath, pageSize, orientation });
+}
+
+/** Writes an exported page image (a .png or .jpg file). */
+export async function writeImageFile(path: string, bytes: Uint8Array): Promise<void> {
+  await invoke("write_image_file", bytes, { headers: { "x-path": encodeURIComponent(path) } });
+}
+
+/** The paths among `paths` that already exist. */
+export async function existingFiles(paths: string[]): Promise<string[]> {
+  return invoke<string[]>("existing_files", { paths });
+}

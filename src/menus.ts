@@ -21,6 +21,8 @@ export type ToolbarEvent =
   | { type: "ocr" }
   | { type: "clean-scan" }
   | { type: "export-text" }
+  | { type: "export-images" }
+  | { type: "images-to-pdf" }
   | { type: "rotate" }
   | { type: "zoom-in" }
   | { type: "zoom-out" }
@@ -77,10 +79,12 @@ export const MENUS: readonly MenuDef[] = [
       { label: "menuRemovePassword", event: { type: "remove-password" }, requiresDoc: true, requiresProtected: true },
       { label: "btnCompress", shortcut: "Ctrl+Shift+E", event: { type: "compress" }, icon: ICON_FEAT_COMPRESS, requiresDoc: true },
       { label: "menuMerge", event: { type: "merge" }, icon: ICON_FEAT_MERGE },
+      { label: "menuImagesToPdf", event: { type: "images-to-pdf" } },
       null,
       { label: "menuOcr", event: { type: "ocr" }, icon: ICON_FEAT_SCAN, requiresDoc: true },
       { label: "menuCleanScan", event: { type: "clean-scan" }, requiresDoc: true },
       { label: "menuExportText", event: { type: "export-text" }, requiresDoc: true },
+      { label: "menuExportImages", event: { type: "export-images" }, requiresDoc: true },
       null,
       { label: "menuPrint", shortcut: "Ctrl+P", event: { type: "print" }, icon: ICON_FEAT_PRINT, requiresDoc: true },
       null,

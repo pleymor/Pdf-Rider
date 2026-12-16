@@ -28,6 +28,8 @@
     "",
     "Contraseñas: un PDF protegido pide su contraseña en la aplicación y luego se abre como cualquier otro; lo que guardes de él conserva la contraseña. Archivo › Quitar la contraseña guarda una copia sin ella, y Archivo › Proteger con contraseña guarda una copia cifrada con AES-256. La contraseña nunca se guarda.",
     "",
+    "Imágenes y PDF: Archivo › Crear PDF a partir de imágenes… (o suelta imágenes en la pantalla de inicio) reúne imágenes JPEG, PNG, TIFF (todas las páginas de un TIFF de varias páginas), BMP, GIF y WebP en un PDF nuevo, en el orden que elijas, al tamaño de cada imagen o en páginas A4 o Carta, y lo abre; después puede reconocer su texto. Archivo › Exportar páginas como imágenes… guarda todas las páginas, la actual o un intervalo como archivos PNG o JPEG de 96 a 600 ppp, un archivo por página con el nombre del documento, con o sin las anotaciones y los campos rellenados.",
+    "",
     "Imprimir: la vista previa muestra cada hoja tal como saldrá, con los márgenes reales de la impresora, hoja por hoja (Hoja 1 de 5). Las anotaciones, las firmas y los campos de formulario rellenados también se imprimen. Cada hoja adopta automáticamente la orientación de su página; Ajustar a la página o Tamaño real. Desde el Explorador de archivos, selecciona uno o varios PDF, clic derecho, Imprimir (cuando PDF Rider es la aplicación PDF predeterminada).",
     "",
     "Presentar: muestra el PDF como una presentación a pantalla completa, desde la primera página o la actual, sobre fondo negro o blanco, con avance manual o automático.",

@@ -46,7 +46,7 @@ How it compares with Adobe Acrobat — Reader against Reader, and the tools Adob
 | **Compress PDFs** | Yes | Not among its free tools (paid plans) | Yes |
 | **Edit the existing text and images of a PDF** | **No** — text you add is an annotation | No | Yes |
 
-Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com/acrobat/pdf-reader.html) ("free and includes basic tools to view, annotate, fill out forms, and sign documents"; editing, compressing and turning scans into editable PDFs are listed for the paid plans) and its [pricing page](https://www.adobe.com/acrobat/pricing.html). Acrobat does much that PDF Rider does not (PDF creation and conversion, redaction, comparison, cloud and mobile apps); pick by what you need.
+Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com/acrobat/pdf-reader.html) ("free and includes basic tools to view, annotate, fill out forms, and sign documents"; editing, compressing and turning scans into editable PDFs are listed for the paid plans) and its [pricing page](https://www.adobe.com/acrobat/pricing.html). Acrobat does much that PDF Rider does not (creating PDFs from Office files and converting PDFs to them, redaction, comparison, cloud and mobile apps); pick by what you need.
 
 ---
 
@@ -115,6 +115,13 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 - Encrypted or damaged files are named in the list with the reason, before merging; a password-protected document open in a tab can be merged, and the merged file keeps its password
 
 ![Merge side sheet: three PDFs in order, with their first page and folder](docs/screenshots/merge.png)
+
+### Images and PDFs
+- **File › Create PDF from images…**, or *Create PDF from images…* on the start screen, or images dropped on the window: JPEG, PNG, TIFF, BMP, GIF and WebP pictures, put in order by dragging or with the arrows; a multi-page TIFF gives one page per TIFF page
+- Pages at each image's size (from the resolution recorded in the file, 96 dpi when there is none), or on **A4** or **Letter** in portrait, landscape or the orientation of each image; JPEGs are embedded as they are, without re-compressing them, and EXIF rotation is followed
+- Save As suggests the first image's name in its folder; the new PDF opens in a tab, and *Recognize the text afterwards* runs Windows' OCR on it
+- **File › Export pages as images…** saves every page, the current page or a range (e.g. `1-3, 8`) as **PNG** or **JPEG** at 96, 150, 300 or 600 dpi, one file per page named after the document ("*report*-01.png"), in the folder you choose; the resolution is recorded in each file, and the app asks before replacing files already there
+- The images show annotations, signatures and filled form fields as the viewer does, or leave them out (*Include annotations and form fields*); password-protected documents export too
 
 ### Password-protected PDFs
 - A PDF that needs a password asks for it in the app's own dialog (in every interface language); a wrong password says so and asks again, *Cancel* opens nothing. A file with only an owner password (restrictions on printing, copying…) opens without a question
@@ -332,6 +339,18 @@ After changing how password-protected PDFs are opened or saved (`src-tauri/src/p
 
 ```bash
 node e2e/password-app.e2e.mjs path\to\pdf-rider-portable.exe
+```
+
+After changing Create PDF from images or Export pages as images (`src-tauri/src/pdf/images.rs`, `src/images-sheet.ts`, `src/export-images-sheet.ts`, `src/image-export.ts`), run the conversion check. It opens the real app's frontend in Chromium with the backend answered by the script: images dropped on the start screen, their order, page size and orientation, Save As, the new tab and OCR; then pages 2-3 exported as PNG at 150 dpi, with and without an annotation, the question before replacing a file, the current page as a 300 dpi JPEG, and the menu in French:
+
+```bash
+npm run e2e:convert
+```
+
+Then on Windows, against the real app (a build that embeds the frontend, as for the password check), with Windows' node: it picks a JPEG, a PNG and a two-page TIFF in Windows' Open dialog, checks the PDF written (Letter landscape pages, the JPEG embedded as it is) and the PNGs exported from it (size, resolution, names, the question before replacing). It brings its windows to the front and types into Windows' dialogs, so run it on a desktop nobody is using:
+
+```bash
+node e2e/convert-app.e2e.mjs path\to\pdf-rider-portable.exe
 ```
 
 After changing how the viewer renders pages (pre-rendering, releasing far pages, the render queue, page sizes), run the performance check. It opens the real viewer in Chromium at 150 % scale on synthetic PDFs built on the fly, then fails if scrolling a 200-page document at 6000 px/s shows a blank page in more than 10 % of the frames, if its canvases hold more than 250 MiB while it is scrolled to the end, or if a 120-page document of mixed page sizes, opened at page 80, has a page at the wrong size or moves the page on screen once its page sizes are read. The full benchmark it comes from (opening and scrolling times per stage, memory, real app on Windows) is in `e2e/perf/` and [docs/perf-checkup.md](docs/perf-checkup.md):
