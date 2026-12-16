@@ -9,6 +9,7 @@ use crate::pdf::{
     load::{load_document, load_incremental},
     markup,
     models::Annotation,
+    text_edit::{self, PageText, TextEdit},
     writer,
     writer::FormFieldValue,
 };
@@ -48,8 +49,27 @@ pub fn save_annotated_pdf_plain(
     rotation_delta: i64,
     form_fields: Vec<FormFieldValue>,
 ) -> Result<(), String> {
+    save_edited_pdf_plain(input_path, output_path, annotations, rotation_delta, form_fields, vec![])
+}
+
+/// The content streams that hold PDF Rider's burned annotations: not page text.
+fn annotation_stream_ids(meta: &writer::AnnotationMeta) -> HashSet<ObjectId> {
+    meta.stream_ids.values().map(|arr| (arr[0], arr[1] as u16)).collect()
+}
+
+/// `save_annotated_pdf_plain`, with `text_edits` applied to the page content
+/// first (#66): the edited runs' old text is removed from the content streams
+/// and the new text shown in its place (see `pdf::text_edit`).
+pub fn save_edited_pdf_plain(
+    input_path: String,
+    output_path: String,
+    annotations: Vec<Annotation>,
+    rotation_delta: i64,
+    form_fields: Vec<FormFieldValue>,
+    text_edits: Vec<TextEdit>,
+) -> Result<(), String> {
     // Fast-path: nothing to apply → byte-perfect copy. Avoids any PDF rewrite.
-    if annotations.is_empty() && rotation_delta == 0 && form_fields.is_empty() {
+    if annotations.is_empty() && rotation_delta == 0 && form_fields.is_empty() && text_edits.is_empty() {
         let prev_meta_empty = load_document(&input_path)
             .map(|d| {
                 let m = writer::load_meta(&d);
@@ -95,6 +115,12 @@ pub fn save_annotated_pdf_plain(
     }
 
     let mut meta = writer::load_meta(inc.get_prev_documents());
+
+    // Text edits change the page content before the annotations are burned
+    // in after it (their own streams stay separate entries).
+    if !text_edits.is_empty() {
+        text_edit::apply_text_edits(&mut inc, &text_edits, &annotation_stream_ids(&meta))?;
+    }
 
     // Group annotations by page
     let mut by_page: HashMap<u32, Vec<Annotation>> = HashMap::new();
@@ -756,18 +782,56 @@ fn apply_page_order(
     Ok(())
 }
 
+/// `flatten_pdf_plain`, from the document with `text_edits` applied (#66):
+/// the edits are written to a staging copy first, which is then flattened.
+pub fn flatten_edited_pdf_plain(
+    input_path: String,
+    output_path: String,
+    annotations: Vec<Annotation>,
+    rotation_delta: i64,
+    form_fields: Vec<FormFieldValue>,
+    text_edits: Vec<TextEdit>,
+) -> Result<(), String> {
+    if text_edits.is_empty() {
+        return flatten_pdf_plain(input_path, output_path, annotations, rotation_delta, form_fields);
+    }
+    let stage = PathBuf::from(&output_path).with_extension("pdf-rider-edit.tmp");
+    let staged = (|| {
+        let mut inc = load_incremental(&input_path).map_err(|e| e.to_string())?;
+        let skip = annotation_stream_ids(&writer::load_meta(inc.get_prev_documents()));
+        text_edit::apply_text_edits(&mut inc, &text_edits, &skip)?;
+        inc.save(&stage).map_err(|e| e.to_string())
+    })();
+    let result = staged.and_then(|_| {
+        flatten_pdf_plain(stage.to_string_lossy().into_owned(), output_path, annotations, rotation_delta, form_fields)
+    });
+    let _ = std::fs::remove_file(&stage);
+    result
+}
+
+/// The text of page `page` (1-based) that can be edited (#66), from the file
+/// the viewer shows (PDF Rider's annotation streams left out).
+#[tauri::command]
+pub fn list_page_text(file_path: String, page: u32) -> Result<PageText, String> {
+    let doc = load_document(&file_path).map_err(|e| e.to_string())?;
+    let skip = annotation_stream_ids(&writer::load_meta(&doc));
+    text_edit::page_text(&doc, page, &skip)
+}
+
 /// `save_annotated_pdf_plain`, with the protection of `lock` put back on what it writes
 /// (a document opened with its password: see pdf/protect.rs).
 #[tauri::command]
-pub fn save_annotated_pdf(input_path: String, output_path: String, annotations: Vec<Annotation>, rotation_delta: i64, form_fields: Vec<FormFieldValue>, lock: Option<Lock>) -> Result<(), String> {
-    with_lock(Path::new(&output_path), lock.as_ref(), |dest| save_annotated_pdf_plain(input_path, dest.to_string_lossy().into_owned(), annotations, rotation_delta, form_fields))
+pub fn save_annotated_pdf(input_path: String, output_path: String, annotations: Vec<Annotation>, rotation_delta: i64, form_fields: Vec<FormFieldValue>, lock: Option<Lock>, text_edits: Option<Vec<TextEdit>>) -> Result<(), String> {
+    let edits = text_edits.unwrap_or_default();
+    with_lock(Path::new(&output_path), lock.as_ref(), |dest| save_edited_pdf_plain(input_path, dest.to_string_lossy().into_owned(), annotations, rotation_delta, form_fields, edits))
 }
 
 /// `flatten_pdf_plain`, with the protection of `lock` put back on what it writes
 /// (a document opened with its password: see pdf/protect.rs).
 #[tauri::command]
-pub fn flatten_pdf(input_path: String, output_path: String, annotations: Vec<Annotation>, rotation_delta: i64, form_fields: Vec<FormFieldValue>, lock: Option<Lock>) -> Result<(), String> {
-    with_lock(Path::new(&output_path), lock.as_ref(), |dest| flatten_pdf_plain(input_path, dest.to_string_lossy().into_owned(), annotations, rotation_delta, form_fields))
+pub fn flatten_pdf(input_path: String, output_path: String, annotations: Vec<Annotation>, rotation_delta: i64, form_fields: Vec<FormFieldValue>, lock: Option<Lock>, text_edits: Option<Vec<TextEdit>>) -> Result<(), String> {
+    let edits = text_edits.unwrap_or_default();
+    with_lock(Path::new(&output_path), lock.as_ref(), |dest| flatten_edited_pdf_plain(input_path, dest.to_string_lossy().into_owned(), annotations, rotation_delta, form_fields, edits))
 }
 
 /// `extract_pdf_pages_plain`, with the protection of `lock` put back on what it writes
@@ -1838,4 +1902,120 @@ pub async fn check_merge_input(file_path: String) -> Result<u32, String> {
     tauri::async_runtime::spawn_blocking(move || crate::pdf::merge::check_input(&file_path))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod text_edit_tests {
+    use super::*;
+    use crate::pdf::models::{RgbColor, TextAlignment, TextAnnotation};
+    use lopdf::{dictionary, Stream};
+
+    /// A one-page invoice in Helvetica (WinAnsi, with widths), written to a temp file.
+    fn invoice(tag: &str) -> String {
+        let mut doc = Document::with_version("1.7");
+        let pages_id = doc.new_object_id();
+        let widths: Vec<Object> = (32..=126).map(|_| Object::Integer(556)).collect();
+        let font = doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding",
+            "FirstChar" => 32, "LastChar" => 126, "Widths" => widths,
+        });
+        let content = doc.add_object(Stream::new(dictionary! {}, b"BT /F1 12 Tf 72 700 Td (Invoice 2025-03-14) Tj 0 -20 Td (Total: 120.00 EUR) Tj ET".to_vec()));
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages_id, "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } }, "Contents" => content,
+        });
+        doc.objects.insert(pages_id, Object::Dictionary(dictionary! { "Type" => "Pages", "Count" => 1, "Kids" => vec![page.into()] }));
+        let cat = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", cat);
+        let path = std::env::temp_dir().join(format!("pdf-rider-test-text-edit-{tag}.pdf"));
+        doc.save(&path).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    fn tmp(name: &str) -> String {
+        std::env::temp_dir().join(format!("pdf-rider-test-text-edit-{name}.pdf")).to_string_lossy().into_owned()
+    }
+
+    fn total_edit(path: &str, content: &str) -> TextEdit {
+        let page = list_page_text(path.to_string(), 1).unwrap();
+        let run = page.runs.iter().find(|r| r.text.starts_with("Total")).unwrap();
+        TextEdit { page: 1, run: run.id, original: run.text.clone(), content: content.into() }
+    }
+
+    fn note() -> Annotation {
+        Annotation::Text(TextAnnotation {
+            page: 1, x: 300.0, y: 300.0, width: 100.0, content: "my note".into(), color: RgbColor { r: 0, g: 0, b: 0 },
+            font_size: 10.0, bold: false, italic: false, underline: false, alignment: TextAlignment::Left, rotation: 0,
+        })
+    }
+
+    fn texts(path: &str) -> Vec<String> {
+        list_page_text(path.to_string(), 1).unwrap().runs.into_iter().map(|r| r.text).collect()
+    }
+
+    #[test]
+    fn a_text_edit_is_saved_with_the_annotations_and_the_original_is_kept() {
+        let input = invoice("save");
+        let before = std::fs::read(&input).unwrap();
+        let out = tmp("save-out");
+        let edit = total_edit(&input, "Total: 135.50 EUR");
+        save_edited_pdf_plain(input.clone(), out.clone(), vec![note()], 0, vec![], vec![edit]).unwrap();
+        assert_eq!(std::fs::read(&input).unwrap(), before, "the source file is not changed");
+
+        // The annotation text is not page text: only the edited page text is listed.
+        assert_eq!(texts(&out), ["Invoice 2025-03-14", "Total: 135.50 EUR"]);
+        let saved = load_document(&out).unwrap();
+        assert_eq!(writer::load_meta(&saved).annotations.len(), 1, "the annotation stays editable");
+        let all = String::from_utf8_lossy(&saved.get_page_content(saved.get_pages()[&1]).unwrap()).into_owned();
+        assert!(all.contains("my note"), "the annotation is still burned in");
+
+        // Saving the result again (an annotation moved) keeps the edited text.
+        let again = tmp("save-again");
+        save_edited_pdf_plain(out.clone(), again.clone(), vec![note()], 0, vec![], vec![]).unwrap();
+        assert_eq!(texts(&again), ["Invoice 2025-03-14", "Total: 135.50 EUR"]);
+        for p in [input, out, again] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    #[test]
+    fn a_text_edit_alone_is_written() {
+        let input = invoice("alone");
+        let out = tmp("alone-out");
+        let edit = total_edit(&input, "");
+        save_edited_pdf_plain(input.clone(), out.clone(), vec![], 0, vec![], vec![edit]).unwrap();
+        assert_eq!(texts(&out), ["Invoice 2025-03-14"], "the line was removed, not copied over");
+        let _ = std::fs::remove_file(input);
+        let _ = std::fs::remove_file(out);
+    }
+
+    #[test]
+    fn a_flattened_copy_carries_the_text_edits() {
+        let input = invoice("flatten");
+        let out = tmp("flatten-out");
+        let edit = total_edit(&input, "Total: 99.00 EUR");
+        flatten_edited_pdf_plain(input.clone(), out.clone(), vec![note()], 0, vec![], vec![edit]).unwrap();
+        let text = load_document(&out).unwrap().extract_text(&[1]).unwrap();
+        assert!(text.contains("99.00") && !text.contains("120.00"), "{text}");
+        let _ = std::fs::remove_file(input);
+        let _ = std::fs::remove_file(out);
+    }
+
+    #[test]
+    fn a_protected_document_stays_protected_after_a_text_edit() {
+        let plain = invoice("locked-plain");
+        let locked = tmp("locked");
+        crate::pdf::protect::protect(Path::new(&plain), Path::new(&locked), "secret", "").unwrap();
+        let out = tmp("locked-out");
+        let edit = total_edit(&plain, "Total: 1.00 EUR");
+        let lock = Lock { source: locked.clone(), password: "secret".into() };
+        save_annotated_pdf(plain.clone(), out.clone(), vec![], 0, vec![], Some(lock), Some(vec![edit])).unwrap();
+        assert!(crate::pdf::protect::lock_info(Path::new(&out)).unwrap().needs_password);
+        let opened = tmp("locked-opened");
+        crate::pdf::protect::unlock(Path::new(&out), "secret", Path::new(&opened)).unwrap();
+        assert!(texts(&opened).contains(&"Total: 1.00 EUR".to_string()));
+        for p in [plain, locked, out, opened] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
 }

@@ -7,4 +7,5 @@ pub mod models;
 pub mod ocr_text;
 pub mod protect;
 pub mod scan_pages;
+pub mod text_edit;
 pub mod writer;
