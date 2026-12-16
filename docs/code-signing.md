@@ -47,7 +47,7 @@ Both **Release** (`release.yml`) and **Bump & Release** (`bump.yml`) do this aft
 1. **Sign the app exe** (`.github/actions/sign-windows`). The exe is `pdf-rider-portable.exe`, shipped as the portable exe and packed into the installer and the MSIX. The step uploads it as an artifact of the run and sends a signing request to SignPath. It waits for the request, approval included, for up to an hour. It then checks that the returned file has a valid signature and puts it back in place.
 2. **Rebuild the installer around the signed exe** with `npm run tauri bundle`. This runs only when step 1 signed the exe. `tauri build` writes the bundle type into the exe before packing it, so the exe is signed after that build. The second bundling writes the same bytes again, which leaves the signature intact. This was checked locally with a throwaway certificate: the signed exe had the same SHA-256 before and after `tauri bundle`.
 3. **Sign the installer**, in the same way as the exe.
-4. The MSIX is built from the signed exe, as before, and the Store signs the package.
+4. The MSIX is built from the signed exe, as before, and the Store signs the package. winget, Chocolatey and Scoop take the files from the GitHub release, so they get the signed ones too.
 5. **Code signing status** writes the signature status of both files to the job summary.
 
 **Without the `SIGNPATH_API_TOKEN` secret, steps 1 to 3 do nothing** apart from a notice in the log, and the release is built exactly as before, unsigned.
