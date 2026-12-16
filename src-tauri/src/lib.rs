@@ -57,6 +57,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::certsign::signing_certificates,
+            commands::certsign::pfx_certificate,
+            commands::certsign::sign_with_certificate,
+            commands::certsign::pdf_signatures,
             commands::compress::compress_pdf,
             commands::dialog::open_pdf_dialog,
             commands::dialog::open_pdfs_dialog,

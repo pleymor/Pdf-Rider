@@ -324,7 +324,7 @@ fn encrypt_and_write(mut doc: Document, state: &EncryptionState, out: &Path) -> 
 
 /// Writes `bytes` to `path` through a file beside it, renamed over it: a
 /// failure never leaves half a file in place of the one there.
-fn write_replacing(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_replacing(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let name = path.file_name().ok_or("no file name")?.to_string_lossy();
     let tmp = path.with_file_name(format!(".{name}.pdf-rider-{}.tmp", std::process::id()));
     std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
