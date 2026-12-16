@@ -142,6 +142,7 @@ try {
   const toasts = () => page.evaluate(() => window.__toasts);
 
   // 1. The start screen offers it
+  await shot("convert-welcome.png");
   const welcomeBtn = page.locator("#welcome-images-btn");
   check(await welcomeBtn.isVisible() && (await welcomeBtn.textContent()).includes("Create PDF from images"), "the start screen has a Create PDF from images button");
 
@@ -212,6 +213,7 @@ try {
   check(await page.$eval("#export-modal", (e) => !e.classList.contains("hidden")), "Export pages as images opens its sheet");
   await page.click('label:has(input[name="export-range"][value="range"])');
   await page.fill("#export-range-input", "2-3");
+  if (process.env.SHOTS) for (const x of await page.$$(".toast .toast-x")) await x.click();
   await shot("convert-export-sheet.png");
   await page.click("#export-run-btn");
   await page.waitForFunction(() => window.__e2e.written.length >= 2, null, { timeout: 15000 }).catch(() => {});

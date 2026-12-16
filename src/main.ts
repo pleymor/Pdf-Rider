@@ -1854,9 +1854,13 @@ document.getElementById("welcome-images-btn")?.addEventListener("click", () => o
 
 /** The export running, stopped by the sheet's Cancel. */
 let exportRun: AbortController | null = null;
+/** The document the sheet was opened for: its pages are the ones offered, whatever tab is shown later. */
+let exportTab: DocTab | null = null;
 
 function openExportSheet(): void {
   if (!cur.viewer.isLoaded()) return;
+  if (exportRun && exportTab) { exportSheet.open(exportTab.viewer.pageCount, exportTab.viewer.currentPage); return; }
+  exportTab = cur;
   exportSheet.open(cur.viewer.pageCount, cur.viewer.currentPage);
 }
 
@@ -1868,8 +1872,8 @@ exportSheet.onCancel(() => exportRun?.abort());
  * "<document>-<page>.png" (asking before replacing files already there).
  */
 exportSheet.onConfirm(async (req) => {
-  const tab = cur;
-  if (!tab.viewer.isLoaded() || !tab.filePath) return false;
+  const tab = exportTab;
+  if (!tab || tab.closed || !tab.viewer.isLoaded() || !tab.filePath) return false;
   const t = tr();
   let dir: string | null;
   try { dir = await pickDirectoryDialog(); } catch { return false; }

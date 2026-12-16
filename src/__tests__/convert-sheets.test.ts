@@ -72,6 +72,23 @@ describe("Create PDF from images", () => {
     expect($("#images-summary").getAttribute("aria-live")).toBe("polite");
   });
 
+  it("adds nothing while the PDF is being written (the rows would be lost when it closes)", async () => {
+    let finish: (v: boolean) => void = () => {};
+    sheet.setConfirmHandler(() => new Promise<boolean>((r) => { finish = r; }));
+    sheet.open(["C:\\s\\a.png"]);
+    await flush();
+    click("#images-run-btn");
+    await flush();
+    sheet.addFiles(["C:\\s\\late.jpg"]);
+    await flush();
+    expect(names()).toEqual(["a.png"]);
+    finish(false);
+    await flush();
+    sheet.addFiles(["C:\\s\\late.jpg"]);
+    await flush();
+    expect(names()).toEqual(["a.png", "late.jpg"]);
+  });
+
   it("lists the images in order, shows a TIFF's pages, and creates the PDF from them as listed", async () => {
     pages["C:\\s\\scans.tif"] = 3;
     sheet.open(["C:\\s\\b.jpg", "C:\\s\\scans.tif", "C:\\s\\a.png"]);

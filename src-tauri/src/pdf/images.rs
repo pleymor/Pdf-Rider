@@ -109,7 +109,9 @@ fn jpeg_header(data: &[u8]) -> Option<JpegHeader> {
     let (mut i, mut adobe, mut density) = (2usize, false, None);
     while i + 4 <= data.len() {
         if data[i] != 0xFF {
-            return None;
+            // Stray bytes between segments: skipped, as decoders do.
+            i += 1;
+            continue;
         }
         let marker = data[i + 1];
         if marker == 0xFF { i += 1; continue; }
@@ -158,14 +160,22 @@ fn image_orientation(o: image::metadata::Orientation) -> u8 {
 fn jpeg_picture(path: &Path, data: Vec<u8>) -> Result<Picture, String> {
     use image::ImageDecoder;
     let header = jpeg_header(&data).ok_or_else(|| unreadable(path, "not a JPEG"))?;
-    let mut decoder = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(&data)).map_err(|e| unreadable(path, e))?;
-    let orientation = decoder.orientation().map(image_orientation).unwrap_or(1);
+    let decoder = || {
+        let mut d = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(&data))?;
+        d.set_limits(image::Limits::default())?;
+        Ok::<_, image::ImageError>(d)
+    };
     let dpi = dpi_pair(header.density.map(|d| d.0), header.density.map(|d| d.1));
     if header.dct && header.precision == 8 && matches!(header.components, 1 | 3 | 4) && header.width > 0 && header.height > 0 {
+        // Embedded as it is: the decoder only reads the EXIF orientation, and a
+        // JPEG it cannot parse is still shown upright as stored.
+        let orientation = decoder().ok().and_then(|mut d| d.orientation().ok()).map(image_orientation).unwrap_or(1);
         let pixels = Pixels::Jpeg { components: header.components, adobe: header.adobe, data };
         return Ok(Picture { width: header.width, height: header.height, dpi, orientation, pixels });
     }
     // Arithmetic-coded or 12-bit: decoded, stored losslessly.
+    let mut decoder = decoder().map_err(|e| unreadable(path, e))?;
+    let orientation = decoder.orientation().map(image_orientation).unwrap_or(1);
     let img = image::DynamicImage::from_decoder(decoder).map_err(|e| unreadable(path, e))?;
     let mut p = raw_picture(img);
     p.dpi = dpi;
@@ -225,8 +235,12 @@ fn decoded_picture(path: &Path, data: &[u8], format: image::ImageFormat) -> Resu
 type Tiff<'a> = tiff::decoder::Decoder<std::io::Cursor<&'a [u8]>>;
 
 fn tiff_decoder<'a>(path: &Path, data: &'a [u8]) -> Result<Tiff<'a>, String> {
+    // Large scans pass (an A4 page at 600 dpi in colour is about 100 MB); a
+    // few bytes claiming gigapixels are refused instead of exhausting memory.
+    let mut limits = tiff::decoder::Limits::default();
+    limits.decoding_buffer_size = 1 << 30;
     tiff::decoder::Decoder::new(std::io::Cursor::new(data))
-        .map(|d| d.with_limits(tiff::decoder::Limits::unlimited()))
+        .map(|d| d.with_limits(limits))
         .map_err(|e| unreadable(path, e))
 }
 
@@ -268,10 +282,18 @@ fn tiff_page(path: &Path, d: &mut Tiff<'_>) -> Result<Picture, String> {
     } else {
         None
     };
-    let result = d.read_image().map_err(|e| unreadable(path, e))?;
     let unsupported = || unreadable(path, format!("unsupported TIFF colours ({color:?})"));
+    // Planes stored apart: the decoder reads only the first one.
+    let planar = d.find_tag_unsigned::<u16>(tiff::tags::Tag::PlanarConfiguration).ok().flatten() == Some(2);
+    if planar && !matches!(color, C::Gray(_) | C::Palette(_)) {
+        return Err(unreadable(path, "TIFFs with separate colour planes are not supported"));
+    }
+    let result = d.read_image().map_err(|e| unreadable(path, e))?;
     let data = to_u8(result).ok_or_else(unsupported)?;
-    let n = (width * height) as usize;
+    let n = width as usize * height as usize;
+    // Every arm below checks the bytes match what the image declares.
+    let sized = |data: Vec<u8>, len: usize| if data.len() == len { Ok(data) } else { Err(unreadable(path, "the TIFF's data does not match its size")) };
+    let row_bits = |bits: usize| (width as usize * bits).div_ceil(8) * height as usize;
     let split_alpha = |data: Vec<u8>, ch: usize| -> (Vec<u8>, Option<Vec<u8>>) {
         let colour: Vec<u8> = data.chunks_exact(ch).flat_map(|p| p[..ch - 1].to_vec()).collect();
         let alpha: Vec<u8> = data.chunks_exact(ch).map(|p| p[ch - 1]).collect();
@@ -279,16 +301,36 @@ fn tiff_page(path: &Path, d: &mut Tiff<'_>) -> Result<Picture, String> {
         (colour, alpha)
     };
     let pixels = match color {
-        C::Gray(1) => Pixels::Bilevel(data),
-        C::Gray(8) | C::Gray(16) if data.len() >= n => Pixels::Raw { data, components: 1, alpha: None },
-        C::GrayA(8) | C::GrayA(16) => { let (data, alpha) = split_alpha(data, 2); Pixels::Raw { data, components: 1, alpha } }
-        C::RGB(8) | C::RGB(16) | C::YCbCr(8) => Pixels::Raw { data, components: 3, alpha: None },
-        C::RGBA(8) | C::RGBA(16) => { let (data, alpha) = split_alpha(data, 4); Pixels::Raw { data, components: 3, alpha } }
-        C::CMYK(8) | C::CMYK(16) => Pixels::Cmyk(data),
-        C::Palette(bits @ (1 | 2 | 4 | 8)) => Pixels::Indexed { data, bits, palette: palette.unwrap_or_default() },
+        C::Gray(1) => Pixels::Bilevel(sized(data, row_bits(1))?),
+        C::Gray(8) | C::Gray(16) => Pixels::Raw { data: sized(data, n)?, components: 1, alpha: None },
+        // Gray with an extra sample: tiff reports it as two bands.
+        C::GrayA(8 | 16) | C::Multiband { bit_depth: 8 | 16, num_samples: 2 } => {
+            let (data, alpha) = split_alpha(sized(data, n * 2)?, 2);
+            Pixels::Raw { data, components: 1, alpha }
+        }
+        C::RGB(8) | C::RGB(16) => Pixels::Raw { data: sized(data, n * 3)?, components: 3, alpha: None },
+        // JPEG-compressed scans come back in YCbCr.
+        C::YCbCr(8) => Pixels::Raw { data: ycbcr_to_rgb(sized(data, n * 3)?), components: 3, alpha: None },
+        C::RGBA(8) | C::RGBA(16) => { let (data, alpha) = split_alpha(sized(data, n * 4)?, 4); Pixels::Raw { data, components: 3, alpha } }
+        C::CMYK(8) | C::CMYK(16) => Pixels::Cmyk(sized(data, n * 4)?),
+        C::Palette(bits @ (1 | 2 | 4 | 8)) => Pixels::Indexed { data: sized(data, row_bits(bits as usize))?, bits, palette: palette.unwrap_or_default() },
         _ => return Err(unsupported()),
     };
     Ok(Picture { width, height, dpi, orientation, pixels })
+}
+
+/// YCbCr samples (ITU-R BT.601, full range, as JPEG stores them) to RGB.
+fn ycbcr_to_rgb(mut data: Vec<u8>) -> Vec<u8> {
+    // (Indexing rather than chunks_exact/as_chunks, as in writer.rs: clippy
+    // flags the former and the latter needs Rust 1.88, above the 1.77 minimum.)
+    let c = |v: f32| v.round().clamp(0.0, 255.0) as u8;
+    for i in (0..data.len() / 3).map(|k| k * 3) {
+        let (y, cb, cr) = (data[i] as f32, data[i + 1] as f32 - 128.0, data[i + 2] as f32 - 128.0);
+        data[i] = c(y + 1.402 * cr);
+        data[i + 1] = c(y - 0.344_136 * cb - 0.714_136 * cr);
+        data[i + 2] = c(y + 1.772 * cb);
+    }
+    data
 }
 
 fn tiff_page_count(path: &Path, data: &[u8]) -> Result<u32, String> {
@@ -309,22 +351,23 @@ fn read(path: &Path) -> Result<(Vec<u8>, image::ImageFormat), String> {
     Ok((data, format))
 }
 
-/// Every page an image gives (one, or each page of a TIFF).
-fn pictures(path: &Path) -> Result<Vec<Picture>, String> {
+/// Hands every page an image gives (one, or each page of a TIFF) to `each`,
+/// one at a time, so a long scan is never all in memory at once.
+fn for_each_picture(path: &Path, mut each: impl FnMut(Picture)) -> Result<(), String> {
     let (data, format) = read(path)?;
     match format {
-        image::ImageFormat::Jpeg => Ok(vec![jpeg_picture(path, data)?]),
+        image::ImageFormat::Jpeg => each(jpeg_picture(path, data)?),
         image::ImageFormat::Tiff => {
             let mut d = tiff_decoder(path, &data)?;
-            let mut out = vec![tiff_page(path, &mut d)?];
+            each(tiff_page(path, &mut d)?);
             while d.more_images() {
                 d.next_image().map_err(|e| unreadable(path, e))?;
-                out.push(tiff_page(path, &mut d)?);
+                each(tiff_page(path, &mut d)?);
             }
-            Ok(out)
         }
-        f => Ok(vec![decoded_picture(path, &data, f)?]),
+        f => each(decoded_picture(path, &data, f)?),
     }
+    Ok(())
 }
 
 /// What the image at `path` gives, or `IMAGE_UNREADABLE` when it is not an image this can read.
@@ -456,7 +499,7 @@ pub fn images_to_pdf(paths: &[&Path], out: &Path, size: PageSize, orientation: O
     let pages_id = doc.new_object_id();
     let mut kids: Vec<Object> = Vec::new();
     for path in paths {
-        for picture in pictures(path)? {
+        for_each_picture(path, |picture| {
             let ((pw, ph), area) = layout(picture.shown_size(), size, orientation);
             let m = placement(picture.orientation, area);
             let image = add_image(&mut doc, picture);
@@ -468,7 +511,7 @@ pub fn images_to_pdf(paths: &[&Path], out: &Path, size: PageSize, orientation: O
                 "Resources" => dictionary! { "XObject" => dictionary! { "Im0" => image } },
             });
             kids.push(page.into());
-        }
+        })?;
     }
     let count = kids.len() as u32;
     doc.objects.insert(pages_id, Object::Dictionary(dictionary! { "Type" => "Pages", "Count" => count as i64, "Kids" => kids }));
@@ -586,6 +629,38 @@ mod tests {
         }
         out.extend_from_slice(&[0, 0, 0, 0]);
         out.extend_from_slice(&px);
+        std::fs::write(path, out).unwrap();
+    }
+
+    /// An uncompressed little-endian TIFF from its tags (type 3 SHORT or 4 LONG,
+    /// any count) and its pixel bytes. Strip offsets are given relative to the
+    /// pixel data: tag 273's values are moved to where the pixels land.
+    fn raw_tiff(path: &Path, tags: &[(u16, u16, Vec<u32>)], px: &[u8]) {
+        let ifd_len = 2 + tags.len() * 12 + 4;
+        let size = |ty: u16, n: usize| if ty == 3 { 2 * n } else { 4 * n };
+        let extra: usize = tags.iter().map(|(_, ty, v)| size(*ty, v.len())).filter(|&n| n > 4).sum();
+        let px_at = (8 + ifd_len + extra) as u32;
+        let mut out = b"II*\0\x08\0\0\0".to_vec();
+        let mut values = Vec::new();
+        out.extend_from_slice(&(tags.len() as u16).to_le_bytes());
+        for (tag, ty, v) in tags {
+            let v: Vec<u32> = if *tag == 273 { v.iter().map(|o| o + px_at).collect() } else { v.clone() };
+            let mut bytes = Vec::new();
+            for x in &v { if *ty == 3 { bytes.extend_from_slice(&(*x as u16).to_le_bytes()) } else { bytes.extend_from_slice(&x.to_le_bytes()) } }
+            out.extend_from_slice(&tag.to_le_bytes());
+            out.extend_from_slice(&ty.to_le_bytes());
+            out.extend_from_slice(&(v.len() as u32).to_le_bytes());
+            if bytes.len() <= 4 {
+                bytes.resize(4, 0);
+                out.extend_from_slice(&bytes);
+            } else {
+                out.extend_from_slice(&((8 + ifd_len + values.len()) as u32).to_le_bytes());
+                values.extend_from_slice(&bytes);
+            }
+        }
+        out.extend_from_slice(&[0, 0, 0, 0]);
+        out.extend_from_slice(&values);
+        out.extend_from_slice(px);
         std::fs::write(path, out).unwrap();
     }
 
@@ -763,6 +838,93 @@ mod tests {
         assert!(!out.exists());
         assert!(images_to_pdf(&[], &out, PageSize::Fit, Orientation::Auto).is_err(), "no image, no file");
         assert!(!out.exists());
+    }
+
+    #[test]
+    fn a_ycbcr_tiff_is_turned_into_rgb() {
+        // As scanners write JPEG-compressed TIFFs, the decoder hands back YCbCr samples.
+        let d = dir("ycbcr");
+        let tif = d.join("scan.tif");
+        let samples = [76u8, 85, 255, 255, 128, 128]; // red, white
+        raw_tiff(&tif, &[
+            (256, 4, vec![2]), (257, 4, vec![1]), (258, 3, vec![8, 8, 8]), (259, 3, vec![1]), (262, 3, vec![6]),
+            (273, 4, vec![0]), (277, 3, vec![3]), (278, 4, vec![1]), (279, 4, vec![6]), (530, 3, vec![1, 1]),
+        ], &samples);
+        let out = d.join("out.pdf");
+        images_to_pdf(&[&tif], &out, PageSize::Fit, Orientation::Auto).unwrap();
+        let p = &pages(&out)[0];
+        assert_eq!(name(&p.image, b"ColorSpace"), "DeviceRGB");
+        let rgb = px(&p.image);
+        let near = |a: &[u8], b: [u8; 3]| a.iter().zip(b).all(|(&x, y)| (x as i32 - y as i32).abs() <= 2);
+        assert!(near(&rgb[..3], [254, 0, 0]) && near(&rgb[3..6], [255, 255, 255]), "{rgb:?}");
+    }
+
+    #[test]
+    fn a_planar_colour_tiff_is_refused_rather_than_written_broken() {
+        // Only the first plane would be read: a stream a third of its size.
+        let d = dir("planar");
+        let tif = d.join("planar.tif");
+        let samples = [255u8, 0, 0, 0, 0, 255]; // R plane, G plane, B plane of a 2×1 image
+        raw_tiff(&tif, &[
+            (256, 4, vec![2]), (257, 4, vec![1]), (258, 3, vec![8, 8, 8]), (259, 3, vec![1]), (262, 3, vec![2]),
+            (273, 4, vec![0, 2, 4]), (277, 3, vec![3]), (278, 4, vec![1]), (279, 4, vec![2, 2, 2]), (284, 3, vec![2]),
+        ], &samples);
+        let out = d.join("out.pdf");
+        match images_to_pdf(&[&tif], &out, PageSize::Fit, Orientation::Auto) {
+            Ok(_) => {
+                let p = &pages(&out)[0];
+                assert_eq!(px(&p.image), vec![255, 0, 0, 0, 0, 255], "planes interleaved");
+            }
+            Err(e) => assert!(e.starts_with("IMAGE_UNREADABLE:planar.tif"), "{e}"),
+        }
+    }
+
+    #[test]
+    fn a_gray_tiff_with_alpha_keeps_its_transparency() {
+        let d = dir("gray-alpha");
+        let tif = d.join("ga.tif");
+        let samples = [100u8, 255, 100, 0]; // opaque, transparent
+        raw_tiff(&tif, &[
+            (256, 4, vec![2]), (257, 4, vec![1]), (258, 3, vec![8, 8]), (259, 3, vec![1]), (262, 3, vec![1]),
+            (273, 4, vec![0]), (277, 3, vec![2]), (278, 4, vec![1]), (279, 4, vec![4]), (338, 3, vec![2]),
+        ], &samples);
+        let out = d.join("out.pdf");
+        images_to_pdf(&[&tif], &out, PageSize::Fit, Orientation::Auto).unwrap();
+        let p = &pages(&out)[0];
+        assert_eq!(name(&p.image, b"ColorSpace"), "DeviceGray");
+        assert_eq!(px(&p.image), vec![100, 100]);
+        assert_eq!(px(p.smask.as_ref().expect("an SMask")), vec![255, 0]);
+    }
+
+    #[test]
+    fn a_tiff_claiming_an_enormous_size_is_refused_not_a_crash() {
+        // A few bytes claiming 65535×65535 RGB 16-bit: about 25 GB if trusted.
+        let d = dir("huge");
+        let tif = d.join("huge.tif");
+        raw_tiff(&tif, &[
+            (256, 4, vec![65535]), (257, 4, vec![65535]), (258, 3, vec![16, 16, 16]), (259, 3, vec![1]), (262, 3, vec![2]),
+            (273, 4, vec![0]), (277, 3, vec![3]), (278, 4, vec![65535]), (279, 4, vec![6]),
+        ], &[0u8; 6]);
+        let out = d.join("out.pdf");
+        let err = images_to_pdf(&[&tif], &out, PageSize::Fit, Orientation::Auto).unwrap_err();
+        assert!(err.starts_with("IMAGE_UNREADABLE:huge.tif"), "{err}");
+        assert!(!out.exists());
+    }
+
+    #[test]
+    fn a_jpeg_with_padding_between_its_segments_is_still_embedded() {
+        // Some writers leave stray bytes between segments; viewers skip them.
+        let d = dir("jpeg-pad");
+        let jpg = d.join("padded.jpg");
+        let mut data = jpeg(&jpg, 16, 8);
+        // After the first segment (SOI, then a marker and its length).
+        let after = 4 + u16::from_be_bytes([data[4], data[5]]) as usize;
+        data.splice(after..after, [0x00, 0x00]);
+        std::fs::write(&jpg, &data).unwrap();
+        assert_eq!(image_info(&jpg).unwrap().pages, 1);
+        let out = d.join("out.pdf");
+        images_to_pdf(&[&jpg], &out, PageSize::Fit, Orientation::Auto).unwrap();
+        assert_eq!(name(&pages(&out)[0].image, b"Filter"), "DCTDecode");
     }
 
     #[test]

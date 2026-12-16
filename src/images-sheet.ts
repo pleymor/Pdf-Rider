@@ -104,8 +104,9 @@ export class ImagesSheet {
     if (!this.busy) this.sheet.close();
   }
 
-  /** Appends images to the list and checks each one. */
+  /** Appends images to the list and checks each one (not while the PDF is being written). */
   addFiles(paths: string[]): void {
+    if (this.busy) return;
     const added = this.list.add(paths);
     this.render();
     for (const item of added) void this.check(item);
