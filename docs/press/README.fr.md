@@ -81,7 +81,7 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 - Tout au clavier, libellés pour lecteurs d'écran, prise en charge du contraste élevé de Windows
 - 20 langues d'interface, à changer dans les Paramètres sans redémarrer
 
-## Limites, en toute honnêteté
+## Limites
 
 - **Windows uniquement.** Windows 10 et 11, 64 bits (x64). Pas de version macOS, Linux, mobile ou web.
 - **Pas de modification du texte ou des images existants.** PDF Rider ajoute du texte, des formes, des signatures et des valeurs de formulaire ; il ne change pas ce qui se trouve déjà dans le PDF.
