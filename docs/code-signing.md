@@ -42,18 +42,25 @@ Sources:
 
 ## What the release workflows do
 
-Both **Release** (`release.yml`) and **Bump & Release** (`bump.yml`) build in two passes so that the app exe is signed before the installer packs it:
+Both **Release** (`release.yml`) and **Bump & Release** (`bump.yml`) do this after `npm run tauri build`:
 
-1. `npm run tauri build -- --no-bundle` builds `pdf-rider-portable.exe` (shipped as the portable exe and packed into the installer and the MSIX).
-2. **Sign the app exe** (`.github/actions/sign-windows`): uploads it as an artifact of the run, sends a signing request to SignPath, waits for it (approval included, up to an hour), checks that the returned file has a valid signature and puts it back in place.
-3. `npm run tauri bundle` builds the NSIS installer around the signed exe.
-4. **Sign the installer**: the same, for the setup exe.
-5. The MSIX is built from the signed exe, as before, and the Store signs the package.
-6. **Code signing status** writes the signature of both files to the job summary.
+1. **Sign the app exe** (`.github/actions/sign-windows`). The exe is `pdf-rider-portable.exe`, shipped as the portable exe and packed into the installer and the MSIX. The step uploads it as an artifact of the run and sends a signing request to SignPath. It waits for the request, approval included, for up to an hour. It then checks that the returned file has a valid signature and puts it back in place.
+2. **Rebuild the installer around the signed exe** with `npm run tauri bundle`. This runs only when step 1 signed the exe. `tauri build` writes the bundle type into the exe before packing it, so the exe is signed after that build. The second bundling writes the same bytes again, which leaves the signature intact. This was checked locally with a throwaway certificate: the signed exe had the same SHA-256 before and after `tauri bundle`.
+3. **Sign the installer**, in the same way as the exe.
+4. The MSIX is built from the signed exe, as before, and the Store signs the package.
+5. **Code signing status** writes the signature status of both files to the job summary.
 
-**Without the `SIGNPATH_API_TOKEN` secret, steps 2 and 4 do nothing** apart from a notice in the log, and the release is built exactly as before, unsigned. With the secret set but a variable missing, or when a signing request fails, is rejected or times out, the run fails before the release is created (for Bump & Release, before the tag is pushed), so no unsigned file goes out by mistake. Run it again once the cause is fixed.
+**Without the `SIGNPATH_API_TOKEN` secret, steps 1 to 3 do nothing** apart from a notice in the log, and the release is built exactly as before, unsigned.
 
-Not signed, even with SignPath: the NSIS uninstaller that the installer writes on disk. Tauri signs it only through its synchronous `signCommand`, and SignPath works asynchronously.
+The run fails in three cases:
+
+- the secret is set but a variable is missing;
+- a signing request fails, is rejected or times out;
+- a returned file is not validly signed.
+
+It fails before the release is created, and for Bump & Release before the tag is pushed, so no unsigned file goes out by mistake. Run it again once the cause is fixed.
+
+The NSIS uninstaller that the installer writes to disk is not signed, even with SignPath. Tauri signs it only through its synchronous `signCommand`, and SignPath works asynchronously.
 
 Settings read by the workflows (**Settings › Secrets and variables › Actions**):
 
@@ -62,8 +69,8 @@ Settings read by the workflows (**Settings › Secrets and variables › Actions
 | `SIGNPATH_API_TOKEN` | Secret | API token of a SignPath CI user that may submit to the project |
 | `SIGNPATH_ORGANIZATION_ID` | Variable | SignPath organization ID |
 | `SIGNPATH_PROJECT_SLUG` | Variable | SignPath project slug |
-| `SIGNPATH_SIGNING_POLICY_SLUG` | Variable | Signing policy slug (`release-signing` for the Foundation's certificate) |
-| `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` | Variable, optional | Artifact configuration; empty = the project's default |
+| `SIGNPATH_SIGNING_POLICY_SLUG` | Variable | Slug of the signing policy that uses the Foundation's release certificate |
+| `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` | Variable | Slug of the artifact configuration below |
 
 The artifact configuration to create in the SignPath project: the GitHub artifact arrives as a ZIP holding one exe.
 
@@ -91,7 +98,7 @@ None of this has been done. No account, application, purchase or secret was crea
    - link the predefined GitHub.com trusted build system to the project;
    - create the artifact configuration above;
    - create a CI user with submitter rights on the release signing policy, and an API token for it.
-6. In GitHub, add the secret `SIGNPATH_API_TOKEN` and the variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_SIGNING_POLICY_SLUG` (and `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` if not the default).
+6. In GitHub, add the secret `SIGNPATH_API_TOKEN` and the variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG` and `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`.
 7. Release as usual. Approve the two signing requests in SignPath while the run waits: the app exe first, then the installer. Check the run's **Code signing** summary.
 8. Then update the README's download notes: drop "not code-signed yet" and say who signs. Keep the Store as the main link until SmartScreen stops warning about the signed files, since signing alone does not remove the warning at first.
 

@@ -28,7 +28,7 @@ inputs:
     required: false
     default: ''
   artifact-configuration-slug:
-    description: SignPath artifact configuration slug (variable SIGNPATH_ARTIFACT_CONFIGURATION_SLUG); empty = the project's default
+    description: SignPath artifact configuration slug (variable SIGNPATH_ARTIFACT_CONFIGURATION_SLUG)
     required: false
     default: ''
   wait-seconds:
@@ -52,6 +52,7 @@ runs:
         ORGANIZATION_ID: ${{ inputs.organization-id }}
         PROJECT_SLUG: ${{ inputs.project-slug }}
         SIGNING_POLICY_SLUG: ${{ inputs.signing-policy-slug }}
+        ARTIFACT_CONFIGURATION_SLUG: ${{ inputs.artifact-configuration-slug }}
       run: |
         if (-not $env:API_TOKEN) {
           Write-Host "::notice title=Code signing skipped::No SIGNPATH_API_TOKEN secret: the executables stay unsigned (see docs/code-signing.md)."
@@ -62,6 +63,7 @@ runs:
         if (-not $env:ORGANIZATION_ID) { $missing += 'SIGNPATH_ORGANIZATION_ID' }
         if (-not $env:PROJECT_SLUG) { $missing += 'SIGNPATH_PROJECT_SLUG' }
         if (-not $env:SIGNING_POLICY_SLUG) { $missing += 'SIGNPATH_SIGNING_POLICY_SLUG' }
+        if (-not $env:ARTIFACT_CONFIGURATION_SLUG) { $missing += 'SIGNPATH_ARTIFACT_CONFIGURATION_SLUG' }
         if ($missing) {
           Write-Host "::error title=Code signing misconfigured::SIGNPATH_API_TOKEN is set but these repository variables are missing: $($missing -join ', ')"
           exit 1
