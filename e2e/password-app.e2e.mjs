@@ -9,7 +9,9 @@
 //   - the right one opens the document: pages drawn, text selectable;
 //   - a file with only an owner password opens without a question;
 //   - Save keeps the password; Remove password writes a copy that opens
-//     without one; Protect with password writes an AES-256 copy that needs it.
+//     without one; Protect with password writes an AES-256 copy that needs it
+//     (for a file restricted by an owner password, after asking for it);
+//   - the decrypted copies in the temp folder are gone once the tabs close.
 // What happens at each step is printed (OBSERVED lines), so a run on an older
 // build records how it behaved.
 //
@@ -22,7 +24,7 @@
 // Env: PORT (default 9337), SHOTS (folder for screenshots). Exit code 1 when a
 // check fails.
 import { spawn, execSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
@@ -67,6 +69,14 @@ async function waitFor(fn, ms = 8000) {
 function acceptSaveAs() {
   execSync(`powershell -NoProfile -Command "$w = New-Object -ComObject WScript.Shell; if ($w.AppActivate(${pids[0]})) { Start-Sleep -Milliseconds 400; $w.SendKeys('{ENTER}') }"`, { stdio: "ignore" });
 }
+
+/** The decrypted copies of protected documents in the temp folder. */
+const unlockedCopies = () => readdirSync(tmpdir()).filter((n) => n.startsWith("pdf-rider-unlocked-"));
+/** The file that appeared in the test folder since `before` (its names). */
+const newFile = async (before) => {
+  const f = await waitFor(async () => readdirSync(dir).find((n) => n.endsWith(".pdf") && !before.includes(n)), 15000);
+  return f ? join(dir, f) : null;
+};
 
 /** How a PDF on disk opens in pdf.js: "needs" (a password), "wrong", or its first page's text. */
 async function openWith(path, password) {
@@ -175,6 +185,7 @@ try {
   check(changed && saved[0] === "needs" && /USER-AES-256 - page 1/.test(saved[1]), `Save keeps the document protected by its password (${saved.join(" / ")})`);
 
   // 5. Remove password: a copy next to it that opens without one
+  check(unlockedCopies().length > 0, `the open protected documents are read from decrypted copies in the temp folder (${unlockedCopies().length})`);
   const menu = async (event) => {
     await main.click("#menu-btn-file");
     const entry = main.locator(`.menu-entry[data-event="${event}"]`);
@@ -182,23 +193,35 @@ try {
     await entry.click();
     return true;
   };
-  const unprotected = join(dir, "user-aes-256 - unprotected.pdf");
   const removed = await menu("remove-password");
   check(removed, "File › Remove password is offered for a document opened with its password");
   if (removed) {
+    const before = readdirSync(dir);
     await sleep(2000);
     acceptSaveAs();
-    await waitFor(async () => existsSync(unprotected), 15000);
-    const plain = existsSync(unprotected) ? await openWith(unprotected) : "no file";
-    check(/USER-AES-256 - page 1/.test(plain), `Remove password writes "user-aes-256 - unprotected.pdf", which opens without a password (${plain})`);
+    const unprotected = await newFile(before);
+    const plain = unprotected ? await openWith(unprotected) : "no file";
+    check(/^user-aes-256 - .+\.pdf$/.test(unprotected?.split(/[\\/]/).pop() ?? "") && /USER-AES-256 - page 1/.test(plain),
+      `Remove password writes a copy next to it (${unprotected?.split(/[\\/]/).pop()}), which opens without a password (${plain})`);
     check((await openWith(aes)) === "needs", "the protected original keeps its password");
   }
 
-  // 6. Protect with password: AES-256, the password typed twice; a copy that needs it
-  const protectedCopy = join(dir, "owner-only - protected.pdf");
+  // 6. Protect with password: AES-256, the password typed twice; a copy that needs it.
+  // The owner-only file restricts what can be done: its owner password first.
   await main.click(`.tab:has(.tab-name:text-is("owner-only.pdf"))`);
   await sleep(500);
   const offered = await menu("add-password");
+  const gate = offered && await waitFor(dialogShown);
+  check(!!gate && /owner|propriétaire/i.test(await main.$eval("#password-title", (e) => e.textContent)),
+    "changing the protection of a restricted file asks for its owner password first");
+  if (gate) {
+    await main.fill("#password-input", "not-the-owner");
+    await main.keyboard.press("Enter");
+    const err = await waitFor(() => main.$eval("#password-error", (e) => (!e.hidden && e.textContent.trim()) || null));
+    check(!!err, `a wrong owner password says so (${JSON.stringify(err)})`);
+    await main.fill("#password-input", "owner-only");
+    await main.keyboard.press("Enter");
+  }
   const sheet = offered && await waitFor(() => main.$eval("#protect-dialog", (e) => !e.classList.contains("hidden")));
   check(!!sheet, "File › Protect with password opens its dialog");
   if (sheet) {
@@ -210,16 +233,85 @@ try {
     await shot(main, "protect-dialog.png");
     await main.fill("#protect-confirm", "new-secret");
     await main.fill("#protect-owner", "new-owner");
+    const before = readdirSync(dir);
     await main.click("#protect-ok");
     await sleep(2000);
     acceptSaveAs();
-    await waitFor(async () => existsSync(protectedCopy), 15000);
-    const bytes = existsSync(protectedCopy) ? readFileSync(protectedCopy).toString("latin1") : "";
+    const protectedCopy = await newFile(before);
+    const bytes = protectedCopy ? readFileSync(protectedCopy).toString("latin1") : "";
     const results = bytes ? [await openWith(protectedCopy), await openWith(protectedCopy, "wrong"), await openWith(protectedCopy, "new-secret"), await openWith(protectedCopy, "new-owner")] : ["no file"];
     check(results[0] === "needs" && results[1] === "wrong" && /OWNER-ONLY - page 1/.test(results[2]) && /OWNER-ONLY - page 1/.test(results[3]),
       `the copy needs its password; the user and owner passwords open it (${results.join(" / ")})`);
     check(/\/V 5/.test(bytes) && /\/R 6/.test(bytes) && /AESV3/.test(bytes), "it is encrypted with AES-256 (V5 R6, AESV3)");
   }
+
+  // 8. The other features on a protected document (AES-128, opened with its password)
+  const a128 = file("user-aes-128");
+  const pw128 = fx["user-aes-128"].password;
+  const keeps = async (path, marker) => {
+    const r = path ? [await openWith(path), await openWith(path, pw128)] : ["no file", ""];
+    return { ok: r[0] === "needs" && r[1].includes(marker), r };
+  };
+  await main.click(`.tab:has(.tab-name:text-is("user-aes-128.pdf"))`);
+  await sleep(500);
+  // Compress, from the rail: a smaller copy next to it, with the same password
+  {
+    await main.click('.rail [data-tool="compress"]');
+    await main.click("#compress-apply-btn");
+    const before = readdirSync(dir);
+    await sleep(2000);
+    acceptSaveAs();
+    const k = await keeps(await newFile(before), "USER-AES-128 - page 1");
+    check(k.ok, `Compress writes a copy that keeps the password (${k.r.join(" / ")})`);
+  }
+  // Sign or annotate, then Save; Split, Merge and Print to PDF: what the app
+  // sends the backend for them, on the file the tab holds
+  const out = await main.evaluate(async ({ src, pw, dir, tmp }) => {
+    const inv = window.__TAURI_INTERNALS__.invoke;
+    const lock = { source: src, password: pw };
+    const sep = src.includes("\\") ? "\\" : "/";
+    const plain = `${tmp}${sep}pdf-rider-unlocked-e2e-${Date.now()}.pdf`;
+    const res = {};
+    const step = async (name, f) => { try { res[name] = await f(); } catch (e) { res[name] = `error: ${e}`; } };
+    await step("unlock", () => inv("unlock_pdf", { filePath: src, password: pw, outPath: plain }));
+    const ann = { kind: "text", page: 1, x: 60, y: 600, width: 400, content: "SIGNED BY RIDER", color: { r: 0, g: 0, b: 0 }, fontSize: 24, bold: false, italic: false, underline: false, alignment: "left" };
+    const annotated = `${dir}${sep}annotated.pdf`;
+    await step("save", () => inv("save_annotated_pdf", { inputPath: plain, outputPath: annotated, annotations: [ann], rotationDelta: 0, formFields: [], lock }));
+    await step("split", () => inv("split_pdf", { inputPath: plain, outputDir: dir, baseName: "part", ranges: [{ start: 1, end: 1 }, { start: 2, end: 2 }], lock }));
+    await step("merge", () => inv("merge_pdfs", { inputPaths: [plain, plain], outputPath: `${dir}${sep}merged.pdf`, lock }));
+    await step("extract", () => inv("extract_pdf_pages", { inputPath: plain, outputPath: `${dir}${sep}printed.pdf`, pages: [2], lock }));
+    await step("remove", () => inv("remove_unlocked", { path: plain }));
+    return { res };
+  }, { src: a128, pw: pw128, dir, tmp: tmpdir() });
+  if (out.res.unlock?.startsWith?.("error")) console.log(`  unlock: ${out.res.unlock}`);
+  const annotated = await keeps(join(dir, "annotated.pdf"), "SIGNED BY RIDER");
+  check(annotated.ok, `an annotated or signed document saves with its password, the annotation in it (${annotated.r.join(" / ")}${typeof out.res.save === "string" ? `; ${out.res.save}` : ""})`);
+  const parts = Array.isArray(out.res.split) ? out.res.split : [];
+  const partResults = await Promise.all(parts.map((p) => keeps(p, "page")));
+  check(parts.length === 2 && partResults.every((k) => k.ok), `Split writes parts that keep the password (${parts.length} parts${typeof out.res.split === "string" ? `; ${out.res.split}` : ""})`);
+  const merged = await keeps(join(dir, "merged.pdf"), "USER-AES-128 - page 1");
+  check(merged.ok && out.res.merge === 4, `Merge writes a file that keeps the password (${out.res.merge} pages; ${merged.r.join(" / ")})`);
+  const printed = await keeps(join(dir, "printed.pdf"), "USER-AES-128 - page 2");
+  check(printed.ok, `Print to PDF writes the chosen pages with the password (${printed.r.join(" / ")})`);
+  // Print to a printer and OCR draw the pages the viewer shows: they render
+  const rendered = await main.evaluate(() => {
+    const c = [...document.querySelectorAll(".panes > .viewer-scroll:not([hidden]) .page-canvas")].find((x) => x.width > 0);
+    if (!c) return 0;
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    let dark = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] < 100) dark++;
+    return dark;
+  });
+  check(rendered > 100, `its pages are drawn for printing and text recognition (${rendered} dark pixels on page 1)`);
+
+  // 7. Closing the tabs deletes their decrypted copies
+  for (let i = 0; i < 8 && (await tabs()).length; i++) {
+    await main.locator(".panes > .viewer-scroll:not([hidden])").first().click({ position: { x: 30, y: 30 } }).catch(() => {});
+    await main.keyboard.press("Control+w");
+    await sleep(400);
+  }
+  const left = await waitFor(async () => (unlockedCopies().length === 0 ? [] : null), 5000);
+  check(Array.isArray(left), `no decrypted copy is left once the tabs are closed (${unlockedCopies().join(", ") || "none"})`);
 } catch (err) {
   failed = true;
   console.error(err);

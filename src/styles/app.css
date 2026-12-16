@@ -1393,6 +1393,8 @@ fieldset.group legend { padding: 0; margin-bottom: 6px; }
 .field-input:focus-visible { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-tint); }
 .field-input:disabled { opacity: 0.5; }
 .wide-input { width: 100%; }
+/* The password sheets have their own "Show password" checkbox: no second, native eye in the field */
+.field-input[type="password"]::-ms-reveal { display: none; }
 .num-input { width: 76px; height: 34px; }
 .indent { margin-left: 30px; width: calc(100% - 30px); }
 select.field-input {

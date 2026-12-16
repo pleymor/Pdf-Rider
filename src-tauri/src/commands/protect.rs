@@ -50,6 +50,16 @@ pub fn discard_unlocked(tab: String, keep: Vec<String>) -> usize {
     protect::discard_unlocked(&std::env::temp_dir(), Some(&tab), &keep)
 }
 
+/// Deletes one unlocked copy (a working copy an operation no longer needs).
+#[tauri::command]
+pub fn remove_unlocked(path: String) -> Result<(), String> {
+    let p = unlocked_path(&path)?;
+    match std::fs::remove_file(&p) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
 /// Unlocked copies are only written to the temp folder, under their own names.
 fn unlocked_path(path: &str) -> Result<PathBuf, String> {
     let p = PathBuf::from(path);

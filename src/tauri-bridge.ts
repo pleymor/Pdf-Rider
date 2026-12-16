@@ -44,6 +44,7 @@ export async function saveAnnotatedPdf(
   annotations: Annotation[],
   rotationDelta = 0,
   formFields: FormFieldValue[] = [],
+  lock: Lock | null = null,
 ): Promise<void> {
   return invoke<void>("save_annotated_pdf", {
     inputPath,
@@ -51,6 +52,7 @@ export async function saveAnnotatedPdf(
     annotations,
     rotationDelta,
     formFields,
+    ...lockArg(lock),
   });
 }
 
@@ -66,8 +68,9 @@ export async function flattenPdf(
   annotations: Annotation[],
   rotationDelta = 0,
   formFields: FormFieldValue[] = [],
+  lock: Lock | null = null,
 ): Promise<void> {
-  return invoke<void>("flatten_pdf", { inputPath, outputPath, annotations, rotationDelta, formFields });
+  return invoke<void>("flatten_pdf", { inputPath, outputPath, annotations, rotationDelta, formFields, ...lockArg(lock) });
 }
 
 /** Creates a copy of the PDF with annotation content streams emptied (display use).
@@ -182,8 +185,9 @@ export async function extractPdfPages(
   inputPath: string,
   outputPath: string,
   pages: number[],
+  lock: Lock | null = null,
 ): Promise<void> {
-  return invoke<void>("extract_pdf_pages", { inputPath, outputPath, pages });
+  return invoke<void>("extract_pdf_pages", { inputPath, outputPath, pages, ...lockArg(lock) });
 }
 
 export interface SplitRange {
@@ -199,8 +203,9 @@ export async function splitPdf(
   outputDir: string,
   baseName: string,
   ranges: SplitRange[],
+  lock: Lock | null = null,
 ): Promise<string[]> {
-  return invoke<string[]>("split_pdf", { inputPath, outputDir, baseName, ranges });
+  return invoke<string[]>("split_pdf", { inputPath, outputDir, baseName, ranges, ...lockArg(lock) });
 }
 
 /**
@@ -208,8 +213,8 @@ export async function splitPdf(
  * may be one of the inputs). Resolves to the merged page count; rejects with
  * a message naming the file at fault (invalid, encrypted, unwritable…).
  */
-export async function mergePdfs(inputPaths: string[], outputPath: string): Promise<number> {
-  return invoke<number>("merge_pdfs", { inputPaths, outputPath });
+export async function mergePdfs(inputPaths: string[], outputPath: string, lock: Lock | null = null): Promise<number> {
+  return invoke<number>("merge_pdfs", { inputPaths, outputPath, ...lockArg(lock) });
 }
 
 /** Checks that a PDF can be merged; resolves to its page count, rejects with the reason. */
@@ -309,8 +314,9 @@ export async function compressPdf(
   inputPath: string,
   outputPath: string,
   level: "screen" | "ebook" | "print",
+  lock: Lock | null = null,
 ): Promise<CompressResult> {
-  return invoke<CompressResult>("compress_pdf", { inputPath, outputPath, level });
+  return invoke<CompressResult>("compress_pdf", { inputPath, outputPath, level, ...lockArg(lock) });
 }
 
 // ── Text recognition (src-tauri/src/commands/ocr.rs) ────────────────────────
@@ -378,11 +384,66 @@ export async function cleanPage(
 }
 
 /** Writes the cleaned copy: `inputPath` with the cleaned pages of `session`, to `outputPath` (a new file). */
-export async function writeCleanedPdf(session: string, inputPath: string, outputPath: string, pages: CleanedPlacement[]): Promise<number> {
-  return invoke<number>("write_cleaned_pdf", { session, inputPath, outputPath, pages });
+export async function writeCleanedPdf(session: string, inputPath: string, outputPath: string, pages: CleanedPlacement[], lock: Lock | null = null): Promise<number> {
+  return invoke<number>("write_cleaned_pdf", { session, inputPath, outputPath, pages, ...lockArg(lock) });
 }
 
 /** Forgets the cleaned pages of a session (cancelled or failed). */
 export async function dropCleanSession(session: string): Promise<void> {
   return invoke<void>("drop_clean_session", { session });
+}
+
+// ── Password-protected PDFs (src-tauri/src/commands/protect.rs) ─────────────
+
+/**
+ * The protection to put back on a file written from a protected document's
+ * unlocked copy: that of `source`, opened with `password` ("" with an owner
+ * password only). The password stays in memory; it is never logged or stored.
+ */
+export interface Lock { source: string; password: string }
+
+const lockArg = (lock: Lock | null) => (lock ? { lock } : {});
+
+/** How a file is protected. */
+export interface LockInfo {
+  encrypted: boolean;
+  /** It opens only with a password. */
+  needsPassword: boolean;
+  /** Its permissions deny something (printing, changing, copying…). */
+  restricted: boolean;
+}
+
+/** The error of a wrong password. */
+export const WRONG_PASSWORD = "WRONG_PASSWORD";
+
+export async function pdfLockInfo(filePath: string): Promise<LockInfo> {
+  return invoke<LockInfo>("pdf_lock_info", { filePath });
+}
+
+/**
+ * Writes the unlocked (decrypted) copy of `filePath` to `outPath`, an
+ * unlocked copy's name in the temp folder. Rejects with WRONG_PASSWORD.
+ * `owner`: the password given is the owner password.
+ */
+export async function unlockPdf(filePath: string, password: string, outPath: string): Promise<{ owner: boolean }> {
+  return invoke<{ owner: boolean }>("unlock_pdf", { filePath, password, outPath });
+}
+
+export async function isOwnerPassword(filePath: string, password: string): Promise<boolean> {
+  return invoke<boolean>("is_owner_password", { filePath, password });
+}
+
+/** Writes `inputPath` to `outputPath` protected with AES-256 (owner "": the user password). */
+export async function protectPdf(inputPath: string, outputPath: string, userPassword: string, ownerPassword: string): Promise<void> {
+  return invoke<void>("protect_pdf", { inputPath, outputPath, userPassword, ownerPassword });
+}
+
+/** Deletes the unlocked copies of tab `tab`, except `keep`. */
+export async function discardUnlocked(tab: string, keep: string[] = []): Promise<number> {
+  return invoke<number>("discard_unlocked", { tab, keep });
+}
+
+/** Deletes one unlocked copy (only such a copy, in the temp folder). */
+export async function removeUnlocked(path: string): Promise<void> {
+  return invoke<void>("remove_unlocked", { path });
 }

@@ -85,6 +85,7 @@ pub fn run() {
             commands::protect::is_owner_password,
             commands::protect::protect_pdf,
             commands::protect::discard_unlocked,
+            commands::protect::remove_unlocked,
             commands::print::list_printers,
             commands::print::print_pages,
             commands::print::printer_paper,

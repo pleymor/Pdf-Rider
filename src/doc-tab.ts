@@ -6,8 +6,20 @@ import { PdfViewer, type ViewState } from "./pdf-viewer";
 import { AnnotationStore } from "./annotation-store";
 import { AnnotationHistory } from "./annotation-history";
 import { CSS_UNITS, type Annotation } from "./models";
+import type { Lock } from "./tauri-bridge";
 
 export type FitMode = "none" | "fit-width" | "fit-height";
+
+/**
+ * How an open document is protected: the password it was opened with ("" with
+ * an owner password only), whether its permissions restrict anything, and
+ * whether that password is the owner password. Kept in memory only.
+ */
+export interface Protection {
+  password: string;
+  restricted: boolean;
+  owner: boolean;
+}
 
 /** Everything a tab needs to go on in another window. */
 export interface TabSnapshot {
@@ -16,7 +28,7 @@ export interface TabSnapshot {
   filePath: string;
   outputPath: string | null;
   displayFilePath: string | null;
-  password: string | null;
+  protection: Protection | null;
   dirty: boolean;
   annotations: Annotation[];
   history: { undo: string[]; redo: string[] };
@@ -39,7 +51,8 @@ export class DocTab {
   outputPath: string | null = null;
   /** The copy the viewer shows (annotation streams stripped, or pages changed); null: the file. */
   displayFilePath: string | null = null;
-  password: string | null = null;
+  /** Protected (pdf/protect.rs): the viewer shows its unlocked copy, `displayFilePath`. */
+  protection: Protection | null = null;
   dirty = false;
   /** A signature was placed since the last save: the next save is a signed document (Store rating, #41). */
   signedSinceSave = false;
@@ -90,6 +103,11 @@ export class DocTab {
     return this.displayFilePath ?? this.filePath;
   }
 
+  /** The protection to put back on every file written from the document (null: none). */
+  get lock(): Lock | null {
+    return this.protection ? { source: this.filePath, password: this.protection.password } : null;
+  }
+
   /** Zoom, rotation and page now (from the viewer when the document is open). */
   currentView(): ViewState {
     return this.viewer.isLoaded() ? this.viewer.viewState : this.view;
@@ -102,7 +120,7 @@ export class DocTab {
       filePath: this.filePath,
       outputPath: this.outputPath,
       displayFilePath: this.displayFilePath,
-      password: this.password,
+      protection: this.protection,
       dirty: this.dirty,
       annotations: this.store.getAll(),
       history: this.history.exportState(),
@@ -116,7 +134,7 @@ export class DocTab {
     const t = new DocTab(s.id, s.filePath);
     t.outputPath = s.outputPath;
     t.displayFilePath = s.displayFilePath;
-    t.password = s.password;
+    t.protection = s.protection ?? null;
     t.dirty = s.dirty;
     t.fitMode = s.fitMode;
     t.view = { ...s.view };

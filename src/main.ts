@@ -32,6 +32,7 @@ import { ThemeController, SYSTEM_DARK_QUERY } from "./theme";
 import { PageManagerModal } from "./page-manager";
 import { SplitModal } from "./split-modal";
 import { MergeModal } from "./merge-modal";
+import { PasswordDialog, ProtectDialog, type PasswordCheckResult } from "./password-dialog";
 import { SlideshowModal } from "./slideshow-modal";
 import { Slideshow } from "./slideshow";
 import { fileNameOf, defaultMergedName } from "./merge-list";
@@ -82,6 +83,14 @@ import {
   saveTextDialog,
   writeTextFile,
   openLanguageSettings,
+  pdfLockInfo,
+  unlockPdf,
+  isOwnerPassword,
+  protectPdf,
+  discardUnlocked,
+  removeUnlocked,
+  WRONG_PASSWORD,
+  type LockInfo,
 } from "./tauri-bridge";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { tempDir, basename } from "@tauri-apps/api/path";
@@ -148,6 +157,8 @@ const themeController    = new ThemeController({
 const pageManagerModal   = new PageManagerModal();
 const splitModal         = new SplitModal();
 const mergeModal         = new MergeModal();
+const passwordDialog     = new PasswordDialog(document.getElementById("password-dialog")!);
+const protectDialog      = new ProtectDialog(document.getElementById("protect-dialog")!, () => tr());
 const slideshowModal     = new SlideshowModal();
 const slideshow          = new Slideshow();
 const titleBar           = new TitleBar(appWindow);
@@ -267,6 +278,7 @@ function refreshChrome(): void {
   showDocumentChrome(v.isLoaded());
   toolbar.setDirty(cur.dirty);
   toolbar.setHistoryState(cur.history.canUndo, cur.history.canRedo);
+  toolbar.setProtected(cur.protection !== null);
   toolbar.updateFitMode(cur.fitMode);
   if (v.isLoaded()) {
     toolbar.updatePageInfo(v.currentPage, v.pageCount);
@@ -377,8 +389,8 @@ function ensureLoaded(tab: DocTab): Promise<void> {
   if (!tab.loading) {
     tab.loading = (async () => {
       try {
-        if (tab.password) await tab.viewer.loadWithPassword(tab.loadPath, tab.password, tab.view);
-        else await tab.viewer.load(tab.loadPath, tab.view);
+        // A protected document is shown from its unlocked copy: no password here.
+        await tab.viewer.load(tab.loadPath, tab.view);
         if (tab.fitMode !== "none") await applyFitMode(tab);
         await fitToPane(tab);
         void detectScan(tab);
@@ -423,7 +435,7 @@ async function toggleSplit(): Promise<void> {
  * Opens a file in a new tab, or shows the tab (in this window or another)
  * that already holds it: a file is never open twice.
  */
-async function openPath(path: string): Promise<void> {
+async function openPath(path: string, knownPassword?: string): Promise<void> {
   const id = newTabId(windowLabel);
   let elsewhere: { window: string; tab: string } | null;
   try {
@@ -448,7 +460,10 @@ async function openPath(path: string): Promise<void> {
   }
   setupTab(tab);
   model.add(id);
-  const opening = openDocument(tab, path);
+  const opening = (async () => {
+    const source = await unlockIfProtected(tab, path, knownPassword);
+    return source !== null && openDocument(tab, source, path);
+  })();
   tab.loading = opening.then(() => {});
   await syncView();
   const ok = await opening;
@@ -509,6 +524,7 @@ async function discardTab(tab: DocTab, release = true): Promise<void> {
   // Let a load under way finish first, or its document would stay open.
   if (tab.loading) await tab.loading.catch(() => {});
   await tab.viewer.close();
+  if (release) void discardUnlocked(tab.id).catch(() => {});
   await syncView();
   updateCloseGuard();
 }
@@ -944,7 +960,7 @@ async function openDocument(tab: DocTab, path: string, asPath: string = path): P
       const tmp  = await tempDir();
       const base = await basename(path);
       // One copy per tab: two tabs may hold files of the same name.
-      const dp   = `${tmp}pdf-rider-display-${tab.id}-${base}`;
+      const dp   = `${tmp}${tempPrefix(tab)}display-${tab.id}-${base}`;
       await stripAnnotationStreams(path, dp);
       tab.displayFilePath = dp;
     } else {
@@ -956,19 +972,13 @@ async function openDocument(tab: DocTab, path: string, asPath: string = path): P
     try {
       await tab.viewer.load(tab.loadPath, tab.view);
     } catch (err: unknown) {
-      const msg = String(err);
-      if (!msg.includes("PasswordException") && !msg.includes("password")) throw err;
-      if (tab.closed) return false;
-      const pw = window.prompt("This PDF is password-protected. Enter password:");
-      if (pw === null) return false;
-      try {
-        await tab.viewer.loadWithPassword(tab.loadPath, pw, tab.view);
-      } catch {
-        showToast("Wrong password or could not open file.", true);
-        return false;
-      }
-      tab.password = pw;
+      // Protected in a way the backend could not tell (it unlocks what it can read)
+      if (!String(err).includes("PasswordException")) throw err;
+      showToast((tr().passwordOpenFailed ?? "Could not open {name}.").replace("{name}", fileNameOf(asPath)), true);
+      return false;
     }
+    // The unlocked copies this one replaces
+    if (tab.protection) void discardUnlocked(tab.id, [tab.loadPath]).catch(() => {});
 
     tab.history.clear();
     setDirty(false, tab);
@@ -1012,7 +1022,7 @@ async function saveFile(forceDialog: boolean, tab: DocTab = cur): Promise<boolea
   try {
     const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
     const view = tab.currentView();
-    await saveAnnotatedPdf(tab.loadPath, target, tab.store.getAll(), view.rotation, fv);
+    await saveAnnotatedPdf(tab.loadPath, target, tab.store.getAll(), view.rotation, fv, tab.lock);
     tab.filePath = target;
     // The tab now holds the file it saved to (its identity may change when it is rewritten).
     void claimFile(target, tab.id).catch(() => {});
@@ -1051,7 +1061,7 @@ async function flattenFile(): Promise<void> {
   if (!target) return;
   try {
     const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
-    await flattenPdf(tab.loadPath, target, tab.store.getAll(), tab.currentView().rotation, fv);
+    await flattenPdf(tab.loadPath, target, tab.store.getAll(), tab.currentView().rotation, fv, tab.lock);
     showToast(splitPath(target)[0], false, {
       lead: t.flattenDone ?? "Flattened copy saved.",
       action: { label: t.toastShowInFolder ?? "Show in folder", run: () => void runOrReport(() => showInFolder(target), msg => showToast(msg, true)) },
@@ -1064,11 +1074,196 @@ async function flattenFile(): Promise<void> {
   }
 }
 
+// ── Password-protected documents ──────────────────────────────────────────────
+// A protected document is shown and edited from an unlocked (decrypted) copy
+// in the temp folder; every file written from it gets its protection back
+// (`tab.lock`, pdf/protect.rs). The copies are deleted with the tab. The
+// password stays in memory (the tab's `protection`): it is never logged,
+// stored or sent anywhere.
+
+/** Names of a tab's working copies in the temp folder: decrypted ones are marked to be deleted. */
+function tempPrefix(tab: DocTab): string {
+  return tab.protection ? "pdf-rider-unlocked-" : "pdf-rider-";
+}
+
+async function unlockedPath(tab: DocTab, kind: string, of: string): Promise<string> {
+  return `${await tempDir()}pdf-rider-unlocked-${kind}-${tab.id}-${Date.now()}-${await basename(of)}`;
+}
+
+/**
+ * For a protected file: asks its password (unless it opens without one or
+ * `knownPassword` opens it), writes its unlocked copy and returns it; the
+ * file itself when it is not protected; null when cancelled or failed
+ * (reported).
+ */
+async function unlockIfProtected(tab: DocTab, path: string, knownPassword?: string): Promise<string | null> {
+  let info: LockInfo;
+  try {
+    info = await pdfLockInfo(path);
+  } catch {
+    return path; // browser preview, or not readable here: the viewer tells
+  }
+  if (!info.encrypted) return path;
+  const t = tr();
+  const name = fileNameOf(path);
+  const out = await unlockedPath(tab, "open", path);
+  const state = { owner: false, failure: null as string | null };
+  const attempt = async (pw: string): Promise<PasswordCheckResult> => {
+    try {
+      state.owner = (await unlockPdf(path, pw, out)).owner;
+      return "ok";
+    } catch (err) {
+      const msg = errorText(err);
+      if (msg.includes(WRONG_PASSWORD)) return "wrong";
+      state.failure = msg;
+      return "failed";
+    }
+  };
+  const failed = (): null => {
+    showToast(state.failure ?? "", true, { lead: (t.passwordOpenFailed ?? "Could not open {name}.").replace("{name}", name) });
+    return null;
+  };
+  let password = info.needsPassword ? null : "";
+  if (password === "" && (await attempt("")) !== "ok") return failed();
+  if (password === null && knownPassword !== undefined && (await attempt(knownPassword)) === "ok") password = knownPassword;
+  if (password === null) {
+    if (tab.closed) return null;
+    password = await passwordDialog.ask({
+      title: t.passwordTitle ?? "Password required",
+      lede: (t.passwordLede ?? "{name} is protected by a password. Enter it to open the document.").replace("{name}", name),
+      label: t.passwordLabel ?? "Password",
+      submit: t.passwordOpen ?? "Open",
+      wrong: t.passwordWrong ?? "Wrong password.",
+      empty: t.passwordEmpty ?? "Enter the password.",
+      check: attempt,
+    });
+    if (password === null) return state.failure ? failed() : null;
+  }
+  if (tab.closed) { void removeUnlocked(out).catch(() => {}); return null; }
+  tab.protection = { password, restricted: info.restricted, owner: state.owner };
+  showToast(t.protectedNote ?? "Password-protected: the files you save from it keep the password.");
+  return out;
+}
+
+/** Runs `use` on the tab's file as saved: the file itself, or a fresh unlocked copy (deleted after). */
+async function withSavedSource<T>(tab: DocTab, use: (source: string) => Promise<T>): Promise<T> {
+  if (!tab.protection) return use(tab.filePath);
+  const copy = await unlockedCopyOfFile(tab);
+  try {
+    return await use(copy);
+  } finally {
+    void removeUnlocked(copy).catch(() => {});
+  }
+}
+
+async function unlockedCopyOfFile(tab: DocTab): Promise<string> {
+  const copy = await unlockedPath(tab, "source", tab.filePath);
+  await unlockPdf(tab.filePath, tab.protection!.password, copy);
+  return copy;
+}
+
+/**
+ * Changing or removing the protection of a document whose permissions
+ * restrict it needs its owner password (unless it was opened with it).
+ * False when not given.
+ */
+async function ownerAllowed(tab: DocTab): Promise<boolean> {
+  const p = tab.protection;
+  if (!p || !p.restricted || p.owner) return true;
+  const t = tr();
+  const pw = await passwordDialog.ask({
+    title: t.ownerTitle ?? "Owner password required",
+    lede: (t.ownerLede ?? "{name} limits what can be done with it. Enter its owner password to change or remove its protection.").replace("{name}", fileNameOf(tab.filePath)),
+    label: t.ownerLabel ?? "Owner password",
+    submit: t.ownerContinue ?? "Continue",
+    wrong: t.ownerWrong ?? "This is not the owner password. Try again.",
+    empty: t.passwordEmpty ?? "Enter the password.",
+    check: async (candidate) => ((await isOwnerPassword(tab.filePath, candidate)) ? "ok" : "wrong"),
+  });
+  if (pw === null) return false;
+  if (tab.protection === p) p.owner = true;
+  return true;
+}
+
+/** Where to write a copy: the Save As dialog on "name - <suffix>.pdf"; never a file open in another tab. */
+async function pickCopyTarget(tab: DocTab, suffix: string): Promise<string | null> {
+  const out = await savePdfDialog(compressedCopyPath(tab.filePath, suffix), { inOriginalFolder: true });
+  if (!out) return null;
+  let other: { window: string; tab: string } | null = null;
+  try { other = await fileOpenElsewhere(out, tab.id); } catch { /* browser preview */ }
+  if (other) {
+    showToast((tr().saveAsOpenElsewhere ?? "{name} is open in another tab. Close it first, or save under another name.")
+      .replace("{name}", splitPath(out)[0]), true);
+    return null;
+  }
+  return out;
+}
+
+/** A copy was written over the tab's own file: the tab now holds it as saved. */
+function heldAsSaved(tab: DocTab, out: string): boolean {
+  if (!samePath(out, tab.filePath)) return false;
+  setDirty(false, tab);
+  return true;
+}
+
+/** `template` with the saved file's name for {name}, and a way to show it in its folder. */
+function savedToast(template: string, out: string): void {
+  showToast(template.replace("{name}", splitPath(out)[0]), false, {
+    action: { label: tr().toastShowInFolder ?? "Show in folder", run: () => void runOrReport(() => showInFolder(out), msg => showToast(msg, true)) },
+  });
+}
+
+/** File › Remove password: a copy as shown (unsaved annotations included), without protection. */
+async function removePassword(tab: DocTab): Promise<void> {
+  if (!tab.protection || !tab.viewer.isLoaded()) return;
+  if (!(await ownerAllowed(tab))) return;
+  const t = tr();
+  const out = await pickCopyTarget(tab, t.unprotectSuffix ?? "unprotected");
+  if (!out) return;
+  try {
+    const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
+    await saveAnnotatedPdf(tab.loadPath, out, tab.store.getAll(), tab.currentView().rotation, fv);
+    // Written over its own file: the document is no longer protected.
+    if (heldAsSaved(tab, out)) { tab.protection = null; if (tab === cur) refreshChrome(); }
+    savedToast(t.unprotectDone ?? "Saved without a password: {name}", out);
+  } catch (err) {
+    showToast(errorText(err), true, { lead: t.unprotectFailed ?? "Could not remove the password." });
+  }
+}
+
+/** File › Protect with password: a copy as shown, encrypted with AES-256. */
+async function addPassword(tab: DocTab): Promise<void> {
+  if (!tab.viewer.isLoaded()) return;
+  if (!(await ownerAllowed(tab))) return;
+  const pw = await protectDialog.ask();
+  if (!pw) return;
+  const t = tr();
+  const out = await pickCopyTarget(tab, t.protectSuffix ?? "protected");
+  if (!out) return;
+  const stage = await unlockedPath(tab, "protect", tab.filePath);
+  try {
+    const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
+    await saveAnnotatedPdf(tab.loadPath, stage, tab.store.getAll(), tab.currentView().rotation, fv);
+    await protectPdf(stage, out, pw.user, pw.owner);
+    // Written over its own file: the document now has this password.
+    if (heldAsSaved(tab, out)) {
+      tab.protection = { password: pw.user, restricted: false, owner: !pw.owner || pw.owner === pw.user };
+      if (tab === cur) refreshChrome();
+    }
+    savedToast(t.protectDone ?? "Saved with a password: {name}", out);
+  } catch (err) {
+    showToast(errorText(err), true, { lead: t.protectFailed ?? "Could not protect the PDF." });
+  } finally {
+    void removeUnlocked(stage).catch(() => {});
+  }
+}
+
 // ── Compress handler ──────────────────────────────────────────────────────────
 
 compressModal.onConfirm(async (level) => {
   // The tab in front may change while the dialog is open (a file from Explorer).
-  const path = cur.filePath;
+  const tab = cur;
+  const path = tab.filePath;
   if (!path) return;
   // A copy next to the original, "name - compressed.pdf", so the default
   // never replaces the original.
@@ -1076,7 +1271,7 @@ compressModal.onConfirm(async (level) => {
   const out = await savePdfDialog(suggested, { inOriginalFolder: true });
   if (!out) return;
   try {
-    const result = await compressPdf(path, out, level);
+    const result = await withSavedSource(tab, (source) => compressPdf(source, out, level, tab.lock));
     const fromMB = (result.originalBytes   / 1_048_576).toFixed(1);
     const toMB   = (result.compressedBytes / 1_048_576).toFixed(1);
     const pct    = result.originalBytes > 0
@@ -1176,7 +1371,7 @@ async function recognizeText(tab: DocTab): Promise<void> {
     const originalPath = tab.filePath;
     const tmp = await tempDir();
     const base = await basename(originalPath);
-    const workPath = `${tmp}pdf-rider-ocr-${tab.id}-${Date.now()}-${base}`;
+    const workPath = `${tmp}${tempPrefix(tab)}ocr-${tab.id}-${Date.now()}-${base}`;
     const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
     const rotation = tab.viewer.rotation;
     let source = tab.loadPath;
@@ -1349,10 +1544,15 @@ async function runCleanup(): Promise<void> {
     const rotation = tab.viewer.rotation;
     if (tab.store.getAll().length > 0 || rotation !== 0 || fv.length > 0) {
       const tmp = await tempDir();
-      source = `${tmp}pdf-rider-clean-${tab.id}-${Date.now()}-${await basename(original)}`;
+      source = `${tmp}${tempPrefix(tab)}clean-${tab.id}-${Date.now()}-${await basename(original)}`;
       await saveAnnotatedPdf(tab.loadPath, source, tab.store.getAll(), rotation, fv);
     }
-    const n = await writeCleanedPdf(run.session, source, out, outcome.placements);
+    let n: number;
+    try {
+      n = await writeCleanedPdf(run.session, source, out, outcome.placements, tab.lock);
+    } finally {
+      if (tab.protection && source !== tab.loadPath) void removeUnlocked(source).catch(() => {});
+    }
     cleanSheet.close();
     showToast(plural(t, "cleanDoneOne", "cleanDoneOther", n, { name: fileNameOf(out) }));
     if (outcome.ocrError) {
@@ -1364,7 +1564,7 @@ async function runCleanup(): Promise<void> {
         reportOcrError(outcome.ocrError);
       }
     }
-    void openPath(out);
+    void openPath(out, tab.protection?.password);
   } catch (err) {
     await dropCleanSession(run.session).catch(() => {});
     if (!tab.closed) showToast(errorText(err), true, { lead: t.cleanFailed ?? "Could not clean up the scan." });
@@ -1395,7 +1595,7 @@ pageManagerModal.onConfirm(async (operations) => {
     const tmp  = await tempDir();
     const base = await basename(originalPath);
     // One working copy per tab (and a new name each time: the viewer may still read the last one).
-    const tmpPath = `${tmp}pdf-rider-pages-${tab.id}-${Date.now()}-${base}`;
+    const tmpPath = `${tmp}${tempPrefix(tab)}pages-${tab.id}-${Date.now()}-${base}`;
 
     const fv: FormFieldValue[] = [...formValues.entries()].map(([name, value]) => ({ name, value }));
     // Skip the annotation-burn pass when there's nothing to burn. lopdf 0.39's
@@ -1424,7 +1624,8 @@ pageManagerModal.onConfirm(async (operations) => {
 });
 
 splitModal.onConfirm(async (req) => {
-  const path = cur.filePath;
+  const tab = cur;
+  const path = tab.filePath;
   if (!path) return;
   const t = getTranslations(settingsModal.getSettings().language);
   try {
@@ -1432,7 +1633,7 @@ splitModal.onConfirm(async (req) => {
     if (!dir) return;
     const fullName = await basename(path);
     const stem = fullName.replace(/\.pdf$/i, "");
-    const created = await splitPdf(path, dir, stem, req.ranges);
+    const created = await withSavedSource(tab, (source) => splitPdf(source, dir, stem, req.ranges, tab.lock));
     const tmpl = t.splitDoneToast ?? "Split into {n} file(s) in {dir}";
     showToast(tmpl.replace("{n}", String(created.length)).replace("{dir}", dir));
   } catch (err) {
@@ -1453,26 +1654,49 @@ function openMergeModal(): void {
   mergeModal.open(cur.filePath ? [cur.filePath] : [], note, cur.filePath);
 }
 
+/** The open tab holding `path` with a password, if any. */
+function protectedTabOf(path: string): DocTab | null {
+  return [...docs.values()].find(d => d.protection && samePath(d.filePath, path)) ?? null;
+}
+
+// A protected document open in a tab is read from its unlocked copy.
+mergeModal.setReadablePath(path => protectedTabOf(path)?.loadPath ?? path);
+
 mergeModal.setConfirmHandler(async (paths) => {
   const t = getTranslations(settingsModal.getSettings().language);
   const out = await savePdfDialog(defaultMergedName(paths));
   if (!out) return false;
   let pages: number;
+  // A protected document open in a tab is merged from a fresh unlocked copy
+  // of its file; the merged file gets the protection of the first one.
+  const locked = paths.map(protectedTabOf).filter((d): d is DocTab => d !== null);
+  const copies: string[] = [];
   try {
-    pages = await mergePdfs(paths, out);
+    const inputs: string[] = [];
+    for (const p of paths) {
+      const tab = protectedTabOf(p);
+      if (!tab) { inputs.push(p); continue; }
+      const copy = await unlockedCopyOfFile(tab);
+      copies.push(copy);
+      inputs.push(copy);
+    }
+    pages = await mergePdfs(inputs, out, locked[0]?.lock ?? null);
   } catch (err) {
     const tmpl = t.mergeFailedToast ?? "Merge failed: {err}";
     showToast(tmpl.replace("{err}", errorText(err)), true);
     return false;
+  } finally {
+    for (const c of copies) void removeUnlocked(c).catch(() => {});
   }
   const tmpl = t.mergeDoneToast ?? "Merged {files} files ({pages} pages) into {name}";
   showToast(tmpl
     .replace("{files}", String(paths.length))
     .replace("{pages}", String(pages))
     .replace("{name}", fileNameOf(out)));
+  if (locked[0]) showToast((t.mergeKeepsPassword ?? "The merged file keeps the password of {name}.").replace("{name}", fileNameOf(locked[0].filePath)));
   taskSucceeded();
   // Show the result in a new tab.
-  void openPath(out);
+  void openPath(out, locked[0]?.protection?.password);
   return true;
 });
 
@@ -1497,11 +1721,15 @@ printModal.onConfirm(async (settings) => {
         const source = await pdfToCopyForPrint(
           { filePath: path, displayFilePath: tab.displayFilePath, annotations: tab.store.getAll(), rotation: tab.viewer.rotation, formFields: fv },
           {
-            tempPath: async () => `${await tempDir()}pdf-rider-print-${tab.id}-${await basename(path)}`,
+            tempPath: async () => `${await tempDir()}${tempPrefix(tab)}print-${tab.id}-${await basename(path)}`,
             saveAnnotated: (input, output) => saveAnnotatedPdf(input, output, tab.store.getAll(), tab.viewer.rotation, fv),
           },
         );
-        await extractPdfPages(source, out, settings.pageRange);
+        try {
+          await extractPdfPages(source, out, settings.pageRange, tab.lock);
+        } finally {
+          if (tab.protection && source !== tab.loadPath) void removeUnlocked(source).catch(() => {});
+        }
       } catch (err) {
         showToast(`Could not save the PDF to ${out}: ${errorText(err)}. Check that the folder exists and is writable, and that the file is not open in another program.`, true);
         return;
@@ -1586,6 +1814,14 @@ toolbar.on(async (e) => {
 
     case "flatten":
       await flattenFile();
+      break;
+
+    case "add-password":
+      await addPassword(cur);
+      break;
+
+    case "remove-password":
+      await removePassword(cur);
       break;
 
     case "compress":

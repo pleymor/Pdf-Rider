@@ -6,12 +6,30 @@ import type { Annotation } from "../models";
 const rect = (page: number, x: number): Annotation =>
   ({ kind: "rect", page, x, y: 10, width: 20, height: 30, color: { r: 1, g: 0, b: 0 }, strokeWidth: 2 } as unknown as Annotation);
 
+describe("DocTab protection", () => {
+  it("locks what it writes with the protection of its file, while it has one", () => {
+    const t = new DocTab("main-2", "C:\\docs\\b.pdf");
+    expect(t.lock).toBeNull();
+    t.protection = { password: "", restricted: true, owner: false };
+    expect(t.lock).toEqual({ source: "C:\\docs\\b.pdf", password: "" });
+    t.filePath = "C:\\docs\\b2.pdf"; // saved as: the copy has the same protection
+    expect(t.lock?.source).toBe("C:\\docs\\b2.pdf");
+  });
+
+  it("a snapshot from a window without protection opens unprotected", () => {
+    const t = new DocTab("main-3", "C:\\docs\\c.pdf");
+    const s = { ...JSON.parse(JSON.stringify(t.snapshot())), protection: undefined, password: null };
+    expect(DocTab.isSnapshot(s)).toBe(true);
+    expect(DocTab.fromSnapshot(s).protection).toBeNull();
+  });
+});
+
 describe("DocTab snapshot (tab moved to another window)", () => {
   it("carries unsaved annotations, undo history, form values, view and paths", () => {
     const t = new DocTab("main-1", "C:\\docs\\a.pdf");
     t.outputPath = "C:\\docs\\a-copy.pdf";
     t.displayFilePath = "C:\\tmp\\display.pdf";
-    t.password = "secret";
+    t.protection = { password: "secret", restricted: true, owner: false };
     t.fitMode = "fit-width";
     t.view = { scale: 2, rotation: 90, page: 7 };
     t.history.push(t.store.getAll());
@@ -30,7 +48,8 @@ describe("DocTab snapshot (tab moved to another window)", () => {
     expect(u.filePath).toBe("C:\\docs\\a.pdf");
     expect(u.outputPath).toBe("C:\\docs\\a-copy.pdf");
     expect(u.loadPath).toBe("C:\\tmp\\display.pdf");
-    expect(u.password).toBe("secret");
+    expect(u.protection).toEqual({ password: "secret", restricted: true, owner: false });
+    expect(u.lock).toEqual({ source: "C:\\docs\\a.pdf", password: "secret" });
     expect(u.dirty).toBe(true);
     expect(u.fitMode).toBe("fit-width");
     expect(u.view).toEqual({ scale: 2, rotation: 90, page: 7 });

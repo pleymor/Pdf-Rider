@@ -51,6 +51,10 @@ export class Toolbar {
   private dropdowns = new Map<string, HTMLElement>();
   private menuButtons = new Map<string, HTMLButtonElement>();
   private docMenuEntries: HTMLButtonElement[] = [];
+  /** Menu entries only for a password-protected document. */
+  private protectedMenuEntries: HTMLButtonElement[] = [];
+  private loaded = false;
+  private protectedDoc = false;
 
   // Context bar
   private readSection!: HTMLElement;
@@ -174,9 +178,19 @@ export class Toolbar {
   setLoaded(loaded: boolean): void {
     this.contextEl.style.display = loaded ? "flex" : "none";
     if (!loaded) this.closeMore(false);
-    for (const btn of this.docMenuEntries) {
-      btn.disabled = !loaded;
-    }
+    this.loaded = loaded;
+    this.refreshDocEntries();
+  }
+
+  /** The document in front is password-protected (File › Remove password applies). */
+  setProtected(protectedDoc: boolean): void {
+    this.protectedDoc = protectedDoc;
+    this.refreshDocEntries();
+  }
+
+  private refreshDocEntries(): void {
+    for (const btn of this.docMenuEntries) btn.disabled = !this.loaded;
+    for (const btn of this.protectedMenuEntries) btn.disabled = !this.loaded || !this.protectedDoc;
   }
 
   /** Shows ● on Save while there are unsaved changes. */
@@ -358,6 +372,7 @@ export class Toolbar {
         const entry = document.createElement("button");
         entry.type = "button";
         entry.className = "menu-entry";
+        entry.dataset["event"] = item.event.type;
         entry.setAttribute("role", "menuitem");
         entry.tabIndex = -1;
 
@@ -385,7 +400,10 @@ export class Toolbar {
           this.emit(ev);
         });
 
-        if (item.requiresDoc) {
+        if (item.requiresProtected) {
+          entry.disabled = true; // disabled until a protected document is in front
+          this.protectedMenuEntries.push(entry);
+        } else if (item.requiresDoc) {
           entry.disabled = true; // disabled until setLoaded(true)
           this.docMenuEntries.push(entry);
         }
