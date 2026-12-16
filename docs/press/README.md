@@ -86,7 +86,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 - **No editing of existing text or images.** PDF Rider adds text, shapes, signatures and form values; it does not change what is already in the PDF.
 - **Signatures are not eIDAS-qualified.** A signature is a drawing or an image placed on the page, not a certificate-based digital signature, and not a qualified electronic signature under the EU eIDAS regulation.
 - **OCR outside Western European scripts is not saved yet.** Recognized text in other scripts (Cyrillic, Arabic, Asian and Indic scripts, letters such as Turkish ğ or Vietnamese ư) can be selected and copied after recognition, but is not yet kept when the file is saved. Recognition only offers the OCR languages installed in Windows, and a page scanned sideways must be rotated first.
-- **Not code-signed yet.** The installer and the portable executable are not code-signed, so Windows SmartScreen may warn before running them. The Microsoft Store package is signed by the Store.
+- **Not code-signed yet.** The installer and the portable executable are not code-signed, so Windows SmartScreen may warn before running them. The Microsoft Store package is signed by the Store, which is why it is the recommended download.
 - **Not yet in winget or Scoop.**
 - **Not a full PDF suite.** No PDF creation or conversion from other formats, redaction, password protection or document comparison.
 

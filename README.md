@@ -7,7 +7,7 @@ Read, annotate, sign, fill forms, compress, and turn scans into text on your PC.
 
 <a href="https://apps.microsoft.com/detail/9NJD0V2MC740"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft Store"></a>
 
-[![Latest Release](https://img.shields.io/github/v/release/pleymor/pdf-rider?style=flat-square&label=Download)](https://github.com/pleymor/pdf-rider/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/pleymor/pdf-rider?style=flat-square&label=release)](https://github.com/pleymor/pdf-rider/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange?style=flat-square)](https://www.rust-lang.org/)
 
@@ -151,7 +151,7 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 
 ## Download
 
-**[→ Download the latest release](https://github.com/pleymor/pdf-rider/releases/latest)**
+**[→ Get it from the Microsoft Store](https://apps.microsoft.com/detail/9NJD0V2MC740)** (recommended: signed, and updates by itself)
 
 Three ways to get it, all free (sizes of v1.0.1):
 
@@ -161,7 +161,7 @@ Three ways to get it, all free (sizes of v1.0.1):
 | **Installer** (`pdf-rider-<version>-win-x64-setup.exe`, on the [releases page](https://github.com/pleymor/pdf-rider/releases/latest)) | 3.0 MB | Installs for your user and registers PDF Rider as a PDF app; uninstall from Windows' *Installed apps* |
 | **Portable** (`pdf-rider-portable-<version>-win-x64.exe`, on the [releases page](https://github.com/pleymor/pdf-rider/releases/latest)) | 6.7 MB | No installer: drop it anywhere and run it |
 
-Windows 10 or 11, 64-bit (x64). The app draws its interface with Microsoft Edge WebView2, which is part of Windows 11 and of up-to-date Windows 10; if it is missing, the installer downloads it and the portable exe needs it installed first ([from Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/)). The installer and the portable exe are not code-signed yet, so Windows SmartScreen may warn before running them; the Store package is signed by the Store.
+Windows 10 or 11, 64-bit (x64). The app draws its interface with Microsoft Edge WebView2, which is part of Windows 11 and of up-to-date Windows 10; if it is missing, the installer downloads it and the portable exe needs it installed first ([from Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/)). The installer and the portable exe are not code-signed yet (v1.1.0 included; see [docs/code-signing.md](docs/code-signing.md)), so Windows SmartScreen may warn before running them; the Store package is signed by the Store, which is why it is the recommended download.
 
 Not yet in winget, Scoop or Chocolatey. Their manifests are ready in [packaging/](packaging/). To install the portable exe with Scoop now: `scoop install https://raw.githubusercontent.com/pleymor/Pdf-Rider/main/packaging/scoop/pdf-rider.json`.
 
@@ -244,6 +244,8 @@ pdf-rider/
 ├── scripts/store/              # Store submission through the submission API (run by CI)
 ├── scripts/social-preview.mjs  # GitHub social preview image (docs/social-preview.png)
 ├── scripts/winget/             # winget-pkgs update of a new release (run by CI)
+├── scripts/signing/            # Signature status of the release exes (run by CI)
+├── .github/actions/sign-windows/ # Code signing through SignPath, a no-op without its secret
 ├── packaging/winget/           # The winget manifest first submitted (Pleymor.PDFRider)
 ├── docs/press/                 # Press kit, English and French (links checked by scripts/press/__tests__/)
 ├── e2e/                        # Browser end-to-end checks (signature pad, rotated pages, viewer scrollbars, text selection, printed annotations, performance)
@@ -355,6 +357,8 @@ Settings › About shows the release date: both release workflows set `PDF_RIDER
 **Chocolatey** (`pdf-rider`, [packaging/chocolatey/](packaging/chocolatey/README.md)): after the GitHub release, both release workflows run `scripts/chocolatey/choco-pack.ps1 -Push`. It builds the package around the release's portable exe and pushes it to the Community Repository for moderation. Skipped for a pre-release, does nothing without the `CHOCOLATEY_API_KEY` secret, and non-blocking; **Update Chocolatey** retries it (`gh workflow run chocolatey.yml -f version=X.Y.Z`).
 
 **Scoop** ([packaging/scoop/](packaging/scoop/README.md)): no release step. The manifest's `checkver` and `autoupdate` let a bucket update it.
+
+**Code signing** of the installer and the portable exe ([docs/code-signing.md](docs/code-signing.md)): after the build, both release workflows have the app exe signed through SignPath, rebuild the installer around it, then have the installer signed; each signing request waits for its approval in SignPath. Without the `SIGNPATH_API_TOKEN` secret these steps do nothing and the files stay unsigned; the job summary shows the signature status of both files either way. Variables: `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`, `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`.
 
 Secrets: `MICROSOFT_STORE_TENANT_ID`, `MICROSOFT_STORE_CLIENT_ID`, `MICROSOFT_STORE_CLIENT_SECRET` (an Entra app with the **Manager** role in Partner Center); `WINGET_TOKEN` (a classic GitHub token with the `public_repo` scope, of the account whose fork of winget-pkgs carries the pull requests; `wingetcreate` creates the fork if needed); `CHOCOLATEY_API_KEY` (the API key of the Chocolatey account that owns `pdf-rider`, set once the first version is approved).
 

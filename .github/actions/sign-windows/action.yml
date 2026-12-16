@@ -1,0 +1,132 @@
+name: Sign Windows executables (SignPath)
+description: >
+  Authenticode-signs the given .exe files in place through SignPath (SignPath Foundation's
+  free code signing for open-source projects). Does nothing, with a notice, when the SignPath
+  API token is empty: releases then ship unsigned, as before. See docs/code-signing.md.
+
+inputs:
+  files:
+    description: Files to sign in place, one path per line (relative to the workspace)
+    required: true
+  name:
+    description: Name of the GitHub Actions artifact sent to SignPath (unique within the run)
+    required: true
+  api-token:
+    description: SignPath API token (secret SIGNPATH_API_TOKEN); empty = do not sign
+    required: false
+    default: ''
+  organization-id:
+    description: SignPath organization ID (variable SIGNPATH_ORGANIZATION_ID)
+    required: false
+    default: ''
+  project-slug:
+    description: SignPath project slug (variable SIGNPATH_PROJECT_SLUG)
+    required: false
+    default: ''
+  signing-policy-slug:
+    description: SignPath signing policy slug (variable SIGNPATH_SIGNING_POLICY_SLUG)
+    required: false
+    default: ''
+  artifact-configuration-slug:
+    description: SignPath artifact configuration slug (variable SIGNPATH_ARTIFACT_CONFIGURATION_SLUG)
+    required: false
+    default: ''
+  wait-seconds:
+    description: How long to wait for the signing request, manual approval included
+    required: false
+    default: '3600'
+
+outputs:
+  signed:
+    description: "'true' when the files were signed, 'false' when signing was skipped"
+    value: ${{ steps.check.outputs.enabled }}
+
+runs:
+  using: composite
+  steps:
+    - name: Signing configured?
+      id: check
+      shell: pwsh
+      env:
+        API_TOKEN: ${{ inputs.api-token }}
+        ORGANIZATION_ID: ${{ inputs.organization-id }}
+        PROJECT_SLUG: ${{ inputs.project-slug }}
+        SIGNING_POLICY_SLUG: ${{ inputs.signing-policy-slug }}
+        ARTIFACT_CONFIGURATION_SLUG: ${{ inputs.artifact-configuration-slug }}
+      run: |
+        if (-not $env:API_TOKEN) {
+          Write-Host "::notice title=Code signing skipped::No SIGNPATH_API_TOKEN secret: the executables stay unsigned (see docs/code-signing.md)."
+          "enabled=false" >> $env:GITHUB_OUTPUT
+          exit 0
+        }
+        $missing = @()
+        if (-not $env:ORGANIZATION_ID) { $missing += 'SIGNPATH_ORGANIZATION_ID' }
+        if (-not $env:PROJECT_SLUG) { $missing += 'SIGNPATH_PROJECT_SLUG' }
+        if (-not $env:SIGNING_POLICY_SLUG) { $missing += 'SIGNPATH_SIGNING_POLICY_SLUG' }
+        if (-not $env:ARTIFACT_CONFIGURATION_SLUG) { $missing += 'SIGNPATH_ARTIFACT_CONFIGURATION_SLUG' }
+        if ($missing) {
+          Write-Host "::error title=Code signing misconfigured::SIGNPATH_API_TOKEN is set but these repository variables are missing: $($missing -join ', ')"
+          exit 1
+        }
+        "enabled=true" >> $env:GITHUB_OUTPUT
+
+    # SignPath takes its input from a GitHub Actions artifact of this run (origin verification)
+    - name: Stage the files to sign
+      if: steps.check.outputs.enabled == 'true'
+      shell: pwsh
+      env:
+        FILES: ${{ inputs.files }}
+        STAGE: ${{ runner.temp }}/signpath-${{ inputs.name }}/unsigned
+      run: |
+        New-Item -ItemType Directory -Force -Path $env:STAGE | Out-Null
+        $names = @{}
+        foreach ($f in ($env:FILES -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+          if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Not found: $f" }
+          $leaf = Split-Path -Leaf $f
+          if ($names.ContainsKey($leaf)) { throw "Two files named ${leaf}: sign them in separate calls" }
+          $names[$leaf] = $true
+          Copy-Item -LiteralPath $f -Destination (Join-Path $env:STAGE $leaf)
+        }
+
+    - name: Upload the unsigned files
+      id: upload
+      if: steps.check.outputs.enabled == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.name }}-unsigned
+        path: ${{ runner.temp }}/signpath-${{ inputs.name }}/unsigned
+        if-no-files-found: error
+        retention-days: 7
+        # A re-run of the release uploads the same name again
+        overwrite: true
+
+    - name: Sign with SignPath
+      if: steps.check.outputs.enabled == 'true'
+      uses: signpath/github-action-submit-signing-request@v2
+      with:
+        api-token: ${{ inputs.api-token }}
+        organization-id: ${{ inputs.organization-id }}
+        project-slug: ${{ inputs.project-slug }}
+        signing-policy-slug: ${{ inputs.signing-policy-slug }}
+        artifact-configuration-slug: ${{ inputs.artifact-configuration-slug }}
+        github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+        wait-for-completion: true
+        wait-for-completion-timeout-in-seconds: ${{ inputs.wait-seconds }}
+        output-artifact-directory: ${{ runner.temp }}/signpath-${{ inputs.name }}/signed
+
+    # Put the signed files back where the build left them, and refuse anything not validly signed
+    - name: Replace the files with the signed ones
+      if: steps.check.outputs.enabled == 'true'
+      shell: pwsh
+      env:
+        FILES: ${{ inputs.files }}
+        SIGNED: ${{ runner.temp }}/signpath-${{ inputs.name }}/signed
+      run: |
+        foreach ($f in ($env:FILES -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+          $signed = Join-Path $env:SIGNED (Split-Path -Leaf $f)
+          if (-not (Test-Path -LiteralPath $signed -PathType Leaf)) { throw "SignPath returned no $(Split-Path -Leaf $f)" }
+          $sig = Get-AuthenticodeSignature -LiteralPath $signed
+          if ($sig.Status -ne 'Valid') { throw "$(Split-Path -Leaf $f): signature status $($sig.Status) ($($sig.StatusMessage))" }
+          Copy-Item -LiteralPath $signed -Destination $f -Force
+          Write-Host "Signed $f by $($sig.SignerCertificate.Subject)"
+        }
