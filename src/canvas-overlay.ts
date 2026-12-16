@@ -7,6 +7,8 @@ import {
   type ActiveToolState,
   type Annotation,
   type CircleAnnotation,
+  type MarkupAnnotation,
+  type MarkupStyle,
   type RectAnnotation,
   type RgbColor,
   type SignatureAnnotation,
@@ -17,6 +19,7 @@ import {
 import { lockedResize } from "./locked-resize";
 import { type SignatureVector } from "./signature-ink";
 import { drawAnnotation, loadSignatureImage, normRotation, relativeRotation, textFont, wrapLines, type AnnotationGeometry } from "./annotation-draw";
+import { boxesOnPage, lineBoxes, markupBounds, quadFromBox, quadsHit, type Box } from "./text-markup";
 
 /** Selection outline and handles: the C crimson (drawn on the white page in both themes). */
 const SELECTION_COLOR = "#b3133d";
@@ -34,6 +37,7 @@ type AnnotationRemovedHandler      = (ann: Annotation) => void;
 type AnnotationReorderHandler      = (ann: Annotation, dir: "front" | "back") => void;
 type TextAnnotationSelectedHandler  = (ann: TextAnnotation | null) => void;
 type ShapeAnnotationSelectedHandler = (ann: RectAnnotation | CircleAnnotation | null) => void;
+type MarkupAnnotationSelectedHandler = (ann: MarkupAnnotation | null) => void;
 type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
 const HANDLE_R = 4; // half-size of handle squares in px
@@ -49,6 +53,12 @@ export class CanvasOverlay {
   private canvas: HTMLCanvasElement;
   private container: HTMLElement;
   private ctx: CanvasRenderingContext2D;
+  /**
+   * Highlights are drawn here, under the text layer and multiplied onto the
+   * page like a highlighter pen (see .page-markup-canvas). It holds memory
+   * only while the page has some. Without it, they go on the main canvas.
+   */
+  private markupCanvas: HTMLCanvasElement | null;
 
   private style: ActiveToolState;
   private activeTool: ToolKind = "select";
@@ -92,6 +102,7 @@ export class CanvasOverlay {
   private reorderHandlers:      AnnotationReorderHandler[]      = [];
   private textSelectedHandlers:  TextAnnotationSelectedHandler[]  = [];
   private shapeSelectedHandlers: ShapeAnnotationSelectedHandler[] = [];
+  private markupSelectedHandlers: MarkupAnnotationSelectedHandler[] = [];
 
   /** Called on hover when no annotation is hit; return the desired cursor string (e.g. "pointer") or "" for default. */
   onHoverCursor: ((offsetX: number, offsetY: number) => string) | null = null;
@@ -101,9 +112,10 @@ export class CanvasOverlay {
   // ── Before-modify callbacks ──────────────────────────────────────────────────
   private beforeModifyHandlers: (() => void)[] = [];
 
-  constructor(canvas: HTMLCanvasElement, container: HTMLElement, initialStyle: ActiveToolState) {
+  constructor(canvas: HTMLCanvasElement, container: HTMLElement, initialStyle: ActiveToolState, markupCanvas: HTMLCanvasElement | null = null) {
     this.style = { ...initialStyle };
     this.canvas = canvas;
+    this.markupCanvas = markupCanvas;
     this.container = container;
     this.ctx = this.canvas.getContext("2d")!;
 
@@ -131,6 +143,7 @@ export class CanvasOverlay {
   onAnnotationReordered  (h: AnnotationReorderHandler):      void { this.reorderHandlers.push(h); }
   onTextAnnotationSelected (h: TextAnnotationSelectedHandler):  void { this.textSelectedHandlers.push(h); }
   onShapeAnnotationSelected(h: ShapeAnnotationSelectedHandler): void { this.shapeSelectedHandlers.push(h); }
+  onMarkupAnnotationSelected(h: MarkupAnnotationSelectedHandler): void { this.markupSelectedHandlers.push(h); }
 
   /** Register a callback invoked just before any annotation is mutated (move,
    *  resize, delete, style change, text edit). Use to snapshot history. */
@@ -145,6 +158,13 @@ export class CanvasOverlay {
   }
   private emitTextSelected  (a: TextAnnotation | null):                void { this.textSelectedHandlers.forEach(h => h(a)); }
   private emitShapeSelected (a: RectAnnotation | CircleAnnotation | null): void { this.shapeSelectedHandlers.forEach(h => h(a)); }
+  private emitMarkupSelected(a: MarkupAnnotation | null): void { this.markupSelectedHandlers.forEach(h => h(a)); }
+  /** Tells the selection listeners what is selected now. */
+  private emitSelection(a: Annotation | null): void {
+    this.emitTextSelected(a?.kind === "text" ? a : null);
+    this.emitShapeSelected(a?.kind === "rect" || a?.kind === "circle" ? a : null);
+    this.emitMarkupSelected(a?.kind === "markup" ? a : null);
+  }
 
   get currentTool(): ToolKind { return this.activeTool; }
 
@@ -155,6 +175,36 @@ export class CanvasOverlay {
     ann.strokeWidth = strokeWidth;
     this.redrawCommitted();
     this.emitMoved(ann);
+  }
+
+  /** Recolour an existing text markup and redraw. */
+  applyMarkupAnnotationColor(ann: MarkupAnnotation, color: RgbColor): void {
+    this.emitBeforeModify();
+    ann.color = { ...color };
+    this.redrawCommitted();
+    this.emitMoved(ann);
+  }
+
+  /**
+   * Marks the text of a selection that lies on this page: `rects` are the
+   * client rects of the selected range (all pages), in window pixels. One
+   * annotation for the page, one quad per line. Returns it, or null when
+   * none of the selection is on this page.
+   */
+  markText(rects: readonly Box[], style: MarkupStyle, color: RgbColor): MarkupAnnotation | null {
+    const r = this.canvas.getBoundingClientRect();
+    const boxes = lineBoxes(boxesOnPage(rects, { left: r.left, top: r.top, right: r.right, bottom: r.bottom }));
+    if (!boxes.length) return null;
+    const quads = boxes.map(b => quadFromBox(b, (x, y) => this.toPdf(x, y)));
+    const ann: MarkupAnnotation = {
+      kind: "markup", page: this.currentPage, style,
+      ...markupBounds(quads),
+      color: { ...color }, quads,
+    };
+    this.committed.push(ann);
+    this.redrawCommitted();
+    this.emit(ann);
+    return ann;
   }
 
   /** Apply text style fields to an existing annotation and redraw. */
@@ -287,7 +337,12 @@ export class CanvasOverlay {
   private hitTest(cx: number, cy: number): Annotation | null {
     const P = 5;
     for (let i = this.committed.length - 1; i >= 0; i--) {
-      const b = this.getAnnBounds(this.committed[i]);
+      const ann = this.committed[i];
+      if (ann.kind === "markup") {
+        if (quadsHit(ann.quads, (x, y) => this.toCanvas(x, y), cx, cy, P)) return ann;
+        continue;
+      }
+      const b = this.getAnnBounds(ann);
       if (cx >= b.left - P && cx <= b.right  + P &&
           cy >= b.top  - P && cy <= b.bottom + P) return this.committed[i];
     }
@@ -309,6 +364,8 @@ export class CanvasOverlay {
 
   private handlesFor(ann: Annotation): ResizeHandle[] {
     if (ann.kind === "text") return ["w", "e"];
+    // Text markup follows the text: it is not moved or resized.
+    if (ann.kind === "markup") return [];
     // A signature keeps its proportions: corners only.
     if (ann.kind === "signature") return ["nw", "ne", "se", "sw"];
     return ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
@@ -430,8 +487,27 @@ export class CanvasOverlay {
     const dpr = window.devicePixelRatio || 1;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.clearRect(0, 0, this.canvas.width / dpr, this.canvas.height / dpr);
+    // Highlights only: underline and strike through are drawn as they are
+    // saved, over the text (not multiplied).
+    const marks = this.committed.filter(a => a.kind === "markup" && a.style === "highlight");
+    const mc = this.markupCanvas;
+    if (mc) {
+      // Memory only while the page has markup (and the page is drawn).
+      const [w, h] = marks.length ? [this.canvas.width, this.canvas.height] : [0, 0];
+      if (mc.width !== w || mc.height !== h) { mc.width = w; mc.height = h; }
+      mc.style.width = this.canvas.style.width;
+      mc.style.height = this.canvas.style.height;
+      if (w && h) {
+        const mctx = mc.getContext("2d");
+        if (mctx) {
+          mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          mctx.clearRect(0, 0, w / dpr, h / dpr);
+          for (const ann of marks) drawAnnotation(mctx, ann, this.geometry);
+        }
+      }
+    }
     for (const ann of this.committed) {
-      if (ann === this.editingAnn) continue;
+      if (ann === this.editingAnn || (mc && marks.includes(ann))) continue;
       this.drawAnnotation(ann);
     }
     if (this.selected && this.committed.includes(this.selected)) {
@@ -540,7 +616,7 @@ export class CanvasOverlay {
 
     this.canvas.style.pointerEvents = over ? "auto" : "none";
     this.canvas.style.cursor = over
-      ? (hitH ? HANDLE_CURSORS[hitH] : "grab")
+      ? (hitH ? HANDLE_CURSORS[hitH] : hitAnn?.kind === "markup" ? "pointer" : "grab")
       : "default";
   };
 
@@ -558,8 +634,7 @@ export class CanvasOverlay {
     if (!hitAnn && !hitH) {
       this.selected = null;
       this.redrawCommitted();
-      this.emitTextSelected(null);
-      this.emitShapeSelected(null);
+      this.emitSelection(null);
     }
   };
 
@@ -580,7 +655,7 @@ export class CanvasOverlay {
       // 2. Check for annotation hit (drag/select)
       const hit = this.hitTest(e.offsetX, e.offsetY);
       this.selected = hit;
-      if (hit) {
+      if (hit && hit.kind !== "markup") {
         this.emitBeforeModify();
         const bounds = this.getAnnBounds(hit);
         this.dragging    = true;
@@ -595,8 +670,7 @@ export class CanvasOverlay {
         this.canvas.style.cursor = "grabbing";
       }
       this.redrawCommitted();
-      this.emitTextSelected(hit?.kind === "text" ? hit : null);
-      this.emitShapeSelected((hit?.kind === "rect" || hit?.kind === "circle") ? hit : null);
+      this.emitSelection(hit);
       return;
     }
 
@@ -632,8 +706,9 @@ export class CanvasOverlay {
         const h = this.hitHandle(e.offsetX, e.offsetY, this.selected);
         if (h) { this.canvas.style.cursor = HANDLE_CURSORS[h]; return; }
       }
-      if (this.hitTest(e.offsetX, e.offsetY)) {
-        this.canvas.style.cursor = "grab";
+      const over = this.hitTest(e.offsetX, e.offsetY);
+      if (over) {
+        this.canvas.style.cursor = over.kind === "markup" ? "pointer" : "grab";
       } else {
         const override = this.onHoverCursor?.(e.offsetX, e.offsetY);
         this.canvas.style.cursor = override || "default";
@@ -745,6 +820,7 @@ export class CanvasOverlay {
     this.committed = [];
     this.canvas.width = 0;
     this.canvas.height = 0;
+    if (this.markupCanvas) this.markupCanvas.width = this.markupCanvas.height = 0;
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -766,6 +842,7 @@ export class CanvasOverlay {
       this.selected = null;
       this.redrawCommitted();
       this.emitRemoved(removed);
+      this.emitSelection(null);
     }
   };
 

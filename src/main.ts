@@ -39,10 +39,12 @@ import { fileNameOf, defaultMergedName } from "./merge-list";
 import { errorText, isPrintCancelled, describeLoadError } from "./print-errors";
 import { runPrintSession, failureReport, fileName } from "./print-session";
 import { getTranslations, applyTranslationsToDOM, plural, fill } from "./i18n";
+import { isMarkupTool, markSelection } from "./text-markup";
 import {
   defaultToolState,
   type Annotation,
   type CircleAnnotation,
+  type MarkupAnnotation,
   type FormFieldValue,
   type RectAnnotation,
   type TextAnnotation,
@@ -136,6 +138,7 @@ let pendingSignatureSize = signatureStampSize(0, 0);
 let pendingSignatureVector: SignatureVector | undefined;
 let editingTextAnn:  TextAnnotation | null = null;
 let editingShapeAnn: RectAnnotation | CircleAnnotation | null = null;
+let editingMarkupAnn: MarkupAnnotation | null = null;
 
 // ── Instances ─────────────────────────────────────────────────────────────────
 
@@ -300,8 +303,10 @@ async function syncView(): Promise<void> {
     // Tools and sheets were set up for the other document.
     editingTextAnn = null;
     editingShapeAnn = null;
+    editingMarkupAnn = null;
     toolbar.hideTextStyles();
     toolbar.hideShapeStyles();
+    if (!isMarkupTool(toolState.tool)) toolbar.hideMarkupStyles();
     Sheet.closeCurrent();
   }
   const split = !!model.split;
@@ -632,7 +637,8 @@ function wirePageOverlay(pv: PdfPageView, tab: DocTab): void {
     history.push(store.getAll());
     store.add(ann);
     setDirty(true, tab);
-    toolbar.clearActiveTool();
+    // A highlighter stays in hand: mark one passage after another.
+    if (ann.kind !== "markup") toolbar.clearActiveTool();
   });
 
   ov.onBeforeModify(() => history.push(store.getAll()));
@@ -658,6 +664,21 @@ function wirePageOverlay(pv: PdfPageView, tab: DocTab): void {
       toolbar.hideShapeStyles();
     } else if (ov.currentTool !== "text") {
       toolbar.hideTextStyles();
+    }
+  });
+
+  ov.onMarkupAnnotationSelected((ann: MarkupAnnotation | null) => {
+    editingMarkupAnn = ann;
+    if (ann) {
+      editingTextAnn = null;
+      editingShapeAnn = null;
+      toolbar.hideTextStyles();
+      toolbar.hideShapeStyles();
+      toolbar.showMarkupStyles(ann.style, ann.color, false);
+    } else if (isMarkupTool(toolState.tool)) {
+      toolbar.showMarkupStyles(toolState.tool, toolState.markupColors[toolState.tool]);
+    } else {
+      toolbar.hideMarkupStyles();
     }
   });
 
@@ -1919,15 +1940,25 @@ toolbar.on(async (e) => {
       for (const t of docs.values()) for (const pv of t.viewer.pageViews) pv.overlay.setTool(e.tool);
       editingTextAnn  = null;
       editingShapeAnn = null;
+      editingMarkupAnn = null;
       if (e.tool === "text") {
         toolbar.showTextStyles(toolState);
         toolbar.hideShapeStyles();
+        toolbar.hideMarkupStyles();
       } else if (e.tool === "rect" || e.tool === "circle") {
         toolbar.showShapeStyles(toolState);
         toolbar.hideTextStyles();
+        toolbar.hideMarkupStyles();
+      } else if (isMarkupTool(e.tool)) {
+        toolbar.hideTextStyles();
+        toolbar.hideShapeStyles();
+        toolbar.showMarkupStyles(e.tool, toolState.markupColors[e.tool]);
+        // Text selected before picking the tool is marked right away.
+        markCurrentSelection();
       } else {
         toolbar.hideTextStyles();
         toolbar.hideShapeStyles();
+        toolbar.hideMarkupStyles();
       }
       break;
 
@@ -1941,6 +1972,10 @@ toolbar.on(async (e) => {
       } else if (editingShapeAnn) {
         const pv = cur.viewer.pageViews.find(p => p.pageNum === editingShapeAnn!.page);
         pv?.overlay.applyShapeAnnotationStyle(editingShapeAnn, e.style.color, e.style.strokeWidth);
+        setDirty(true);
+      } else if (editingMarkupAnn) {
+        const pv = cur.viewer.pageViews.find(p => p.pageNum === editingMarkupAnn!.page);
+        pv?.overlay.applyMarkupAnnotationColor(editingMarkupAnn, toolState.markupColors[editingMarkupAnn.style]);
         setDirty(true);
       }
       break;
@@ -2244,6 +2279,18 @@ document.addEventListener("mousedown", (e: MouseEvent) => {
   if (!ctxMenu.contains(e.target as Node)) ctxMenu.classList.add("hidden");
 });
 
+// ── Text markup: a selection made with a markup tool is marked ────────────────
+
+/** Marks the text selected in the current document with the markup tool in hand. */
+function markCurrentSelection(): void {
+  const tool = toolState.tool;
+  if (!isMarkupTool(tool) || !cur.viewer.isLoaded()) return;
+  markSelection(getSelection(), cur.scrollEl, cur.viewer.pageViews, tool, toolState.markupColors[tool]);
+}
+// Once the mouse (or Shift with the arrows, in caret browsing) ends the selection.
+document.addEventListener("mouseup", () => { if (isMarkupTool(toolState.tool)) setTimeout(markCurrentSelection, 0); });
+document.addEventListener("keyup", (e) => { if (e.key === "Shift" && isMarkupTool(toolState.tool)) markCurrentSelection(); });
+
 // ── Escape / zoom keyboard shortcuts (window-level) ──────────────────────────
 
 window.addEventListener("keydown", async (e: KeyboardEvent) => {
@@ -2270,8 +2317,10 @@ window.addEventListener("keydown", async (e: KeyboardEvent) => {
     toolbar.clearActiveTool();
     editingTextAnn  = null;
     editingShapeAnn = null;
+    editingMarkupAnn = null;
     toolbar.hideTextStyles();
     toolbar.hideShapeStyles();
+    toolbar.hideMarkupStyles();
   } else if (!handled && Sheet.isAnyOpen()) {
     // Esc closes the open sheet even when focus is outside it (e.g. on the document).
     Sheet.closeCurrent(true);

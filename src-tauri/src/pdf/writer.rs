@@ -21,6 +21,18 @@ pub struct AnnotationMeta {
     pub annotations: Vec<Annotation>,
     /// Per-page annotation stream object IDs: page_num → [object_id, generation].
     pub stream_ids: HashMap<u32, [u32; 2]>,
+    /// The text markup annotations (/Highlight, /Underline, /StrikeOut) PDF
+    /// Rider saved, [object_id, generation]: replaced on the next save, hidden
+    /// in the display copy, redrawn by flattening (see `pdf::markup`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub annot_ids: Vec<[u32; 2]>,
+}
+
+impl AnnotationMeta {
+    /// `annot_ids` as object ids.
+    pub fn markup_ids(&self) -> std::collections::HashSet<ObjectId> {
+        self.annot_ids.iter().map(|a| (a[0], a[1] as u16)).collect()
+    }
 }
 
 /// Decode a PDF text string (bytes from a /T, /V, etc. entry) into a Rust String.
@@ -620,6 +632,8 @@ pub fn write_annotations_for_page(
                     xobjects.push((name, img_id));
                 }
             },
+            // Saved as PDF annotations, not drawn into the page (see `pdf::markup`).
+            Annotation::Markup(_) => {}
         }
     }
 
@@ -1374,6 +1388,7 @@ mod tests {
         let mut new_meta = AnnotationMeta {
             annotations: vec![ann],
             stream_ids: HashMap::from([(1, [sid2.0, sid2.1 as u32])]),
+            ..Default::default()
         };
         save_meta(&mut doc2, &new_meta).unwrap();
         doc2.save(&tmp).unwrap();

@@ -232,6 +232,9 @@ fn append(out: &mut Document, st: &mut MergeState, pages_id: ObjectId, mut doc: 
     for (page, [id, gen]) in meta.stream_ids {
         st.meta.stream_ids.insert(page + st.page_offset, [id + shift, gen]);
     }
+    for [id, gen] in meta.annot_ids {
+        st.meta.annot_ids.push([id + shift, gen]);
+    }
 
     if first {
         st.first_catalog = Some(catalog);
@@ -593,7 +596,7 @@ fn finish(out: &mut Document, st: MergeState, pages_id: ObjectId) -> Result<(), 
     if let Some(info) = st.info {
         out.trailer.set("Info", info);
     }
-    if !st.meta.annotations.is_empty() || !st.meta.stream_ids.is_empty() {
+    if !st.meta.annotations.is_empty() || !st.meta.stream_ids.is_empty() || !st.meta.annot_ids.is_empty() {
         writer::save_meta(out, &st.meta)?;
     }
     Ok(())
@@ -949,6 +952,7 @@ mod tests {
         let meta = AnnotationMeta {
             annotations: vec![rect_on(page)],
             stream_ids: HashMap::from([(page, [sid.0, sid.1 as u32])]),
+            ..Default::default()
         };
         writer::save_meta(doc, &meta).unwrap();
         sid
@@ -978,6 +982,28 @@ mod tests {
             let s = merged.get_object((*id, *gen as u16)).unwrap().as_stream().unwrap();
             assert_eq!(s.content, b"% burned");
         }
+    }
+
+    #[test]
+    fn carries_text_markup_over_with_its_annotation_ids() {
+        let dir = TempDir::new("markup");
+        let (a, _) = simple(A4, 0, &["A1"]);
+        let (mut b, b_pages) = simple(A5, 0, &["B1"]);
+        let annot = b.add_object(dictionary! { "Type" => "Annot", "Subtype" => "Highlight" });
+        b.get_object_mut(b_pages[0]).unwrap().as_dict_mut().unwrap().set("Annots", vec![Object::Reference(annot)]);
+        let meta = AnnotationMeta { annot_ids: vec![[annot.0, annot.1 as u32]], ..Default::default() };
+        writer::save_meta(&mut b, &meta).unwrap();
+        let (mut a, pa, pb) = (a, dir.path("a.pdf"), dir.path("b.pdf"));
+        save(&mut a, &pa);
+        save(&mut b, &pb);
+        let out = dir.path("merged.pdf");
+
+        merge_files(&[pa, pb], &out).unwrap();
+        let merged = Document::load(&out).unwrap();
+        let ids = writer::load_meta(&merged).annot_ids;
+        assert_eq!(ids.len(), 1);
+        let d = merged.get_dictionary((ids[0][0], ids[0][1] as u16)).unwrap();
+        assert_eq!(d.get(b"Subtype").unwrap().as_name().unwrap(), b"Highlight", "the id follows the renumbering");
     }
 
     /// Adds a one-item outline pointing at `page`.

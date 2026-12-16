@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::pdf::protect::{with_lock, with_lock_dir, Lock};
 use crate::pdf::{
     load::{load_document, load_incremental},
+    markup,
     models::Annotation,
     writer,
     writer::FormFieldValue,
@@ -52,7 +53,7 @@ pub fn save_annotated_pdf_plain(
         let prev_meta_empty = load_document(&input_path)
             .map(|d| {
                 let m = writer::load_meta(&d);
-                m.annotations.is_empty() && m.stream_ids.is_empty()
+                m.annotations.is_empty() && m.stream_ids.is_empty() && m.annot_ids.is_empty()
             })
             .unwrap_or(true);
         if prev_meta_empty {
@@ -142,8 +143,34 @@ pub fn save_annotated_pdf_plain(
         }
     }
 
+    // Text markup: standard PDF annotations, replaced on every save (the
+    // ones of other readers stay).
+    let old_markup = meta.markup_ids();
+    if !old_markup.is_empty() {
+        for &page_id in pages.values() {
+            if markup::page_holds_any(inc.get_prev_documents(), page_id, &old_markup) {
+                inc.opt_clone_object_to_new_document(page_id).map_err(|e| e.to_string())?;
+                inline_page_annots(&mut inc, page_id)?;
+                markup::remove_annotations(&mut inc.new_document, page_id, &old_markup)?;
+            }
+        }
+    }
+    let mut annot_ids = Vec::new();
+    for ann in &annotations {
+        let Annotation::Markup(m) = ann else { continue };
+        let page_id = pages
+            .get(&m.page)
+            .copied()
+            .ok_or_else(|| format!("page {} not found in document", m.page))?;
+        inc.opt_clone_object_to_new_document(page_id).map_err(|e| e.to_string())?;
+        inline_page_annots(&mut inc, page_id)?;
+        let id = markup::add_markup_annotation(&mut inc.new_document, page_id, m)?;
+        annot_ids.push([id.0, id.1 as u32]);
+    }
+
     meta.annotations = annotations;
     meta.stream_ids = new_stream_ids;
+    meta.annot_ids = annot_ids;
 
     // Catalog must live in new_document for save_meta (CCAnnot) and
     // write_form_fields (AcroForm) to mutate it.
@@ -324,6 +351,32 @@ fn inline_page_resources(
     Ok(())
 }
 
+/// Makes the page's /Annots (page already cloned into `new_document`) an
+/// inline array there, when it is a reference: the markup helpers edit it in
+/// place, and the original array stays as it was for the earlier revision.
+fn inline_page_annots(inc: &mut IncrementalDocument, page_id: ObjectId) -> Result<(), String> {
+    let annots_ref = match inc.new_document.get_object(page_id).and_then(Object::as_dict) {
+        Ok(d) => match d.get(b"Annots") {
+            Ok(Object::Reference(id)) => *id,
+            _ => return Ok(()),
+        },
+        Err(e) => return Err(e.to_string()),
+    };
+    let arr = inc
+        .new_document
+        .get_object(annots_ref)
+        .or_else(|_| inc.get_prev_documents().get_object(annots_ref))
+        .and_then(Object::as_array)
+        .cloned()
+        .unwrap_or_default();
+    inc.new_document
+        .get_object_mut(page_id)
+        .and_then(Object::as_dict_mut)
+        .map_err(|e| e.to_string())?
+        .set("Annots", Object::Array(arr));
+    Ok(())
+}
+
 /// Pre-clone every `/AcroForm` field dict so `write_form_fields` can `get_object_mut`
 /// freely on `inc.new_document` without crossing back into `prev_documents`.
 fn clone_acroform_tree(inc: &mut IncrementalDocument, cat_id: ObjectId) -> lopdf::Result<()> {
@@ -374,8 +427,9 @@ fn clone_acroform_tree(inc: &mut IncrementalDocument, cat_id: ObjectId) -> lopdf
     Ok(())
 }
 
-/// Creates a copy of the PDF with annotation content streams emptied
-/// (the CCAnnot metadata is preserved). Returns true if any streams were cleared.
+/// Creates a copy of the PDF with annotation content streams emptied and
+/// PDF Rider's text markup annotations taken off the pages (the CCAnnot
+/// metadata is preserved). Returns true if any streams were cleared.
 /// Used to produce a "display" PDF that pdf.js can render without showing
 /// burned annotation content — the overlay draws all annotations from memory.
 #[tauri::command]
@@ -384,7 +438,10 @@ pub fn strip_annotation_streams(
     output_path: String,
 ) -> Result<bool, String> {
     let meta_empty = load_document(&input_path)
-        .map(|d| writer::load_meta(&d).stream_ids.is_empty())
+        .map(|d| {
+            let m = writer::load_meta(&d);
+            m.stream_ids.is_empty() && m.annot_ids.is_empty()
+        })
         .unwrap_or(true);
     if meta_empty {
         // No burn streams to clear; just copy bytes verbatim and avoid lopdf's
@@ -401,6 +458,18 @@ pub fn strip_annotation_streams(
             .map_err(|e| e.to_string())?;
         if let Ok(Object::Stream(s)) = inc.new_document.get_object_mut(sid) {
             s.set_plain_content(vec![]);
+        }
+    }
+    // Text markup: drawn by the overlay too (other readers' stay for pdf.js).
+    let ids = meta.markup_ids();
+    if !ids.is_empty() {
+        let pages: Vec<ObjectId> = inc.get_prev_documents().get_pages().values().copied().collect();
+        for page_id in pages {
+            if markup::page_holds_any(inc.get_prev_documents(), page_id, &ids) {
+                inc.opt_clone_object_to_new_document(page_id).map_err(|e| e.to_string())?;
+                inline_page_annots(&mut inc, page_id)?;
+                markup::remove_annotations(&mut inc.new_document, page_id, &ids)?;
+            }
         }
     }
     inc.save(&output_path).map_err(|e| e.to_string())?;
@@ -720,6 +789,140 @@ h2 { font-size: 18px; }</style>
         assert!(writer::load_meta(&flat).annotations.is_empty(), "nothing left to edit");
         let _ = std::fs::remove_file(&input);
         let _ = std::fs::remove_file(&output);
+    }
+
+    fn highlight_on(page: u32, style: crate::pdf::models::MarkupStyle) -> Annotation {
+        use crate::pdf::models::{MarkupAnnotation, RgbColor};
+        Annotation::Markup(MarkupAnnotation {
+            page, x: 100.0, y: 700.0, width: 200.0, height: 14.0,
+            color: RgbColor { r: 255, g: 204, b: 0 }, style,
+            quads: vec![[100.0, 714.0, 300.0, 714.0, 100.0, 700.0, 300.0, 700.0]],
+        })
+    }
+
+    /// The subtypes of the annotations on page `n`, in order.
+    fn annot_subtypes(path: &std::path::Path, n: u32) -> Vec<String> {
+        let doc = Document::load(path).unwrap();
+        let page = doc.get_dictionary(*doc.get_pages().get(&n).unwrap()).unwrap();
+        let Ok(annots) = page.get(b"Annots") else { return vec![] };
+        annots.as_array().unwrap().iter()
+            .map(|o| doc.get_dictionary(o.as_reference().unwrap()).unwrap())
+            .map(|d| String::from_utf8_lossy(d.get(b"Subtype").unwrap().as_name().unwrap()).into_owned())
+            .collect()
+    }
+
+    /// A two-page file whose first page holds a highlight made by another reader.
+    fn with_foreign_highlight(tag: &str) -> std::path::PathBuf {
+        let (mut doc, pages) = build_nested_pdf(2, 1);
+        let ap = doc.add_object(lopdf::Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 50.into(), 10.into()] },
+            b"0 0 1 rg 0 0 50 10 re f".to_vec(),
+        ));
+        let foreign = doc.add_object(dictionary! {
+            "Type" => "Annot", "Subtype" => "Highlight",
+            "Rect" => vec![10.into(), 10.into(), 60.into(), 20.into()],
+            "QuadPoints" => vec![10.into(), 20.into(), 60.into(), 20.into(), 10.into(), 10.into(), 60.into(), 10.into()],
+            "AP" => dictionary! { "N" => ap },
+        });
+        doc.get_object_mut(pages[0]).unwrap().as_dict_mut().unwrap().set("Annots", vec![Object::Reference(foreign)]);
+        let path = std::env::temp_dir().join(format!("pdf-rider-test-{tag}-foreign.pdf"));
+        doc.save(&path).unwrap();
+        path
+    }
+
+    fn tmp(tag: &str) -> (std::path::PathBuf, String) {
+        let p = std::env::temp_dir().join(format!("pdf-rider-test-{tag}.pdf"));
+        let s = p.to_string_lossy().into_owned();
+        (p, s)
+    }
+
+    #[test]
+    fn text_markup_is_saved_as_standard_annotations_and_reopens_editable() {
+        use crate::pdf::models::MarkupStyle;
+        let input = with_foreign_highlight("markup-save");
+        let (out, out_s) = tmp("markup-save-out");
+        let anns = vec![highlight_on(1, MarkupStyle::Highlight), highlight_on(2, MarkupStyle::Strikeout)];
+        save_annotated_pdf_plain(input.to_string_lossy().into_owned(), out_s.clone(), anns, 0, vec![]).unwrap();
+
+        assert_eq!(annot_subtypes(&out, 1), ["Highlight", "Highlight"], "another reader's highlight, then ours");
+        assert_eq!(annot_subtypes(&out, 2), ["StrikeOut"]);
+        let saved = Document::load(&out).unwrap();
+        assert_eq!(writer::load_meta(&saved).annot_ids.len(), 2);
+        let back = read_annotations(out_s).unwrap();
+        assert!(matches!(&back[..], [Annotation::Markup(a), Annotation::Markup(b)]
+            if a.style == MarkupStyle::Highlight && b.style == MarkupStyle::Strikeout && a.quads.len() == 1),
+            "editable again on reopening: {back:?}");
+        let _ = std::fs::remove_file(&input);
+        let _ = std::fs::remove_file(&out);
+    }
+
+    #[test]
+    fn saving_again_replaces_text_markup_and_keeps_other_readers_annotations() {
+        use crate::pdf::models::MarkupStyle;
+        let input = with_foreign_highlight("markup-resave");
+        let (first, first_s) = tmp("markup-resave-1");
+        let (second, second_s) = tmp("markup-resave-2");
+        let (third, third_s) = tmp("markup-resave-3");
+        save_annotated_pdf_plain(input.to_string_lossy().into_owned(), first_s.clone(), vec![highlight_on(1, MarkupStyle::Highlight)], 0, vec![]).unwrap();
+        // Recoloured into an underline, then everything deleted.
+        save_annotated_pdf_plain(first_s, second_s.clone(), vec![highlight_on(1, MarkupStyle::Underline)], 0, vec![]).unwrap();
+        assert_eq!(annot_subtypes(&second, 1), ["Highlight", "Underline"], "replaced, not added");
+        save_annotated_pdf_plain(second_s, third_s, vec![], 0, vec![]).unwrap();
+        assert_eq!(annot_subtypes(&third, 1), ["Highlight"], "only the other reader's highlight stays");
+        assert!(writer::load_meta(&Document::load(&third).unwrap()).annot_ids.is_empty());
+        for p in [input, first, second, third] { let _ = std::fs::remove_file(p); }
+    }
+
+    #[test]
+    fn the_display_copy_hides_pdf_riders_text_markup_only() {
+        use crate::pdf::models::MarkupStyle;
+        let input = with_foreign_highlight("markup-display");
+        let (saved, saved_s) = tmp("markup-display-saved");
+        let (display, display_s) = tmp("markup-display-copy");
+        save_annotated_pdf_plain(input.to_string_lossy().into_owned(), saved_s.clone(), vec![highlight_on(1, MarkupStyle::Highlight)], 0, vec![]).unwrap();
+        assert!(strip_annotation_streams(saved_s, display_s).unwrap());
+        assert_eq!(annot_subtypes(&display, 1), ["Highlight"], "the overlay draws ours; the other one is pdf.js's");
+        let d = Document::load(&display).unwrap();
+        let page = d.get_dictionary(*d.get_pages().get(&1).unwrap()).unwrap();
+        let foreign = page.get(b"Annots").unwrap().as_array().unwrap()[0].as_reference().unwrap();
+        assert!(d.get_dictionary(foreign).unwrap().has(b"AP"), "it is the foreign one");
+        for p in [input, saved, display] { let _ = std::fs::remove_file(p); }
+    }
+
+    #[test]
+    fn flattening_draws_the_current_text_markup_once() {
+        use crate::pdf::models::MarkupStyle;
+        let input = with_foreign_highlight("markup-flatten");
+        let (saved, saved_s) = tmp("markup-flatten-saved");
+        let (flat, flat_s) = tmp("markup-flatten-out");
+        save_annotated_pdf_plain(input.to_string_lossy().into_owned(), saved_s.clone(), vec![highlight_on(1, MarkupStyle::Highlight)], 0, vec![]).unwrap();
+        // Since the save, the highlight became an underline.
+        flatten_pdf_plain(saved_s, flat_s, vec![highlight_on(1, MarkupStyle::Underline)], 0, vec![]).unwrap();
+
+        assert!(annot_subtypes(&flat, 1).is_empty(), "nothing left as an annotation");
+        let d = Document::load(&flat).unwrap();
+        let content = String::from_utf8_lossy(&d.get_page_content(*d.get_pages().get(&1).unwrap()).unwrap()).into_owned();
+        assert!(content.contains(" l S"), "the underline is drawn: {content}");
+        assert!(!content.contains("PRMultiply gs"), "the old highlight is not: {content}");
+        assert!(content.contains("PRFlat"), "the other reader's highlight is drawn from its appearance: {content}");
+        for p in [input, saved, flat] { let _ = std::fs::remove_file(p); }
+    }
+
+    /// e2e/markup.sh: saves and flattens the document marked on screen
+    /// (MARKUP_DIR: markup-source.pdf, markup.json) with the writer the app
+    /// uses, for the browser to check. Ignored: it only runs when asked for.
+    #[test]
+    #[ignore]
+    fn write_markup_fixtures() {
+        let Ok(dir) = std::env::var("MARKUP_DIR") else { return };
+        let dir = std::path::PathBuf::from(dir);
+        let anns: Vec<Annotation> = serde_json::from_str(&std::fs::read_to_string(dir.join("markup.json")).unwrap()).unwrap();
+        assert!(anns.iter().all(|a| matches!(a, Annotation::Markup(_))) && !anns.is_empty());
+        let src = dir.join("markup-source.pdf").to_string_lossy().into_owned();
+        let saved = dir.join("markup-saved.pdf").to_string_lossy().into_owned();
+        let flat = dir.join("markup-flat.pdf").to_string_lossy().into_owned();
+        save_annotated_pdf_plain(src, saved.clone(), anns.clone(), 0, vec![]).unwrap();
+        flatten_pdf_plain(saved, flat, anns, 0, vec![]).unwrap();
     }
 
     /// A one-page file saved by PDF Rider with a vector signature.

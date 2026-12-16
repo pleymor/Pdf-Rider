@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // End-to-end check that the annotation toolbar (the context bar in annotate
-// mode: tools, colours, text and shape styles, Undo, Done, Save) stays usable
+// mode: tools, colours, text, shape and markup styles, Undo, Done, Save) stays usable
 // in a narrow window (see e2e/annot-toolbar-harness.ts).
 //
 // For each window width (physical pixels) and display scale, language and
@@ -30,7 +30,7 @@ const base = server.resolvedUrls.local[0];
 const WIDTHS = [1600, 1280, 1024, 800, 640];
 const SCALES = [1, 1.25, 1.5];
 const LANGS = ["en", "fr", "de", "ru"];
-const STATES = ["select", "shape", "text"];
+const STATES = ["select", "shape", "text", "markup"];
 const shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 
