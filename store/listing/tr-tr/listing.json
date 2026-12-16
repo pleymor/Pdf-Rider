@@ -28,6 +28,8 @@
     "",
     "Parolalar: parola korumalı bir PDF parolasını uygulamada sorar, sonra diğerleri gibi açılır; ondan kaydettikleriniz parolayı korur. Dosya › Parolayı kaldır parolasız bir kopya, Dosya › Parolayla koru ise AES-256 ile şifrelenmiş bir kopya kaydeder. Parola hiçbir zaman saklanmaz.",
     "",
+    "Resimler ve çizgi romanlar: JPEG, PNG, GIF, BMP, WebP ve TIFF resimleri ile CBZ çizgi romanlar bir PDF gibi sekmede açılır; okuma sırasına göre her resim bir sayfadır; okuyun, yakınlaştırın, yan yana gösterin, sunun veya yazdırın. Yalnızca okumak için açılırlar: not eklemek veya imzalamak için PDF olarak kaydedin. EPUB, MOBI ve CBR dosyaları henüz açılmıyor.",
+    "",
     "Yazdırma: önizleme, her kâğıdı yazıcının gerçek kenar boşluklarıyla, tam çıkacağı haliyle ve tek tek gösterir (Sayfa 1 / 5). Notlar, imzalar ve doldurulmuş form alanları da yazdırılır. Her kâğıt kendi sayfasının yönünü otomatik olarak alır; Sayfaya sığdır veya Gerçek boyut. Dosya Gezgini’nde bir veya birkaç PDF seçin, sağ tıklayıp Yazdır’ı seçin (PDF Rider varsayılan PDF uygulamasıyken).",
     "",
     "Sunum: PDF’yi ilk veya geçerli sayfadan başlayarak, siyah ya da beyaz arka planda, elle veya kendiliğinden ilerleyen tam ekran bir slayt gösterisi olarak sunun.",
