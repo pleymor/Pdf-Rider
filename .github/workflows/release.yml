@@ -121,4 +121,5 @@ jobs:
         shell: pwsh
         env:
           CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/chocolatey/choco-pack.ps1 -Version "${{ steps.version.outputs.version }}" -OutputDirectory "$env:RUNNER_TEMP\choco" -Push

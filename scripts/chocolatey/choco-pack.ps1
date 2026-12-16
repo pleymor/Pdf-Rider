@@ -42,7 +42,9 @@ $oldHash = [regex]::Match((Get-Content $verification -Raw), 'SHA256: ([0-9A-F]{6
 if (-not $oldHash) { throw 'No "SHA256: <hash>" line in VERIFICATION.txt' }
 
 $asset = "pdf-rider-portable-$Version-win-x64.exe"
-$release = Invoke-RestMethod "https://api.github.com/repos/$Repository/releases/tags/v$Version"
+# Authenticated when GITHUB_TOKEN is set: a shared runner IP soon runs out of anonymous requests
+$headers = if ($env:GITHUB_TOKEN) { @{ Authorization = "Bearer $env:GITHUB_TOKEN" } } else { @{} }
+$release = Invoke-RestMethod "https://api.github.com/repos/$Repository/releases/tags/v$Version" -Headers $headers
 $entry = $release.assets | Where-Object name -eq $asset
 if (-not $entry) { throw "The release v$Version has no $asset" }
 $exe = Join-Path $stage 'tools\pdf-rider.exe'

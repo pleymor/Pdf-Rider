@@ -31,6 +31,7 @@ env:
 jobs:
   scoop:
     runs-on: windows-latest
+    timeout-minutes: 20
     env:
       SCOOP_GH_TOKEN: ${{ github.token }}
     steps:
@@ -54,9 +55,11 @@ jobs:
           Set-Content "$env:RUNNER_TEMP\bucket\Scoop-Bucket.Tests.ps1" ". `"$env:SCOOP_HOME\test\Import-Bucket-Tests.ps1`"`r`n" -NoNewline
           $config = New-PesterConfiguration
           $config.Run.Path = "$env:RUNNER_TEMP\bucket\Scoop-Bucket.Tests.ps1"
-          $config.Run.Exit = $true
+          $config.Run.PassThru = $true
           $config.Output.Verbosity = 'Detailed'
-          Push-Location "$env:RUNNER_TEMP\bucket"; Invoke-Pester -Configuration $config; Pop-Location
+          Push-Location "$env:RUNNER_TEMP\bucket"; $result = Invoke-Pester -Configuration $config; Pop-Location
+          if ($result.FailedCount -ne 0) { throw "Scoop's bucket tests: $($result.FailedCount) failed" }
+          # Informational: the version of the latest GitHub release, and whether the manifest is behind
           & "$env:SCOOP_HOME\bin\checkver.ps1" -App pdf-rider -Dir packaging\scoop
 
       - name: Install 1.0.1, update to the manifest's version, uninstall
@@ -81,7 +84,7 @@ jobs:
           # The shim starts the app (WebView2 is on the runner) and does not wait for it
           Start-Process pdf-rider
           Start-Sleep 8
-          Assert ($null -ne (Get-Process pdf-rider -ErrorAction SilentlyContinue | Where-Object Path -like "$app\*")) 'the app runs'
+          Assert ($null -ne (Get-Process pdf-rider -ErrorAction SilentlyContinue | Where-Object Path -like "$app\current\*")) 'the app runs from current\ (the path it registers)'
           Get-Process pdf-rider -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep 2
 
@@ -106,11 +109,14 @@ jobs:
 
   chocolatey:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
       - name: Build the package of the template's version
         shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           $version = ([xml](Get-Content packaging\chocolatey\pdf-rider\pdf-rider.nuspec -Raw)).package.metadata.version
           ./scripts/chocolatey/choco-pack.ps1 -Version $version -OutputDirectory "$env:RUNNER_TEMP\choco"
