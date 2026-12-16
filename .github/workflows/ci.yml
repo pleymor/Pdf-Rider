@@ -133,3 +133,6 @@ jobs:
 
       - name: Clean up the scan
         run: npm run e2e:clean
+
+      - name: Sign with a certificate (sheet, signatures bar, signature box)
+        run: npm run e2e:certsign

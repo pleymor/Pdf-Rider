@@ -42,6 +42,13 @@
             <button type="button" id="ocr-bar-close" class="ib" title="Hide" aria-label="Hide" data-i18n-title="ocrBarDismiss" data-i18n-aria="ocrBarDismiss"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
           </span>
         </div>
+        <!-- The signatures of the document in front (src/cert-sign.ts), checked offline. -->
+        <div id="sig-bar" class="sigbar" hidden>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 2.5 3.5v4c0 3.2 2.3 5.9 5.5 7 3.2-1.1 5.5-3.8 5.5-7v-4L8 1.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="m5.5 8 1.8 1.8 3.2-3.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="sig-bar-text" class="sigbar-text" role="status"></span>
+          <button type="button" id="sig-bar-details" class="btn ghost" aria-expanded="false" aria-controls="sig-bar-list" data-i18n="sigDetails">Details</button>
+          <ul id="sig-bar-list" class="sigbar-list" hidden></ul>
+        </div>
         <div id="viewer-area" class="viewer-area">
           <h1 id="doc-heading" class="sr-only"></h1>
           <!-- One scroller per tab (src/doc-tab.ts); two side by side in split view. -->
@@ -220,6 +227,45 @@
         <footer class="sheet-foot">
           <button type="button" id="protect-cancel-btn" class="btn" data-i18n="passwordCancel">Cancel</button>
           <button type="submit" id="protect-ok" class="btn brand" form="protect-form"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="3" y="7" width="10" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span data-i18n="protectRun">Protect and save as…</span></button>
+        </footer>
+      </div>
+
+      <!-- Sign with a certificate (src/cert-sign.ts): from Windows' store or a .pfx file. The file's password is never kept. -->
+      <div id="certsign-dialog" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="certsign-title" aria-describedby="certsign-lede">
+        <header class="sheet-head">
+          <h2 id="certsign-title" data-i18n="certTitle">Sign with a certificate</h2>
+          <button type="button" id="certsign-close-btn" class="ib sheet-close" title="Cancel" aria-label="Cancel" data-i18n-title="certCancel" data-i18n-aria="certCancel"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </header>
+        <p id="certsign-lede" class="sheet-lede" data-i18n="certLede">A certificate signature shows who signed, and lets anyone who opens the PDF check that it has not changed since. It is saved as a new file. Nothing leaves this PC.</p>
+        <form id="certsign-form" class="sheet-body" novalidate>
+          <h3 id="certsign-source-label" class="field-label" data-i18n="certSourceLabel">Certificate</h3>
+          <div class="seg full" role="radiogroup" aria-labelledby="certsign-source-label">
+            <label class="seg-opt"><input type="radio" name="certsign-source" value="store" checked /><span data-i18n="certSourceStore">On this PC</span></label>
+            <label class="seg-opt"><input type="radio" name="certsign-source" value="file" /><span data-i18n="certSourceFile">From a file</span></label>
+          </div>
+          <div id="certsign-store">
+            <p id="certsign-store-hint" class="note" data-i18n="certStoreHint">The certificates installed in Windows, those of a smart card or an ID card in its reader included.</p>
+            <p id="certsign-store-status" class="note" role="status"></p>
+            <div id="certsign-list" class="certsign-list" role="radiogroup" aria-labelledby="certsign-list-label" aria-describedby="certsign-store-hint">
+              <span id="certsign-list-label" class="sr-only" data-i18n="certListLabel">Certificates that can sign</span>
+            </div>
+            <button type="button" id="certsign-refresh" class="btn ghost" data-i18n="certRefresh">Refresh</button>
+          </div>
+          <div id="certsign-file" hidden>
+            <button type="button" id="certsign-file-btn" class="btn" data-i18n="certFileChoose">Choose a .pfx or .p12 file…</button>
+            <p id="certsign-file-name" class="note" data-i18n="certFileNone">No file chosen.</p>
+            <label class="field-label" for="certsign-password" data-i18n="certFilePassword">Password of the file</label>
+            <input type="password" id="certsign-password" class="field-input wide-input" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="certsign-error" aria-invalid="false" />
+            <label class="check"><input type="checkbox" id="certsign-show" /><span data-i18n="certFileShow">Show password</span></label>
+          </div>
+          <label class="check"><input type="checkbox" id="certsign-visible" checked aria-describedby="certsign-visible-hint" /><span data-i18n="certVisible">Show the signature on the page</span></label>
+          <p id="certsign-visible-hint" class="note" data-i18n="certVisibleHint">Without it, the signature is invisible on the page: PDF readers still show it and check it.</p>
+          <label class="check" id="certsign-drawn-row"><input type="checkbox" id="certsign-drawn" /><span data-i18n="certIncludeDrawn">Include my drawn signature</span></label>
+          <p id="certsign-error" class="note error" role="alert" hidden></p>
+        </form>
+        <footer class="sheet-foot">
+          <button type="button" id="certsign-cancel-btn" class="btn" data-i18n="certCancel">Cancel</button>
+          <button type="submit" id="certsign-ok" class="btn brand" form="certsign-form"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 2.5 3.5v4c0 3.2 2.3 5.9 5.5 7 3.2-1.1 5.5-3.8 5.5-7v-4L8 1.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span data-i18n="certRun">Sign and save as…</span></button>
         </footer>
       </div>
 

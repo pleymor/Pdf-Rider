@@ -64,6 +64,7 @@ pub fn run() {
             commands::compress::compress_pdf,
             commands::dialog::open_pdf_dialog,
             commands::dialog::open_pdfs_dialog,
+            commands::dialog::open_pfx_dialog,
             commands::dialog::save_pdf_dialog,
             commands::dialog::pick_directory_dialog,
             commands::ocr::ocr_languages,

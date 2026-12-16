@@ -17,6 +17,7 @@ export type ToolbarEvent =
   | { type: "flatten" }
   | { type: "add-password" }
   | { type: "remove-password" }
+  | { type: "cert-sign" }
   | { type: "compress" }
   | { type: "ocr" }
   | { type: "clean-scan" }
@@ -75,6 +76,7 @@ export const MENUS: readonly MenuDef[] = [
       { label: "menuFlatten", event: { type: "flatten" }, requiresDoc: true },
       { label: "menuAddPassword", event: { type: "add-password" }, requiresDoc: true },
       { label: "menuRemovePassword", event: { type: "remove-password" }, requiresDoc: true, requiresProtected: true },
+      { label: "menuCertSign", event: { type: "cert-sign" }, requiresDoc: true },
       { label: "btnCompress", shortcut: "Ctrl+Shift+E", event: { type: "compress" }, icon: ICON_FEAT_COMPRESS, requiresDoc: true },
       { label: "menuMerge", event: { type: "merge" }, icon: ICON_FEAT_MERGE },
       null,

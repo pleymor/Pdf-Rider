@@ -56,6 +56,8 @@ export class DocTab {
   dirty = false;
   /** A signature was placed since the last save: the next save is a signed document (Store rating, #41). */
   signedSinceSave = false;
+  /** Its certificate signatures, checked when it opened (src/cert-sign.ts); null: not checked yet. */
+  signatures: import("./tauri-bridge").SignatureCheck[] | null = null;
   fitMode: FitMode = "none";
   /** View to reopen the document at after it was unloaded (or adopted). */
   view: ViewState = { scale: CSS_UNITS, rotation: 0, page: 1 };

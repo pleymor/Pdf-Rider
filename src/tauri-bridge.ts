@@ -447,3 +447,69 @@ export async function discardUnlocked(tab: string, keep: string[] = []): Promise
 export async function removeUnlocked(path: string): Promise<void> {
   return invoke<void>("remove_unlocked", { path });
 }
+
+// ── Certificate signatures (src-tauri/src/commands/certsign.rs) ──────────────
+
+/** A certificate that can sign. */
+export interface CertificateInfo {
+  /** SHA-1 thumbprint (hexadecimal): how Windows finds it again. */
+  id: string;
+  name: string;
+  issuer: string;
+  /** Valid until (YYYY-MM-DD). */
+  notAfter: string;
+}
+
+/** Where the certificate to sign with is: the user's Windows store, or a .pfx/.p12 file and its password. */
+export type CertSource = { kind: "store"; id: string } | { kind: "pfx"; path: string; password: string };
+
+/** What checking a signature of a file found (offline). */
+export interface SignatureCheck {
+  field: string;
+  signer: string | null;
+  issuer: string | null;
+  /** The signing time it claims, a PDF date (D:YYYYMMDDHHmmSS+HH'mm'). */
+  time: string | null;
+  /** The bytes it covers are those signed, with that certificate. */
+  intact: boolean;
+  /** Nothing was added to the file after it. */
+  coversWholeFile: boolean;
+  /** The signer's certificate leads to a root this PC trusts. */
+  trusted: boolean;
+}
+
+export interface CertSignRequest {
+  sourcePath: string;
+  displayPath: string;
+  outputPath: string;
+  edits: { annotations: Annotation[]; rotationDelta: number; formFields: FormFieldValue[] } | null;
+  lock: Lock | null;
+  /** The box the signature shows in (a placed signature, its image the appearance); null: invisible. */
+  visible: Annotation | null;
+  signingTime: string;
+}
+
+/** The certificates of the user's personal store (smart cards included) that can sign. */
+export async function signingCertificates(): Promise<CertificateInfo[]> {
+  return invoke<CertificateInfo[]>("signing_certificates");
+}
+
+/** Opens a file-picker dialog for a .pfx/.p12 file. */
+export async function openPfxDialog(): Promise<string | null> {
+  return invoke<string | null>("open_pfx_dialog");
+}
+
+/** The certificate of a .pfx/.p12 file. Rejects with WRONG_PASSWORD, NOT_A_PFX or NO_SIGNING_CERTIFICATE. */
+export async function pfxCertificate(path: string, password: string): Promise<CertificateInfo> {
+  return invoke<CertificateInfo>("pfx_certificate", { path, password });
+}
+
+/** Signs the document into `request.outputPath`; returns the signer's name. */
+export async function signWithCertificate(request: CertSignRequest, certificate: CertSource): Promise<string> {
+  return invoke<string>("sign_with_certificate", { request, certificate });
+}
+
+/** The signatures of `filePath` (with its password when protected), checked. */
+export async function pdfSignatures(filePath: string, password: string | null = null): Promise<SignatureCheck[]> {
+  return invoke<SignatureCheck[]>("pdf_signatures", { filePath, password });
+}
