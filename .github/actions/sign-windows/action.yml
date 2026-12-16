@@ -97,6 +97,8 @@ runs:
         path: ${{ runner.temp }}/signpath-${{ inputs.name }}/unsigned
         if-no-files-found: error
         retention-days: 7
+        # A re-run of the release uploads the same name again
+        overwrite: true
 
     - name: Sign with SignPath
       if: steps.check.outputs.enabled == 'true'
