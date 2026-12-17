@@ -1684,7 +1684,8 @@ scanSheet.onChangeLanguage(() => void openSettings());
 pageManagerModal.onConfirm(async (operations) => {
   const tab = cur;
   if (!tab.filePath) return;
-  const hasChanges = operations.some(op => op.delete || op.rotation !== 0);
+  // The operations come in the pages' new order.
+  const hasChanges = operations.some((op, i) => op.delete || op.rotation !== 0 || op.page !== i + 1);
   if (!hasChanges) return;
   try {
     const { store, formValues, viewer } = tab;
@@ -2267,6 +2268,8 @@ document.addEventListener("keydown", async (e) => {
   const typing = isTyping(document.activeElement);
   const action = typing ? globalShortcutFor(e) : shortcutFor(e);
   if (!action) return;
+  // In Manage pages, Ctrl+Z and Ctrl+Y undo and redo its pending changes, not the annotations.
+  if ((action === "undo" || action === "redo") && pageManagerModal.isOpen()) return;
   // Page keys only act (and only swallow the key) with a document open.
   if ((action === "page-next" || action === "page-prev") && !cur.viewer.isLoaded()) return;
   // Tab keys only act with a document open (Ctrl+Tab moves the focus otherwise).

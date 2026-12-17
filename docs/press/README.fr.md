@@ -36,7 +36,7 @@ PDF Rider est un lecteur PDF gratuit et open source pour Windows. En plus de lir
 
 On attend peu de choses d'une application PDF : lire le document, remplir un formulaire, le signer, parfois fusionner deux fichiers ou en alléger un pour l'envoyer par e-mail. Les lecteurs gratuits réservent souvent une partie de ces outils, comme la reconnaissance de texte, la fusion ou la compression, à un abonnement payant, et les outils en ligne demandent d'envoyer ses documents sur le serveur de quelqu'un d'autre.
 
-PDF Rider fait tout cela sur votre PC, gratuitement. C'est une petite application Windows (un installateur de 3 Mo, un exécutable portable de 6,7 Mo, ou le Microsoft Store) qui ouvre chaque PDF dans un onglet d'une même fenêtre, affiche deux documents côte à côte et range ses outils dans une barre à côté de la page. On peut y ajouter du texte, des rectangles et des cercles qui restent modifiables, dessiner sa signature à la plume calligraphique, remplir les champs d'un formulaire, fusionner et diviser des fichiers, compresser avec trois réglages, faire pivoter ou supprimer des pages, imprimer avec un vrai aperçu, ou présenter un PDF en diaporama plein écran.
+PDF Rider fait tout cela sur votre PC, gratuitement. C'est une petite application Windows (un installateur de 3 Mo, un exécutable portable de 6,7 Mo, ou le Microsoft Store) qui ouvre chaque PDF dans un onglet d'une même fenêtre, affiche deux documents côte à côte et range ses outils dans une barre à côté de la page. On peut y ajouter du texte, des rectangles et des cercles qui restent modifiables, dessiner sa signature à la plume calligraphique, remplir les champs d'un formulaire, fusionner et diviser des fichiers, compresser avec trois réglages, réorganiser, faire pivoter ou supprimer des pages, imprimer avec un vrai aperçu, ou présenter un PDF en diaporama plein écran.
 
 Les documents scannés sont particulièrement soignés. Un PDF scanné s'ouvre avec une proposition de reconnaître son texte ; le moteur d'OCR de Windows lit les pages sur place, et le texte devient sélectionnable et copiable, puis est enregistré dans le PDF. *Nettoyer le scan* redresse les pages, blanchit le papier jauni, retire les poussières et les bords sombres, en gardant la mise en page, les tampons et les signatures, dans un nouveau fichier à côté de l'original.
 
@@ -69,7 +69,7 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 - Fusion de PDF par glisser-déposer sur la fenêtre ; le texte reste du texte, signets, champs de formulaire et liens sont conservés
 - Division : une page par fichier, toutes les N pages, ou par plages
 - Compression en trois réglages (Écran, E-book, Impression) dans une copie ; l'original est conservé
-- Rotation et suppression de pages
+- Réorganisation des pages par glisser-déposer (ou au clavier), rotation et suppression ; annotations, liens et signets suivent leurs pages
 - PDF protégés par mot de passe : le mot de passe est demandé dans l'application et conservé sur tout ce qui est enregistré depuis le document ; le supprimer, ou protéger une copie en AES-256
 - Création d'un PDF à partir d'images (JPEG, PNG, TIFF multipage, BMP, GIF, WebP) à leur taille ou sur des pages A4 ou Letter ; export des pages en images PNG ou JPEG de 96 à 600 ppp, avec ou sans les annotations
 
