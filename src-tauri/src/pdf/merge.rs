@@ -58,12 +58,16 @@ pub fn merge_files(input_paths: &[String], output_path: &str) -> Result<u32, Str
         .collect::<Result<Vec<_>, _>>()?;
     let mut merged = merge_documents(inputs)?;
     let page_count = merged.get_pages().len() as u32;
+    write_document(&mut merged, output_path)?;
+    Ok(page_count)
+}
 
-    // Write next to the target, then move it into place, so a failure never
-    // leaves a half-written file — or a truncated input when the user saves
-    // over one of the files being merged.
+/// Writes `doc` next to `output_path`, then moves it into place, so a
+/// failure never leaves a half-written file — or a truncated input when the
+/// user saves over one of the files read.
+pub(super) fn write_document(doc: &mut Document, output_path: &str) -> Result<(), String> {
     let tmp = format!("{output_path}.pdf-rider-merge.tmp");
-    let written = merged
+    let written = doc
         .save(&tmp)
         .map(drop)
         .and_then(|_| std::fs::rename(&tmp, output_path));
@@ -74,7 +78,7 @@ pub fn merge_files(input_paths: &[String], output_path: &str) -> Result<u32, Str
             display_name(output_path)
         ));
     }
-    Ok(page_count)
+    Ok(())
 }
 
 /// Checks that `path` can be merged and returns its page count.
@@ -82,11 +86,11 @@ pub fn check_input(path: &str) -> Result<u32, String> {
     load_input(path).map(|i| i.doc.get_pages().len() as u32)
 }
 
-struct MergeInput {
-    doc: Document,
+pub(super) struct MergeInput {
+    pub(super) doc: Document,
 }
 
-fn display_name(path: &str) -> String {
+pub(super) fn display_name(path: &str) -> String {
     Path::new(path)
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -99,7 +103,7 @@ fn encrypted_error(name: &str) -> String {
     )
 }
 
-fn load_input(path: &str) -> Result<MergeInput, String> {
+pub(super) fn load_input(path: &str) -> Result<MergeInput, String> {
     let name = display_name(path);
     let bytes = crate::pdf::load::read_pdf_bytes(path).map_err(|e| format!("{name} could not be read: {e}."))?;
     let doc = match Document::load_mem(&bytes) {
@@ -142,9 +146,23 @@ struct MergeState {
     oc_off: Vec<Object>,
     first_catalog: Option<Dictionary>,
     info: Option<Object>,
+    /// Keep all of `first_catalog`, not only FIRST_CATALOG_KEYS (`merge_into_first`).
+    keep_first_catalog: bool,
 }
 
-fn merge_documents(inputs: Vec<MergeInput>) -> Result<Document, String> {
+pub(super) fn merge_documents(inputs: Vec<MergeInput>) -> Result<Document, String> {
+    merge_with(inputs, false)
+}
+
+/// `merge_documents`, keeping everything the first file's catalog holds
+/// (attachments, tags, language, layout…) except what the merge rebuilds and
+/// its page labels, which would number the pages as they were: for pages put
+/// into that file rather than a new one (pdf/insert.rs).
+pub(super) fn merge_into_first(inputs: Vec<MergeInput>) -> Result<Document, String> {
+    merge_with(inputs, true)
+}
+
+fn merge_with(inputs: Vec<MergeInput>, keep_first_catalog: bool) -> Result<Document, String> {
     let version = inputs
         .iter()
         .map(|i| i.doc.version.clone())
@@ -152,7 +170,7 @@ fn merge_documents(inputs: Vec<MergeInput>) -> Result<Document, String> {
         .unwrap_or_else(|| "1.7".to_string());
     let mut out = Document::with_version(version);
     let pages_id = out.new_object_id();
-    let mut st = MergeState::default();
+    let mut st = MergeState { keep_first_catalog, ..MergeState::default() };
     for input in inputs {
         append(&mut out, &mut st, pages_id, input.doc)?;
     }
@@ -526,10 +544,25 @@ fn finish(out: &mut Document, st: MergeState, pages_id: ObjectId) -> Result<(), 
     );
 
     let mut catalog = dictionary! { "Type" => "Catalog", "Pages" => pages_id };
+    // The /Names entries besides /Dests (attachments, scripts…), kept with the first file's catalog.
+    let mut other_names = Dictionary::new();
     if let Some(first) = &st.first_catalog {
-        for key in FIRST_CATALOG_KEYS {
-            if let Ok(value) = first.get(key) {
-                catalog.set(key, value.clone());
+        if st.keep_first_catalog {
+            const REBUILT: [&[u8]; 9] = [b"Type", b"Pages", b"Outlines", b"AcroForm", b"Names", b"Dests", b"OCProperties", b"CCAnnot", b"PageLabels"];
+            for (key, value) in first.iter() {
+                if !REBUILT.contains(&key.as_slice()) {
+                    catalog.set(key.clone(), value.clone());
+                }
+            }
+            if let Some(first_names) = deref_dict(out, first.get(b"Names").ok()) {
+                other_names = first_names.clone();
+                other_names.remove(b"Dests");
+            }
+        } else {
+            for key in FIRST_CATALOG_KEYS {
+                if let Ok(value) = first.get(key) {
+                    catalog.set(key, value.clone());
+                }
             }
         }
     }
@@ -572,6 +605,12 @@ fn finish(out: &mut Document, st: MergeState, pages_id: ObjectId) -> Result<(), 
         let tree = out.add_object(dictionary! { "Names" => names });
         catalog.set("Names", dictionary! { "Dests" => tree });
     }
+    if !other_names.is_empty() {
+        match catalog.get_mut(b"Names") {
+            Ok(Object::Dictionary(merged)) => other_names.iter().for_each(|(k, v)| merged.set(k.clone(), v.clone())),
+            _ => catalog.set("Names", other_names),
+        }
+    }
     if !st.dict_dests.is_empty() {
         let mut dests = Dictionary::new();
         for (k, v) in st.dict_dests {
@@ -603,7 +642,7 @@ fn finish(out: &mut Document, st: MergeState, pages_id: ObjectId) -> Result<(), 
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::pdf::models::{Annotation, RectAnnotation, RgbColor};
     use crate::pdf::writer::{self, AnnotationMeta};
@@ -611,14 +650,14 @@ mod tests {
     use std::collections::HashMap;
     use std::path::PathBuf;
 
-    const A4: [i64; 4] = [0, 0, 595, 842];
-    const LETTER_LANDSCAPE: [i64; 4] = [0, 0, 792, 612];
-    const A5: [i64; 4] = [0, 0, 420, 595];
+    pub(crate) const A4: [i64; 4] = [0, 0, 595, 842];
+    pub(crate) const LETTER_LANDSCAPE: [i64; 4] = [0, 0, 792, 612];
+    pub(crate) const A5: [i64; 4] = [0, 0, 420, 595];
 
     /// A scratch directory removed when dropped.
-    struct TempDir(PathBuf);
+    pub(crate) struct TempDir(PathBuf);
     impl TempDir {
-        fn new(tag: &str) -> Self {
+        pub(crate) fn new(tag: &str) -> Self {
             let dir = std::env::temp_dir().join(format!(
                 "pdf-rider-merge-{tag}-{}",
                 std::process::id()
@@ -627,7 +666,7 @@ mod tests {
             std::fs::create_dir_all(&dir).unwrap();
             TempDir(dir)
         }
-        fn path(&self, name: &str) -> String {
+        pub(crate) fn path(&self, name: &str) -> String {
             self.0.join(name).to_string_lossy().into_owned()
         }
     }
@@ -637,7 +676,7 @@ mod tests {
         }
     }
 
-    fn content_for(marker: &str) -> Vec<u8> {
+    pub(crate) fn content_for(marker: &str) -> Vec<u8> {
         format!("BT /F1 12 Tf 72 72 Td ({marker}) Tj ET").into_bytes()
     }
 
@@ -649,13 +688,13 @@ mod tests {
     /// /Pages per group → leaf pages. `/MediaBox`, `/Rotate` and `/Resources`
     /// are set on the intermediate node (inherited by its pages) unless a page
     /// sets its own `MediaBox`.
-    struct Group {
-        media: [i64; 4],
-        rotate: i64,
-        markers: Vec<&'static str>,
+    pub(crate) struct Group {
+        pub(crate) media: [i64; 4],
+        pub(crate) rotate: i64,
+        pub(crate) markers: Vec<&'static str>,
     }
 
-    fn build_doc(groups: &[Group]) -> (Document, Vec<ObjectId>) {
+    pub(crate) fn build_doc(groups: &[Group]) -> (Document, Vec<ObjectId>) {
         let mut doc = Document::with_version("1.7");
         let root_id = doc.new_object_id();
         let font_id = doc.add_object(dictionary! {
@@ -703,11 +742,11 @@ mod tests {
         (doc, leaves)
     }
 
-    fn simple(media: [i64; 4], rotate: i64, markers: &[&'static str]) -> (Document, Vec<ObjectId>) {
+    pub(crate) fn simple(media: [i64; 4], rotate: i64, markers: &[&'static str]) -> (Document, Vec<ObjectId>) {
         build_doc(&[Group { media, rotate, markers: markers.to_vec() }])
     }
 
-    fn catalog_mut(doc: &mut Document) -> &mut lopdf::Dictionary {
+    pub(crate) fn catalog_mut(doc: &mut Document) -> &mut lopdf::Dictionary {
         let id = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
         doc.get_object_mut(id).unwrap().as_dict_mut().unwrap()
     }
@@ -716,12 +755,12 @@ mod tests {
         doc.catalog().unwrap()
     }
 
-    fn save(doc: &mut Document, path: &str) {
+    pub(crate) fn save(doc: &mut Document, path: &str) {
         doc.save(path).unwrap();
     }
 
     /// The marker text of each page, in page order.
-    fn markers(doc: &Document) -> Vec<String> {
+    pub(crate) fn markers(doc: &Document) -> Vec<String> {
         doc.get_pages()
             .values()
             .map(|&id| {
@@ -734,7 +773,7 @@ mod tests {
             .collect()
     }
 
-    fn page_attr(doc: &Document, page: ObjectId, key: &[u8]) -> Object {
+    pub(crate) fn page_attr(doc: &Document, page: ObjectId, key: &[u8]) -> Object {
         let d = doc.get_dictionary(page).unwrap();
         let v = d.get(key).unwrap_or_else(|_| panic!("page has no direct {}", String::from_utf8_lossy(key)));
         match v {
@@ -743,7 +782,7 @@ mod tests {
         }
     }
 
-    fn ints(o: &Object) -> Vec<i64> {
+    pub(crate) fn ints(o: &Object) -> Vec<i64> {
         o.as_array().unwrap().iter().map(|v| v.as_float().unwrap() as i64).collect()
     }
 
@@ -879,7 +918,7 @@ mod tests {
         assert!(err.contains("gone.pdf"), "got: {err}");
     }
 
-    fn encrypt(doc: &mut Document, user_password: &str) {
+    pub(crate) fn encrypt(doc: &mut Document, user_password: &str) {
         use lopdf::{EncryptionState, EncryptionVersion, Permissions};
         doc.trailer.set(
             "ID",
@@ -934,7 +973,7 @@ mod tests {
         assert_eq!(check_input(&pa).unwrap(), 3);
     }
 
-    fn rect_on(page: u32) -> Annotation {
+    pub(crate) fn rect_on(page: u32) -> Annotation {
         Annotation::Rect(RectAnnotation {
             page,
             x: 10.0,
@@ -947,7 +986,7 @@ mod tests {
     }
 
     /// Adds a PDF Rider editable annotation on `page`, with its burned stream.
-    fn add_editable_annotation(doc: &mut Document, page: u32) -> ObjectId {
+    pub(crate) fn add_editable_annotation(doc: &mut Document, page: u32) -> ObjectId {
         let sid = doc.add_object(Stream::new(dictionary! {}, b"% burned".to_vec()));
         let meta = AnnotationMeta {
             annotations: vec![rect_on(page)],
@@ -1007,7 +1046,7 @@ mod tests {
     }
 
     /// Adds a one-item outline pointing at `page`.
-    fn add_outline(doc: &mut Document, title: &str, page: ObjectId) {
+    pub(crate) fn add_outline(doc: &mut Document, title: &str, page: ObjectId) {
         let root = doc.new_object_id();
         let item = doc.add_object(dictionary! {
             "Title" => Object::string_literal(title),
