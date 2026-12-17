@@ -16,7 +16,7 @@
     "",
     "Editar texto: escolha Editar na barra da esquerda, clique numa linha do texto da página (ou chegue a ela com Tab) e escreva por cima. A linha mantém o tipo de letra, o tamanho e a cor quando o tipo de letra tem os caracteres; caso contrário, é escrita no mesmo tipo de letra instalado no computador, ou no mais parecido, e a aplicação avisa. O texto antigo é retirado da página. As alterações podem ser anuladas até guardar, e a primeira gravação vai para uma cópia, «nome - editado.pdf».",
     "",
-    "Assinar: desenhe a sua assinatura com uma caneta caligráfica num painel grande e redimensionável, ou escolha um ficheiro de imagem. Guarde-a para a próxima vez e coloque-a na página: uma assinatura desenhada é inserida em formato vetorial, nítida em qualquer tamanho, e mantém as proporções.",
+    "Assinar: desenhe a sua assinatura com uma caneta caligráfica num painel grande e redimensionável, ou escolha um ficheiro de imagem. Guarde-a para a próxima vez e coloque-a na página: uma assinatura desenhada é inserida em formato vetorial, nítida em qualquer tamanho, e mantém as proporções. Ficheiro › Assinar com um certificado… acrescenta uma assinatura digital com o seu próprio certificado, do Windows (cartões inteligentes incluídos) ou de um ficheiro .pfx, visível ou não, num ficheiro novo; a chave privada nunca sai do Windows. Um PDF assinado mostra quem o assinou e se mudou desde então.",
     "",
     "Formulários: campos de texto, caixas de verificação e botões de opção, com Tab para passar de um campo para o outro. Os valores são guardados no PDF.",
     "",

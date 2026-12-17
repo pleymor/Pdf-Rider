@@ -40,7 +40,7 @@ How it compares with Adobe Acrobat — Reader against Reader, and the tools Adob
 | **Platforms** | **Windows 10 and 11 (x64) only** | Windows, macOS, iOS, Android, web | Windows, macOS, iOS, Android, web |
 | **Read, print, annotate** | Yes | Yes | Yes |
 | **Fill forms** | Yes | Yes | Yes |
-| **Sign** | A drawn or image signature placed on the page — **not** a certificate-based digital signature, and not a qualified electronic signature under eIDAS | Yes | Yes, and request and track e-signatures |
+| **Sign** | A drawn or image signature placed on the page, and a digital signature with your own certificate (from Windows, smart cards included, or a .pfx file; PAdES, no timestamp) — not a qualified electronic signature under eIDAS unless your certificate and card are qualified ones | Yes | Yes, and request and track e-signatures |
 | **Turn scans into text (OCR)** | Yes, on your PC with Windows' OCR; characters outside Western European scripts are selectable after recognition but not yet saved in the file | Not among its free tools (paid plans) | Yes |
 | **Merge PDFs** | Yes | Not among its free tools (paid plans) | Yes |
 | **Compress PDFs** | Yes | Not among its free tools (paid plans) | Yes |
@@ -82,6 +82,15 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 ![Annotate mode: a rectangle, a circle and a text note on a report](docs/screenshots/annotations.png)
 
 ![Sign sheet: a signature drawn with the calligraphy nib, next to the quote it goes on](docs/screenshots/signature.png)
+
+### Sign with a certificate
+- **File › Sign with a certificate…** signs the document with a digital certificate: one of yours in Windows (*Personal* certificates, smart cards and ID cards included) or a **.pfx / .p12** file and its password
+- A **visible signature box** — the signer's name and the date, optionally with your drawn signature — placed with a click (or Enter), or an **invisible** signature
+- The signed document is saved as a **new file** ("*name* - signed.pdf" by default); the original's bytes are kept as they are and the signature is added after them (an incremental update), in the standard format for PDF signatures, PAdES B-B (`ETSI.CAdES.detached`, SHA-256)
+- **The private key never leaves Windows**: Windows signs, PDF Rider only hands it the document's digest. A .pfx is read in memory, never added to your certificates or written anywhere, and its password is forgotten once the file is signed
+- **No timestamp server and no network**: the signing time is your PC's clock
+- **Opening a signed PDF shows its signatures** in a bar above the document: who signed, when, whether the document changed since, and whether Windows trusts the certificate (checked offline). **Saving changes to a signed document warns first** that its signatures will no longer be valid
+- Works with password-protected PDFs: the signed copy keeps the password
 
 ### Edit text
 - **Edit text** (its own **Edit** section in the left bar): each line of the page's text is outlined; click it, or reach it with Tab and press Enter, and type over it in place. Enter keeps the change, Escape gives it up; Undo and Redo work until you save
@@ -300,7 +309,7 @@ pdf-rider/
 ├── .github/actions/sign-windows/ # Code signing through SignPath, a no-op without its secret
 ├── packaging/winget/           # The winget manifest first submitted (Pleymor.PDFRider)
 ├── docs/press/                 # Press kit, English and French (links checked by scripts/press/__tests__/)
-├── e2e/                        # Browser end-to-end checks (signature pad, rotated pages, viewer scrollbars, text selection, text markup, freehand drawing, sticky notes, printed annotations, performance)
+├── e2e/                        # Browser end-to-end checks (signature pad, rotated pages, viewer scrollbars, text selection, text markup, freehand drawing, sticky notes, printed annotations, certificate signatures, performance)
 ├── specs/                      # Feature specifications (one folder per feature)
 └── index.html                  # Single-page app shell
 ```
@@ -417,6 +426,24 @@ After changing how password-protected PDFs are opened or saved (`src-tauri/src/p
 
 ```bash
 node e2e/password-app.e2e.mjs path\to\pdf-rider-portable.exe
+```
+
+After changing signing with a certificate (`src-tauri/src/pdf/certsign.rs`, `src-tauri/src/certsign_win.rs`, `src/cert-sign.ts`), run its checks. In Chromium, the Sign sheet and the signatures bar from the keyboard, in a small window and in three languages, and the signature box in other scripts (also run by CI):
+
+```bash
+npm run e2e:certsign
+```
+
+On Windows from WSL (it needs `openssl`), signed samples written by the Rust code (visible, on a turned page, invisible, ECDSA, with a cross-reference stream and a form, signed twice, password-protected) checked with OpenSSL against the test certificates of `src-tauri/tests/fixtures/certsign/`: the signature, SHA-256, the signing certificate attribute, the byte range and that a changed byte is caught:
+
+```bash
+npm run e2e:certsign-verify
+```
+
+And on the real app (Windows' node, a build that embeds the frontend; it answers Windows' Open and Save As dialogs itself): a visible and an invisible signature with the test .pfx, the copy's bytes and signature, the signatures bar, the warning on Save, a protected PDF:
+
+```bash
+node e2e/certsign-app.e2e.mjs path\to\pdf-rider-portable.exe
 ```
 
 After changing how images and comics are opened (`src-tauri/src/formats/`, `src/formats.ts`, the read-only tabs), run the formats check **on Windows, against the real app** (built as for the password check). It draws PNG, JPEG (with an EXIF orientation), WebP, GIF and BMP images and writes a CBZ, opens them as Explorer does, and checks that each opens in its own tab with its pages drawn and in reading order, that the slideshow and rotation work, that Annotate and Compress say the file is read-only and offer *Save as PDF…*, that *Save as PDF* writes "*name*.pdf" beside the image, that a damaged image, an empty CBZ and a CBR say why they cannot be opened, and that the temp PDFs are gone once the tabs are closed. It answers Windows' Save As dialog with keystrokes; `NO_DIALOGS=1` skips that step when the desktop is in use:

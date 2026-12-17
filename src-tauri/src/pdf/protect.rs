@@ -211,7 +211,17 @@ struct Opened {
 /// `path` decrypted with `password`, or WRONG_PASSWORD.
 fn open_with(path: &Path, password: &str) -> Result<Opened, String> {
     let bytes = read_pdf_bytes(path).map_err(|e| e.to_string())?;
-    let probe = security(&Document::load_mem(&bytes).map_err(|e| e.to_string())?).ok_or("NOT_ENCRYPTED")?;
+    open_mem_with(&bytes, password)
+}
+
+/// A file's bytes decrypted with `password` (its key kept in
+/// `encryption_state`), or WRONG_PASSWORD.
+pub(crate) fn open_bytes_with(bytes: &[u8], password: &str) -> Result<Document, String> {
+    open_mem_with(bytes, password).map(|o| o.doc)
+}
+
+fn open_mem_with(bytes: &[u8], password: &str) -> Result<Opened, String> {
+    let probe = security(&Document::load_mem(bytes).map_err(|e| e.to_string())?).ok_or("NOT_ENCRYPTED")?;
     let owner = probe.authenticate_owner_password(password).is_ok();
     // lopdf 0.39 accepts the owner password of a revision 2-4 file but derives
     // the file key from it as if it were the user password: give it the user
@@ -222,7 +232,7 @@ fn open_with(path: &Path, password: &str) -> Result<Opened, String> {
             given = user;
         }
     }
-    match Document::load_mem_with_password(&bytes, &given) {
+    match Document::load_mem_with_password(bytes, &given) {
         Ok(doc) if doc.encryption_state.is_some() => Ok(Opened { doc, owner }),
         Ok(_) | Err(lopdf::Error::InvalidPassword) | Err(lopdf::Error::Decryption(_)) => Err(WRONG_PASSWORD.into()),
         Err(e) => Err(e.to_string()),
@@ -314,7 +324,7 @@ fn encrypt_and_write(mut doc: Document, state: &EncryptionState, out: &Path) -> 
 
 /// Writes `bytes` to `path` through a file beside it, renamed over it: a
 /// failure never leaves half a file in place of the one there.
-fn write_replacing(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_replacing(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let name = path.file_name().ok_or("no file name")?.to_string_lossy();
     let tmp = path.with_file_name(format!(".{name}.pdf-rider-{}.tmp", std::process::id()));
     std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;

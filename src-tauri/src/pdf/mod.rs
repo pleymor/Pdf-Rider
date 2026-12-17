@@ -1,3 +1,4 @@
+pub mod certsign;
 pub mod compress;
 pub mod flatten;
 pub mod images;

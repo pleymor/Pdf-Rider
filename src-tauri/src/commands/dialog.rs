@@ -28,6 +28,20 @@ pub async fn open_pdf_dialog(app: AppHandle, window: WebviewWindow) -> Result<Op
     Ok(result.map(filepath_to_string))
 }
 
+/// Opens a native file-picker dialog filtered to certificate files (.pfx,
+/// .p12), for a certificate signature. Returns the path, or null if cancelled.
+#[tauri::command]
+pub async fn open_pfx_dialog(app: AppHandle, window: WebviewWindow) -> Result<Option<String>, String> {
+    let result = app
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .add_filter("Certificates (.pfx, .p12)", &["pfx", "p12"])
+        .blocking_pick_file();
+
+    Ok(result.map(filepath_to_string))
+}
+
 /// Opens a native file-picker dialog filtered to PDF files, allowing several
 /// files to be selected. Returns the selected paths (empty if cancelled).
 #[tauri::command]

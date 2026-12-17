@@ -16,7 +16,7 @@
     "",
     "Metni düzenle: Sol çubukta Düzenle’yi seçin, sayfanın kendi metninden bir satıra tıklayın (ya da Tab ile ona gelin) ve üzerine yazın. Yazı tipi karakterleri içeriyorsa satır yazı tipini, boyutunu ve rengini korur; içermiyorsa bilgisayarda yüklü aynı yazı tipiyle ya da en yakınıyla yazılır ve uygulama bunu bildirir. Eski metin sayfadan çıkarılır. Değişiklikler kaydedene kadar geri alınabilir ve ilk kayıt bir kopyaya yapılır: “ad - düzenlendi.pdf”.",
     "",
-    "İmza: imzanızı büyük ve boyutu ayarlanabilir bir alanda hat kalemiyle çizin ya da bir resim dosyası seçin. Bir dahaki sefere saklayın, sonra sayfaya yerleştirin: çizilen imza vektör olarak eklenir, her boyutta net kalır ve oranlarını korur.",
+    "İmza: imzanızı büyük ve boyutu ayarlanabilir bir alanda hat kalemiyle çizin ya da bir resim dosyası seçin. Bir dahaki sefere saklayın, sonra sayfaya yerleştirin: çizilen imza vektör olarak eklenir, her boyutta net kalır ve oranlarını korur. Dosya › Sertifikayla imzala… kendi sertifikanızla, Windows’tan (akıllı kartlar dahil) ya da bir .pfx dosyasından, görünür veya görünmez bir dijital imzayı yeni bir dosyaya ekler; özel anahtar Windows’tan hiç çıkmaz. İmzalı bir PDF, kimin imzaladığını ve o zamandan beri değişip değişmediğini gösterir.",
     "",
     "Formlar: metin alanları, onay kutuları ve seçenek düğmeleri; alanlar arasında Tab ile geçiş. Değerler PDF’nin içine kaydedilir.",
     "",
