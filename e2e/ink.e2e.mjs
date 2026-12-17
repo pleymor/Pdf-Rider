@@ -327,6 +327,41 @@ async function draw() {
   await page.evaluate(() => window.harness.undo());
   check((await anns(page)).some((a) => a.page === 2), "undo brings it back");
 
+  // ── 9. Drawings stay on their page; a nearly flat line is widened, not bent ──────
+  await page.evaluate(() => window.harness.setTool("ink"));
+  const onP1 = () => anns(page).then((l) => l.filter((a) => a.page === 1));
+  const n1 = (await onP1()).length;
+  await goTo(page, 1);
+  let b1 = await pageBox(page, 1);
+  await drag(page, [[b1.left + 500, b1.top + 200], [b1.left + 600, b1.top + 260]]);
+  await goTo(page, 2);
+  const b2 = await pageBox(page, 2);
+  await drag(page, [[b2.left + 300, b2.top + 500], [b2.left + 500, b2.top + 520]]);
+  await goTo(page, 1);
+  b1 = await pageBox(page, 1);
+  // Nearly flat, as a hand draws an underline: 3 px of rise.
+  await drag(page, [[b1.left + 200, b1.top + 760], [b1.left + 400, b1.top + 763]]);
+  const p1Now = await onP1();
+  check(p1Now.length === n1 + 2, `back on page 1 after drawing on page 2, a stroke starts a new drawing (${n1} → ${p1Now.length} drawings on page 1)`);
+  const line = p1Now.at(-1);
+  const lineAt = (await anns(page)).findIndex((a) => JSON.stringify(a) === JSON.stringify(line));
+  if (line) {
+    await page.evaluate(() => window.harness.setTool("select"));
+    await page.mouse.move(b1.left + 300, b1.top + 760);
+    await page.mouse.down();
+    await page.mouse.up();
+    // Its bottom-right corner handle (the box is drawn 5 px out), dragged
+    // sideways; held at its lower half, as the box is too thin to tell it from
+    // the right edge's handle higher up.
+    const [cx, cy] = await toScreen(page, 1, line.x + line.width, line.y);
+    const [cornerX, cornerY] = [cx + 5, cy + 8];
+    await drag(page, [[cornerX, cornerY], [cornerX + 100, cornerY]]);
+    const widened = (await anns(page))[lineAt];
+    check(!!widened && widened.width > line.width + 50, `dragging its corner sideways widens a nearly flat line (${line.width.toFixed(1)} → ${widened?.width.toFixed(1)} pt)`);
+    check(!!widened && line.height > 1 && Math.abs(widened.height - line.height) < 0.5 && Math.abs(widened.y - line.y) < 0.5,
+      `…without bending or moving it (height ${line.height.toFixed(1)} → ${widened?.height.toFixed(1)} pt, y ${line.y.toFixed(1)} → ${widened?.y.toFixed(1)})`);
+  }
+
   // For the Rust writer (stage saved): the document and its drawings.
   if (out) {
     const b64 = await page.evaluate(() => window.harness.pdfBase64);

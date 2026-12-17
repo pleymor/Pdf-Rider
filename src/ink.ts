@@ -33,9 +33,9 @@ export function addPoint(stroke: number[], pressures: number[], x: number, y: nu
   return true;
 }
 
-/** A finished stroke's pressures, or null when the device gave none (all the same). */
+/** A finished stroke's pressures, or null when they all are the medium pressure a device without any reports. */
 export function finishPressures(pressures: number[]): number[] | null {
-  return pressures.some(p => p !== pressures[0]) ? pressures : null;
+  return pressures.some(p => p !== 0.5) ? pressures : null;
 }
 
 /** The box around every point of every stroke. */

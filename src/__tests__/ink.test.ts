@@ -30,9 +30,10 @@ describe("pen pressure", () => {
     expect(pressureWidth(2, -1)).toBeCloseTo(pressureWidth(2, 0));
   });
 
-  it("is dropped when the device reported none (all the same)", () => {
+  it("is dropped when every reading is the medium pressure of a device without any", () => {
     expect(finishPressures([0.5, 0.5, 0.5])).toBeNull();
-    expect(finishPressures([0, 0])).toBeNull();
+    // A pen held at one pressure other than medium keeps it: it was drawn that wide.
+    expect(finishPressures([1, 1])).toEqual([1, 1]);
     expect(finishPressures([0.2, 0.6, 0.9])).toEqual([0.2, 0.6, 0.9]);
   });
 });

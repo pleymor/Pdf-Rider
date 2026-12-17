@@ -109,7 +109,8 @@ export class CanvasOverlay {
    * in hand, in one colour and width, make one drawing (selected, moved and
    * deleted together; the eraser takes them one by one).
    */
-  private inkGroup: InkAnnotation | null = null;
+  /** The drawing the next stroke joins: shared by every page's overlay, so a stroke on another page ends it. */
+  private static inkGroup: InkAnnotation | null = null;
   /** An eraser drag: its pointer, and whether it erased anything yet (one undo step). */
   private erasing: { pointerId: number; erased: boolean } | null = null;
 
@@ -269,7 +270,7 @@ export class CanvasOverlay {
   setStyle(style: ActiveToolState): void {
     // Another colour or width: the next stroke starts a new drawing.
     const c = this.style.color, n = style.color;
-    if (c.r !== n.r || c.g !== n.g || c.b !== n.b || this.style.inkWidth !== style.inkWidth) this.inkGroup = null;
+    if (c.r !== n.r || c.g !== n.g || c.b !== n.b || this.style.inkWidth !== style.inkWidth) CanvasOverlay.inkGroup = null;
     this.style = { ...style };
     this.activeTool = style.tool;
     this.applyPointerEvents(style.tool);
@@ -284,7 +285,7 @@ export class CanvasOverlay {
       this.redrawCommitted();
     }
     this.activeTool = tool;
-    this.inkGroup = null;
+    CanvasOverlay.inkGroup = null;
     this.applyPointerEvents(tool);
     if (tool === "text")         this.canvas.style.cursor = "text";
     else if (tool === "eraser")  this.canvas.style.cursor = ERASER_CURSOR;
@@ -536,6 +537,12 @@ export class CanvasOverlay {
       const newBottom = Math.min(this.resizeAnchorY - M, my);
       ann.y      = newBottom;
       ann.height = this.resizeAnchorY - newBottom;
+    }
+    // A drawing's box hugs its lines: a side thinner than the minimum (a
+    // straight line, a dot) keeps its size, or the line would bend or jump.
+    if (ann.kind === "ink") {
+      if (this.dragOrigW < M) { ann.x = this.dragOrigX; ann.width = this.dragOrigW; }
+      if (this.dragOrigH < M) { ann.y = this.dragOrigY; ann.height = this.dragOrigH; }
     }
   }
 
@@ -938,7 +945,8 @@ export class CanvasOverlay {
     if (!st) return;
     const [cx, cy] = this.canvasPoint(e, rect);
     const [x, y] = this.toPdf(cx, cy);
-    const p = st.pen ? e.pressure : 0.5;
+    // A pen on the page reports more than 0; 0 is no reading.
+    const p = st.pen && e.pressure > 0 ? e.pressure : 0.5;
     const n = st.points.length;
     if (!addPoint(st.points, st.pressures, x, y, p, INK_MIN_STEP / this.scale)) return;
     const ctx = this.ctx;
@@ -963,7 +971,7 @@ export class CanvasOverlay {
     if (!st.points.length) { this.redrawCommitted(); return; }
     const stroke = st.points;
     const pressures = st.pen ? finishPressures(st.pressures) : null;
-    const group = this.inkGroup;
+    const group = CanvasOverlay.inkGroup;
     if (group && group.page === this.currentPage && this.committed.includes(group)) {
       this.emitBeforeModify();
       const joined = joinPressures(group, stroke, pressures);
@@ -982,7 +990,7 @@ export class CanvasOverlay {
       ...(pressures ? { pressures: [pressures] } : {}),
     };
     this.committed.push(ann);
-    this.inkGroup = ann;
+    CanvasOverlay.inkGroup = ann;
     this.redrawCommitted();
     this.emit(ann);
   }
