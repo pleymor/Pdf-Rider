@@ -11,7 +11,7 @@ use crate::pdf::models::Annotation;
 use crate::pdf::protect::{with_lock, Lock};
 use crate::pdf::redact::{self, geom::Rect, Mark, NeedsImage, RasterPage, Report};
 use crate::pdf::writer::{self, FormFieldValue};
-use crate::pdf::flatten;
+use crate::pdf::{flatten, markup, note};
 
 /// A page saved as a picture, as the frontend sends it (the JPEG in base64).
 #[derive(Debug, Clone, Deserialize)]
@@ -93,6 +93,7 @@ fn annotation_box(a: &Annotation) -> Rect {
         // At full pressure a stroke is 1.6 times its width: it reaches
         // 0.8 width past its points (a calligraphy nib, half its width).
         Annotation::Ink(k) => Rect::new(k.x, k.y, k.x + k.width, k.y + k.height).grow(k.stroke_width),
+        Annotation::Note(n) => Rect::new(n.x, n.y, n.x + n.width, n.y + n.height),
     }
 }
 
@@ -136,9 +137,8 @@ pub fn apply_redactions_plain(
         writer::write_form_fields(&mut doc, form_fields)?;
     }
 
-    let report = redact::redact_document(&mut doc, marks, raster, terms)?;
-
-    // PDF Rider's notes elsewhere lose the marked words too, drawn and stored.
+    // PDF Rider's annotations under a mark go; elsewhere, its text boxes and
+    // notes lose the marked words too, drawn and stored.
     let kept: Vec<Annotation> = annotations
         .into_iter()
         .filter(|a| !marks.iter().any(|m| m.page == a.page() && m.rect().intersects(&annotation_box(a))))
@@ -147,7 +147,56 @@ pub fn apply_redactions_plain(
                 t.content = redact::scrub_text(&t.content, terms);
                 Annotation::Text(t)
             }
+            Annotation::Note(mut n) => {
+                n.contents = redact::scrub_text(&n.contents, terms);
+                n.author = n.author.map(|t| redact::scrub_text(&t, terms));
+                Annotation::Note(n)
+            }
             other => other,
+        })
+        .collect();
+
+    // Notes, before redacting: other readers' as they are now (put back on
+    // their page from the display copy, so that the marks and terms reach
+    // them too); PDF Rider's previous ones taken off, written again below.
+    let own_ids = meta.markup_ids();
+    let foreign = flatten::sync_foreign_notes(&mut doc, &kept, &own_ids)?;
+    let mut old_notes = std::collections::HashSet::new();
+    for &page_id in pages.values() {
+        let ids: std::collections::HashSet<_> = note::notes_and_popups(&doc, page_id).intersection(&own_ids).copied().collect();
+        if !ids.is_empty() {
+            flatten::inline_annots(&mut doc, page_id)?;
+            markup::remove_annotations(&mut doc, page_id, &ids)?;
+            old_notes.extend(ids);
+        }
+    }
+
+    let report = redact::redact_document(&mut doc, marks, raster, terms)?;
+
+    // PDF Rider's notes, as standard notes other readers show.
+    let mut new_notes = Vec::new();
+    for a in &kept {
+        if let Annotation::Note(n) = a {
+            if note::is_pdf_annotation(a, &foreign) {
+                let page_id = *pages.get(&n.page).ok_or_else(|| format!("page {} not found in document", n.page))?;
+                flatten::inline_annots(&mut doc, page_id)?;
+                let id = note::add_note_annotation(&mut doc, page_id, n)?;
+                new_notes.push([id.0, id.1 as u32]);
+            }
+        }
+    }
+    meta.annot_ids.retain(|id| !old_notes.contains(&(id[0], id[1] as u16)));
+    meta.annot_ids.extend(new_notes);
+    // Other readers' notes kept in place are read from the file again.
+    let kept: Vec<Annotation> = kept
+        .into_iter()
+        .filter_map(|a| match a {
+            Annotation::Note(n) if n.source.is_some_and(|[num, gen]| foreign.contains(&(num, gen as u16))) => None,
+            Annotation::Note(mut n) => {
+                n.source = None;
+                Some(Annotation::Note(n))
+            }
+            a => Some(a),
         })
         .collect();
     let mut by_page: BTreeMap<u32, Vec<Annotation>> = BTreeMap::new();
@@ -276,6 +325,56 @@ mod tests {
             let terms: Vec<String> = serde_json::from_value(a["terms"].clone()).unwrap();
             let report = apply_redactions_plain(&p("inputPath"), &p("outputPath"), &marks, vec![], a["rotationDelta"].as_i64().unwrap(), &[], &raster, &terms).unwrap();
             println!("{spec}: {report:?}");
+        }
+    }
+
+    #[test]
+    fn notes_are_redacted_like_the_rest_and_stay_notes() {
+        use crate::pdf::models::NoteAnnotation;
+        let (input, display, out) = (tmp("notes-in"), tmp("notes-display"), tmp("notes-out"));
+        letter(&input);
+        // Another reader's note, away from the mark, that names him.
+        let mut doc = Document::load(&input).unwrap();
+        let page_id = *doc.get_pages().get(&1).unwrap();
+        let popup = doc.new_object_id();
+        let theirs = doc.add_object(dictionary! {
+            "Type" => "Annot", "Subtype" => "Text",
+            "Rect" => vec![400.into(), 400.into(), 424.into(), 424.into()],
+            "Contents" => Object::string_literal("Call Jean Dupont"),
+            "T" => Object::string_literal("Ana"),
+            "Popup" => popup,
+        });
+        doc.objects.insert(popup, Object::Dictionary(dictionary! { "Type" => "Annot", "Subtype" => "Popup", "Parent" => theirs, "Rect" => vec![424.into(), 300.into(), 600.into(), 424.into()] }));
+        doc.get_object_mut(page_id).unwrap().as_dict_mut().unwrap().set("Annots", vec![Object::Reference(theirs), Object::Reference(popup)]);
+        doc.save(&input).unwrap();
+        // As the app redacts: from the display copy, which hides every note.
+        assert!(crate::commands::pdf::strip_annotation_streams(input.clone(), display.clone()).unwrap());
+        let mut anns = crate::commands::pdf::read_annotations(input.clone()).unwrap();
+        let note = |x: f64, y: f64, contents: &str| Annotation::Note(NoteAnnotation {
+            page: 1, x, y, width: 20.0, height: 20.0, color: RgbColor { r: 242, g: 194, b: 0 }, contents: contents.into(),
+            open: false, source: None, author: None, modified: Some("2026-12-17T14:03:00.000Z".into()),
+        });
+        anns.push(note(300.0, 300.0, "Ask Jean Dupont"));
+        anns.push(note(120.0, 697.0, "Under the mark"));
+
+        apply_redactions_plain(&display, &out, &[over_the_name()], anns, 0, &[], &[], &["Jean Dupont".into()]).unwrap();
+
+        assert!(!all_of(&out).contains("Dupont"), "not in any note either");
+        let doc = Document::load(&out).unwrap();
+        let page = doc.get_dictionary(*doc.get_pages().get(&1).unwrap()).unwrap();
+        let texts: Vec<lopdf::Dictionary> = page.get(b"Annots").map(|a| a.as_array().unwrap().clone()).unwrap_or_default().iter()
+            .filter_map(|o| doc.get_dictionary(o.as_reference().unwrap()).ok().cloned())
+            .filter(|d| d.get(b"Subtype").unwrap().as_name().unwrap() == b"Text")
+            .collect();
+        let contents: Vec<String> = texts.iter().map(|d| writer::pdf_text_to_string(d.get(b"Contents").unwrap().as_str().unwrap()).unwrap()).collect();
+        assert_eq!(texts.len(), 2, "theirs and ours away from the mark, as standard notes: {contents:?}");
+        assert!(contents.iter().any(|c| c.starts_with("Call")) && contents.iter().any(|c| c.starts_with("Ask")), "{contents:?}");
+        assert!(texts.iter().any(|d| d.get(b"T").is_ok_and(|t| t.as_str().unwrap() == b"Ana")), "theirs keeps its author");
+        let back = crate::commands::pdf::read_annotations(out.clone()).unwrap();
+        let notes: Vec<&NoteAnnotation> = back.iter().filter_map(|a| if let Annotation::Note(n) = a { Some(n) } else { None }).collect();
+        assert_eq!(notes.len(), 2, "each shown once on reopening: {notes:?}");
+        for p in [input, display, out] {
+            let _ = std::fs::remove_file(p);
         }
     }
 
