@@ -769,6 +769,7 @@ body.print-mode #tabstrip { visibility: hidden; }
 .ctx-section > :not(.ctx-spacer),
 .ctx-section .ctx-group > * { flex-shrink: 0; }
 .ctx-more[hidden] { display: none; }
+.ctx-tight-tools .seg.tools .seg-btn { padding: 0 7px; gap: 4px; }
 .ctx-compact-tools .seg.tools .seg-btn { padding: 0 9px; }
 .ctx-compact-tools .seg.tools .seg-btn span,
 .ctx-compact-actions .ctx-section .btn > span:not(.dirty-dot) {

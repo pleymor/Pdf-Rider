@@ -137,7 +137,9 @@ try {
           // not fit there before either (they ran into Undo). Since the Draw
           // tool (#60), text styles at 1600 px in longer languages and shape
           // styles at 1280 px give their layer and alignment buttons to the
-          // "More" menu (the first steps), and keep labelled tools.
+          // "More" menu (the first steps), and keep labelled tools. Since the
+          // Note tool (#61), tools get tighter before they lose their labels,
+          // and the narrowest bar gives the Note tool to the "More" menu.
           const roomy = scale === 1 && (width === 1600 || (width === 1280 && lang === "en" && state !== "text"));
           const lessRoom = (width === 1600 && state === "text" && lang !== "en") || (width === 1280 && state === "shape");
           // The layer and alignment buttons, by their names in this language.

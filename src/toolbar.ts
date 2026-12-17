@@ -817,6 +817,8 @@ export class Toolbar {
       tools.append(b);
     }
     s.append(tools, this.sep());
+    // The narrowest bar has no room left for one more tool (see fitBar).
+    this.collapse(s, this.toolBtns["note"]!, 9);
 
     // Colour: presets and a custom colour (text and shapes share it)
     this.colorGroup = this.group("ctx-group color-group");
@@ -973,9 +975,10 @@ export class Toolbar {
    * Annotate mode:
    *   1 layer buttons into "More"     5 font size, line width into "More"
    *   2 text alignment into "More"    6 colours into "More"
-   *   3 tools without labels          7 Done and Save without labels
-   *   4 bold, italic, underline,      8 Undo into "More", no separator,
-   *     markup styles                   tighter tools
+   *   3 tighter tools, then tools     7 Done and Save without labels
+   *     without labels                8 Undo into "More", no separator,
+   *   4 bold, italic, underline,        tighter tools
+   *     markup styles                 9 the Note tool into "More"
    * Read mode:
    *   1 rotate into "More"            5 zoom into "More"
    *   2 fit width, fit height         6 page navigation into "More"
@@ -991,18 +994,23 @@ export class Toolbar {
     const focused = document.activeElement;
     // Back to the wide layout
     for (const c of this.collapsible) if (c.home.parentNode) c.home.replaceWith(c.el);
-    bar.classList.remove("ctx-compact-tools", "ctx-compact-actions", "ctx-compact-max", "ctx-scroll");
+    bar.classList.remove("ctx-tight-tools", "ctx-compact-tools", "ctx-compact-actions", "ctx-compact-max", "ctx-scroll");
     for (const b of this.moreBtns.values()) b.hidden = true;
     this.moreBtn = this.moreBtns.get(section) ?? null;
 
     const annotate = this.isAnnotationMode;
-    const LAST = annotate ? 8 : 7;
+    const MAX = annotate ? 8 : 7;
+    const LAST = annotate ? 9 : 7;
     let step = 0;
     while (step < LAST && this.overflows(section)) {
       step++;
-      if (annotate && step === 3) bar.classList.add("ctx-compact-tools");
+      if (annotate && step === 3) {
+        // Labels kept while tighter tools are enough.
+        bar.classList.add("ctx-tight-tools");
+        if (this.overflows(section)) bar.classList.add("ctx-compact-tools");
+      }
       if (step === 7) bar.classList.add("ctx-compact-actions");
-      if (step === LAST) bar.classList.add("ctx-compact-max");
+      if (step === MAX) bar.classList.add("ctx-compact-max");
       const moving = this.collapsible.filter(c => c.section === section && c.step === step && c.el.offsetParent !== null);
       for (const c of moving) c.el.replaceWith(c.home);
       if (this.moreBtn) this.moreBtn.hidden = !this.collapsible.some(c => c.home.parentNode);
