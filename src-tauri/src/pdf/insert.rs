@@ -138,9 +138,12 @@ pub fn assemble(input_path: &str, sources: &[String], pages: &[PagePlacement], o
         kids.push(Object::Reference(id));
     }
     let count = kids.len() as u32;
+    let kept: HashSet<ObjectId> = kids.iter().filter_map(|k| k.as_reference().ok()).collect();
+    let left_out: HashSet<ObjectId> = merged.values().copied().filter(|id| !kept.contains(id)).collect();
     let root = doc.get_dictionary_mut(pages_id).map_err(|e| e.to_string())?;
     root.set("Count", count as i64);
     root.set("Kids", kids);
+    forget_pages(&mut doc, &left_out);
 
     let mut meta = writer::load_meta(&doc);
     if !meta.annotations.is_empty() || !meta.stream_ids.is_empty() {
@@ -160,6 +163,103 @@ pub fn assemble(input_path: &str, sources: &[String], pages: &[PagePlacement], o
     drop_unreachable(&mut doc, &keep);
     merge::write_document(&mut doc, output_path)?;
     Ok(count)
+}
+
+/// Takes out what still leads to the pages `left_out`, which would keep them
+/// in the file: the form fields whose widgets are all on those pages (and
+/// those widgets, from a field that also has some on pages kept), the named
+/// destinations to them, and an opening view on one of them.
+fn forget_pages(doc: &mut Document, left_out: &HashSet<ObjectId>) {
+    if left_out.is_empty() {
+        return;
+    }
+    let mut widgets: HashSet<ObjectId> = HashSet::new();
+    for &page in left_out {
+        let annots = doc.get_dictionary(page).ok().and_then(|p| p.get(b"Annots").ok()).cloned();
+        let annots = match annots {
+            Some(Object::Reference(id)) => doc.get_object(id).ok().and_then(|o| o.as_array().ok()).cloned().unwrap_or_default(),
+            Some(Object::Array(a)) => a,
+            _ => Vec::new(),
+        };
+        widgets.extend(annots.iter().filter_map(|a| a.as_reference().ok()));
+    }
+    let on_left_out = |doc: &Document, id: ObjectId| {
+        widgets.contains(&id) || doc.get_dictionary(id).ok().and_then(|d| d.get(b"P").ok()).and_then(|p| p.as_reference().ok()).is_some_and(|p| left_out.contains(&p))
+    };
+    /// Whether `field` keeps a widget on a page kept, dropping its kids that do not.
+    fn keep_field(doc: &mut Document, field: ObjectId, on_left_out: &dyn Fn(&Document, ObjectId) -> bool, removed: &mut HashSet<ObjectId>) -> bool {
+        let kids = doc.get_dictionary(field).ok().and_then(|d| d.get(b"Kids").ok()).and_then(|k| k.as_array().ok()).cloned();
+        let keep = match kids {
+            Some(kids) if !kids.is_empty() => {
+                let kept: Vec<Object> = kids.into_iter().filter(|k| k.as_reference().map_or(true, |id| keep_field(doc, id, on_left_out, removed))).collect();
+                let any = !kept.is_empty();
+                if let Ok(d) = doc.get_dictionary_mut(field) {
+                    d.set("Kids", kept);
+                }
+                any
+            }
+            _ => !on_left_out(doc, field),
+        };
+        if !keep {
+            removed.insert(field);
+        }
+        keep
+    }
+
+    // The form: its fields, and the calculation order that lists them.
+    let form_id = doc.catalog().ok().and_then(|c| c.get(b"AcroForm").ok()).and_then(|f| f.as_reference().ok());
+    let form = match form_id {
+        Some(id) => doc.get_dictionary(id).ok().cloned(),
+        None => doc.catalog().ok().and_then(|c| c.get(b"AcroForm").ok()).and_then(|f| f.as_dict().ok()).cloned(),
+    };
+    if let Some(mut form) = form {
+        let mut removed = HashSet::new();
+        let fields = form.get(b"Fields").ok().and_then(|f| f.as_array().ok()).cloned().unwrap_or_default();
+        let fields: Vec<Object> = fields.into_iter().filter(|f| f.as_reference().map_or(true, |id| keep_field(doc, id, &on_left_out, &mut removed))).collect();
+        form.set("Fields", fields);
+        if let Ok(co) = form.get(b"CO").and_then(Object::as_array) {
+            let co: Vec<Object> = co.iter().filter(|f| f.as_reference().map_or(true, |id| !removed.contains(&id))).cloned().collect();
+            form.set("CO", co);
+        }
+        match form_id {
+            Some(id) => { doc.objects.insert(id, Object::Dictionary(form)); }
+            None => { if let Ok(cat) = doc.catalog_mut() { cat.set("AcroForm", form); } }
+        }
+    }
+
+    // A destination: [page …], or a dictionary with one under /D.
+    let leads_to_left_out = |doc: &Document, dest: &Object| {
+        let dest = match dest { Object::Reference(id) => doc.get_object(*id).ok(), o => Some(o) };
+        let dest = match dest { Some(Object::Dictionary(d)) => d.get(b"D").ok(), o => o };
+        let dest = match dest { Some(Object::Reference(id)) => doc.get_object(*id).ok(), o => o };
+        dest.and_then(|d| d.as_array().ok()).and_then(|a| a.first()).and_then(|p| p.as_reference().ok()).is_some_and(|p| left_out.contains(&p))
+    };
+    // The named destinations Merge writes: a flat /Names /Dests tree, and /Dests.
+    let names = doc.catalog().ok().and_then(|c| c.get(b"Names").ok()).and_then(|n| n.as_dict().ok()).and_then(|n| n.get(b"Dests").ok()).and_then(|t| t.as_reference().ok());
+    if let Some(tree) = names {
+        if let Some(entries) = doc.get_dictionary(tree).ok().and_then(|t| t.get(b"Names").ok()).and_then(|n| n.as_array().ok()).cloned() {
+            let kept: Vec<Object> = entries.chunks(2).filter(|kv| kv.len() == 2 && !leads_to_left_out(doc, &kv[1])).flatten().cloned().collect();
+            if let Ok(t) = doc.get_dictionary_mut(tree) {
+                t.set("Names", kept);
+            }
+        }
+    }
+    let dests = doc.catalog().ok().and_then(|c| c.get(b"Dests").ok()).and_then(|d| d.as_reference().ok());
+    if let Some(dests) = dests {
+        if let Some(entries) = doc.get_dictionary(dests).ok().cloned() {
+            let gone: Vec<Vec<u8>> = entries.iter().filter(|(_, v)| leads_to_left_out(doc, v)).map(|(k, _)| k.clone()).collect();
+            if let Ok(d) = doc.get_dictionary_mut(dests) {
+                gone.iter().for_each(|k| { d.remove(k); });
+            }
+        }
+    }
+    // An opening view on a page left out: the file opens on its first page.
+    let open = doc.catalog().ok().and_then(|c| c.get(b"OpenAction").ok()).cloned();
+    if open.is_some_and(|o| leads_to_left_out(doc, &o)) {
+        if let Ok(cat) = doc.catalog_mut() {
+            cat.remove(b"OpenAction");
+        }
+    }
 }
 
 /// The largest page side PDF allows (200 inches, ISO 32000-1 annex C).
@@ -267,6 +367,86 @@ mod tests {
         let b1 = content_for("B1");
         let leftover = doc.objects.values().any(|o| o.as_stream().map(|s| s.content == b1).unwrap_or(false));
         assert!(!leftover, "the pages not inserted are dropped from the file");
+    }
+
+    /// A document that opens on a page deleted along with an insertion opens on
+    /// its first page; one that opens on a page kept still does.
+    #[test]
+    fn opens_on_a_page_kept() {
+        let dir = TempDir::new("insert-open-action");
+        for (opens_on, deleted, kept) in [(1usize, true, false), (0, true, true)] {
+            let (mut a, la) = simple(A4, 0, &["A1", "A2"]);
+            catalog_mut(&mut a).set("OpenAction", dictionary! { "S" => "GoTo", "D" => vec![Object::Reference(la[opens_on]), "Fit".into()] });
+            let pa = dir.path("a.pdf");
+            save(&mut a, &pa);
+            let out = dir.path("out.pdf");
+            let pages = if deleted { vec![doc_page(1), blank(595.0, 842.0)] } else { vec![doc_page(1), doc_page(2), blank(595.0, 842.0)] };
+            assemble(&pa, &[], &pages, &out).unwrap();
+            let doc = Document::load(&out).unwrap();
+            assert_eq!(doc.catalog().unwrap().get(b"OpenAction").is_ok(), kept, "opening on page {}", opens_on + 1);
+            assert!(!doc.objects.values().any(|o| o.as_stream().map(|s| s.content == content_for("A2")).unwrap_or(false)), "page A2 is not in the file");
+        }
+    }
+
+    /// The form fields and named destinations of the pages left out go with
+    /// them: no field without a page in the form, and no page kept in the
+    /// file because a field or a destination still points to it.
+    #[test]
+    fn leaves_out_the_fields_and_destinations_of_the_pages_left_out() {
+        let dir = TempDir::new("insert-range-form");
+        let (pa, _) = files(&dir);
+        let (mut b, lb) = simple(A5, 0, &["B1", "B2"]);
+        let mut fields = Vec::new();
+        for (name, &page) in ["kept", "left"].iter().zip(&lb) {
+            let field = b.add_object(dictionary! {
+                "FT" => "Tx", "T" => Object::string_literal(*name),
+                "Type" => "Annot", "Subtype" => "Widget",
+                "Rect" => vec![10.into(), 10.into(), 100.into(), 30.into()], "P" => page,
+            });
+            b.get_object_mut(page).unwrap().as_dict_mut().unwrap().set("Annots", vec![Object::Reference(field)]);
+            fields.push(Object::Reference(field));
+        }
+        // A radio group with a button on each page keeps the button on the page inserted.
+        let group = b.add_object(dictionary! { "FT" => "Btn", "T" => Object::string_literal("choice") });
+        let mut buttons = Vec::new();
+        for &page in &lb {
+            let button = b.add_object(dictionary! {
+                "Type" => "Annot", "Subtype" => "Widget", "Parent" => group,
+                "Rect" => vec![10.into(), 40.into(), 20.into(), 50.into()], "P" => page,
+            });
+            b.get_object_mut(page).unwrap().as_dict_mut().unwrap().get_mut(b"Annots").unwrap().as_array_mut().unwrap().push(Object::Reference(button));
+            buttons.push(Object::Reference(button));
+        }
+        b.get_object_mut(group).unwrap().as_dict_mut().unwrap().set("Kids", buttons.clone());
+        fields.push(Object::Reference(group));
+        catalog_mut(&mut b).set("AcroForm", dictionary! { "Fields" => fields.clone(), "CO" => fields });
+        let dests = b.add_object(dictionary! { "Names" => vec![
+            Object::string_literal("first"), vec![Object::Reference(lb[0]), "Fit".into()].into(),
+            Object::string_literal("second"), vec![Object::Reference(lb[1]), "Fit".into()].into(),
+        ] });
+        catalog_mut(&mut b).set("Names", dictionary! { "Dests" => dests });
+        let pb = dir.path("form.pdf");
+        save(&mut b, &pb);
+        let out = dir.path("out.pdf");
+
+        assemble(&pa, &[pb], &[doc_page(1), src_page(0, 1)], &out).unwrap();
+        let doc = Document::load(&out).unwrap();
+        assert_eq!(markers(&doc), ["A1", "B1"]);
+        let b2 = content_for("B2");
+        assert!(!doc.objects.values().any(|o| o.as_stream().map(|s| s.content == b2).unwrap_or(false)), "page B2 is not in the file");
+        let form = match doc.catalog().unwrap().get(b"AcroForm").unwrap() { Object::Reference(id) => doc.get_dictionary(*id).unwrap(), o => o.as_dict().unwrap() };
+        let name = |o: &Object| String::from_utf8_lossy(doc.get_dictionary(o.as_reference().unwrap()).unwrap().get(b"T").unwrap().as_str().unwrap()).into_owned();
+        let names: Vec<String> = form.get(b"Fields").unwrap().as_array().unwrap().iter().map(name).collect();
+        assert_eq!(names, ["kept", "choice"]);
+        let co: Vec<String> = form.get(b"CO").unwrap().as_array().unwrap().iter().map(name).collect();
+        assert_eq!(co, ["kept", "choice"]);
+        let group = form.get(b"Fields").unwrap().as_array().unwrap()[1].as_reference().unwrap();
+        assert_eq!(doc.get_dictionary(group).unwrap().get(b"Kids").unwrap().as_array().unwrap().len(), 1, "only the button of page B1");
+        let cat = doc.catalog().unwrap();
+        let names = match cat.get(b"Names").unwrap() { Object::Reference(id) => doc.get_dictionary(*id).unwrap(), o => o.as_dict().unwrap() };
+        let tree = doc.get_dictionary(names.get(b"Dests").unwrap().as_reference().unwrap()).unwrap();
+        let dests: Vec<String> = tree.get(b"Names").unwrap().as_array().unwrap().chunks(2).map(|kv| String::from_utf8_lossy(kv[0].as_str().unwrap()).into_owned()).collect();
+        assert_eq!(dests, ["first"], "the destination to page B2 goes with it");
     }
 
     #[test]
