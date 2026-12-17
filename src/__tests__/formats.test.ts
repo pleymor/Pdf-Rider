@@ -37,7 +37,7 @@ describe("formats opened beside PDFs", () => {
 
   it("asks for a PDF before any tool that writes the document, not for reading ones", () => {
     for (const a of ["flatten", "add-password", "remove-password", "compress", "ocr", "clean-scan", "pages", "split",
-      "tool-change", "signature", "annotate", "sign", "scan"]) expect(needsPdf(a), a).toBe(true);
+      "tool-change", "signature", "annotate", "sign", "scan", "redact"]) expect(needsPdf(a), a).toBe(true);
     for (const a of ["open", "save", "save-as", "print", "slideshow", "present", "rotate", "zoom-in", "fit-width",
       "page-next", "toggle-split", "merge", "export-text", "settings", "read", "close-tab"]) expect(needsPdf(a), a).toBe(false);
   });

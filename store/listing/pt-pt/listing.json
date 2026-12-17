@@ -34,6 +34,8 @@
     "",
     "Imagens e banda desenhada: imagens JPEG, PNG, GIF, BMP, WebP e TIFF e banda desenhada CBZ abrem num separador como um PDF, uma página por imagem pela ordem de leitura, para ler, ampliar, mostrar lado a lado, apresentar ou imprimir. Abrem só para leitura: guarde uma como PDF para a anotar ou assinar. Os ficheiros EPUB, MOBI e CBR ainda não abrem.",
     "",
+    "Rasurar: marque o que deve sair (arraste um retângulo, selecione texto ou procure uma palavra para marcar todas as ocorrências), reveja a lista de marcas e Aplicar rasuras… guarda um novo ficheiro sem o texto, as imagens e os desenhos sob as marcas, com retângulos pretos no seu lugar, e sem esse texto nas propriedades do documento. O resto da página continua a ser texto; uma página que só possa ser rasurada como imagem é indicada antes de guardar. Funciona com PDF protegidos por palavra-passe, que continuam protegidos.",
+    "",
     "Imprimir: a pré-visualização mostra cada folha tal como vai sair, com as margens reais da impressora, uma folha de cada vez (Folha 1 de 5). As anotações, as assinaturas e os campos de formulário preenchidos também são impressos. Cada folha adota automaticamente a orientação da sua página; Ajustar à página ou Tamanho real. No Explorador de Ficheiros, selecione um ou vários PDF, clique com o botão direito, Imprimir (quando o PDF Rider é a aplicação PDF predefinida).",
     "",
     "Apresentar: mostre o PDF como apresentação em ecrã inteiro, a partir da primeira página ou da página atual, com fundo preto ou branco, com avanço manual ou automático.",

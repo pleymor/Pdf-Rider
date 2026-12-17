@@ -34,6 +34,8 @@
     "",
     "Imágenes y cómics: las imágenes JPEG, PNG, GIF, BMP, WebP y TIFF y los cómics CBZ se abren en una pestaña como un PDF, una página por imagen en orden de lectura, para leer, ampliar, mostrar en paralelo, presentar o imprimir. Se abren solo para lectura: guarda uno como PDF para anotarlo o firmarlo. Los archivos EPUB, MOBI y CBR aún no se abren.",
     "",
+    "Tachar: marque lo que debe desaparecer (arrastre un recuadro, seleccione texto o busque una palabra para marcar todas sus apariciones), revise la lista de marcas y Aplicar tachado… guarda un archivo nuevo sin el texto, las imágenes ni los dibujos bajo las marcas, con recuadros negros en su lugar, y sin ese texto en las propiedades del documento. El resto de la página sigue siendo texto; si una página solo puede tacharse como imagen, se avisa antes de guardar nada. Funciona con PDF protegidos con contraseña, que siguen protegidos.",
+    "",
     "Imprimir: la vista previa muestra cada hoja tal como saldrá, con los márgenes reales de la impresora, hoja por hoja (Hoja 1 de 5). Las anotaciones, las firmas y los campos de formulario rellenados también se imprimen. Cada hoja adopta automáticamente la orientación de su página; Ajustar a la página o Tamaño real. Desde el Explorador de archivos, selecciona uno o varios PDF, clic derecho, Imprimir (cuando PDF Rider es la aplicación PDF predeterminada).",
     "",
     "Presentar: muestra el PDF como una presentación a pantalla completa, desde la primera página o la actual, sobre fondo negro o blanco, con avance manual o automático.",

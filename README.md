@@ -46,7 +46,7 @@ How it compares with Adobe Acrobat — Reader against Reader, and the tools Adob
 | **Compress PDFs** | Yes | Not among its free tools (paid plans) | Yes |
 | **Edit the existing text and images of a PDF** | Text: **one line at a time**, in place, in the line's own font when it has the characters (no reflow of paragraphs). Images: **no** | No | Yes |
 
-Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com/acrobat/pdf-reader.html) ("free and includes basic tools to view, annotate, fill out forms, and sign documents"; editing, compressing and turning scans into editable PDFs are listed for the paid plans) and its [pricing page](https://www.adobe.com/acrobat/pricing.html). Acrobat does much that PDF Rider does not (PDF creation and conversion, redaction, comparison, cloud and mobile apps); pick by what you need.
+Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com/acrobat/pdf-reader.html) ("free and includes basic tools to view, annotate, fill out forms, and sign documents"; editing, compressing and turning scans into editable PDFs are listed for the paid plans) and its [pricing page](https://www.adobe.com/acrobat/pricing.html). Acrobat does much that PDF Rider does not (PDF creation and conversion, comparison, cloud and mobile apps); pick by what you need.
 
 ---
 
@@ -157,6 +157,13 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 - A damaged image, a CBZ without images or protected by a password, and a CBR (RAR archive) say why they cannot be opened. **EPUB, MOBI, CBR, DjVu, XPS and CHM do not open yet**
 - Converted on the PC: each file becomes a PDF in your Windows temp folder (JPEG embedded as is, other images stored losslessly), deleted when its tab closes; nothing is uploaded
 - **Settings › Images and comics** adds PDF Rider to Explorer's *Open with* for these files; it never makes PDF Rider their default app (the Microsoft Store version lists them in *Open with* by itself)
+
+### Redact
+- **File › Redact…** or *Redact* in the tool rail opens a side sheet. Mark what must go: drag a box over the page, select text (it is marked when you let go), find a word or phrase and *Mark all* its occurrences, or *Mark the whole page*. The marks are listed, each with a button to remove it
+- **Apply redactions…** saves a new file ("*name* - redacted.pdf" by default; the open document is never replaced). Under each mark, the text, images (only the pixels under the mark) and drawings are **removed from the page content**, not just covered, and a black box is drawn in their place: text extraction, search and copy find nothing there. The rest of the page stays as it was — text remains text
+- Annotations and form fields under a mark are removed, as are PDF Rider's own annotations there. The text the marks covered is taken out of the document's properties (title, subject…), bookmarks, alternate texts and PDF Rider's notes elsewhere in the document; XMP metadata and earlier revisions of the file are not carried over
+- When what is under a mark cannot be cut out exactly (a font whose letter widths cannot be read, an image in a format that cannot be edited), the page has to be saved as a picture: PDF Rider names those pages and asks before saving anything. The copy is read back once written and is not kept if a marked character is still found under a mark
+- Works with password-protected PDFs: the redacted copy keeps the protection. Everything happens on your PC, offline; it can be used from the keyboard (find, mark the page, remove) and with a screen reader
 
 ### Internationalized
 - **20 languages** — switch instantly in Settings, no restart required
@@ -330,6 +337,12 @@ After changing how annotations are placed, drawn or written (overlay, coordinate
 
 ```bash
 npm run e2e:rotation
+```
+
+After changing Redact (`src-tauri/src/pdf/redact/`, `src/redact*.ts`), run the redaction check. In Chromium it marks a synthetic two-page letter (a found name on both pages, a box dragged over a drawing, a selected word, a page marked from the keyboard), checks what the app sends to the Rust side and that a page which must become a picture is announced first and drawn with its marks black; the Rust redaction then writes the files, and the check fails if the marked name is still found by pdf.js or anywhere in the files' bytes, metadata included, or if the rest of the page is no longer text (from WSL, set `CARGO` as for the signature check). CI runs the browser stage; `cargo test` covers the redaction engine itself (`src-tauri/src/pdf/redact/tests.rs`):
+
+```bash
+npm run e2e:redact
 ```
 
 After changing the viewer's layout (page sizes, text or link layers, reflow), run the scrollbar check. It opens the real viewer in Chromium on a synthetic PDF whose text items run past the page edge, scrolls through it and fails if a horizontal scrollbar shows up at the default zoom, if a resize that changes only the height re-renders the pages, or if a pixel-ratio change does not (`PDF=path/to/file.pdf` checks a local file instead):
