@@ -778,6 +778,9 @@ body.print-mode #tabstrip { visibility: hidden; }
 .ctx-compact-max .ctx-section .vsep { display: none; }
 /* Narrowest bar: tighter tools (still 28 px targets). */
 .ctx-compact-max .seg.tools .seg-btn { padding: 0 6px; }
+/* …side by side, and Done and Save narrower (32 px, icon only by then). */
+.ctx-compact-max .seg.tools { gap: 0; }
+.ctx-compact-max .ctx-section .btn { padding: 0 8px; }
 .ctxbar.ctx-scroll { overflow-x: auto; scrollbar-width: thin; }
 .ctx-more-panel {
   position: fixed;

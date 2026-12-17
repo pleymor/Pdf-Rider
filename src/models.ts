@@ -115,12 +115,34 @@ export interface MarkupAnnotation extends BaseAnnotation {
   quads: Quad[];
 }
 
+/**
+ * A freehand drawing: the strokes of a pen, a mouse or a finger. Saved as a
+ * standard PDF /Ink annotation, so other readers show it.
+ */
+export interface InkAnnotation extends BaseAnnotation {
+  kind: "ink";
+  /** x, y, width, height: the box around all its points. */
+  width: number;
+  height: number;
+  color: RgbColor;
+  /** Line width in points (at medium pressure, when the pen gave some). */
+  strokeWidth: number;
+  /** One array per stroke: x0, y0, x1, y1… in PDF user space, as PDF /InkList. */
+  strokes: number[][];
+  /**
+   * The pen's pressure (0–1) at each point, one array per stroke; absent
+   * when no stroke had any (mouse, finger). A stroke without is 0.5 all along.
+   */
+  pressures?: number[][];
+}
+
 export type Annotation =
   | RectAnnotation
   | CircleAnnotation
   | TextAnnotation
   | SignatureAnnotation
-  | MarkupAnnotation;
+  | MarkupAnnotation
+  | InkAnnotation;
 
 // ── Form fields ───────────────────────────────────────────────────────────────
 
@@ -133,7 +155,10 @@ export interface FormFieldValue {
 
 // ── Tool state ────────────────────────────────────────────────────────────────
 
-export type ToolKind = "select" | "rect" | "circle" | "text" | "signature" | MarkupStyle;
+/** The Draw tool: its pen, or its eraser. */
+export type InkTool = "ink" | "eraser";
+
+export type ToolKind = "select" | "rect" | "circle" | "text" | "signature" | MarkupStyle | InkTool;
 
 export interface ActiveToolState {
   tool: ToolKind;
@@ -146,6 +171,8 @@ export interface ActiveToolState {
   strokeWidth: number;
   /** Colour of each text markup tool (a highlighter is not a pen). */
   markupColors: Record<MarkupStyle, RgbColor>;
+  /** Line width of the Draw tool's pen, in points (shapes keep theirs). */
+  inkWidth: number;
 }
 
 export function defaultToolState(): ActiveToolState {
@@ -163,6 +190,7 @@ export function defaultToolState(): ActiveToolState {
       underline: { r: 0x1e, g: 0x8a, b: 0x4c }, // green preset
       strikeout: { r: 0xb3, g: 0x13, b: 0x3d }, // crimson preset
     },
+    inkWidth: 2,
   };
 }
 

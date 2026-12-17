@@ -5,6 +5,7 @@
 import { rgbToCss, type Annotation } from "./models";
 import { drawSignatureVector } from "./signature-ink";
 import { markupLine, STRIKE_AT, UNDERLINE_AT } from "./text-markup";
+import { pressureWidth } from "./ink";
 
 /** Where the page is on the canvas. */
 export interface AnnotationGeometry {
@@ -135,6 +136,38 @@ export function drawAnnotation(ctx: CanvasRenderingContext2D, ann: Annotation, g
         ctx.stroke();
       }
     }
+    ctx.restore();
+
+  } else if (ann.kind === "ink") {
+    // As src-tauri/src/pdf/ink.rs saves it: round caps and joins; one path
+    // per stroke, or one line per segment where the pen's pressure sets its
+    // width. Widths are in points: the line is on the paper (zooms with it).
+    ctx.save();
+    ctx.strokeStyle = rgbToCss(ann.color);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ann.strokes.forEach((s, i) => {
+      const n = s.length >> 1;
+      if (!n) return;
+      const pr = ann.pressures?.[i]?.length === n ? ann.pressures[i] : null;
+      if (pr && n > 1) {
+        for (let k = 0; k < n - 1; k++) {
+          ctx.lineWidth = pressureWidth(ann.strokeWidth, (pr[k] + pr[k + 1]) / 2) * scale;
+          ctx.beginPath();
+          ctx.moveTo(...geo.toCanvas(s[2 * k], s[2 * k + 1]));
+          ctx.lineTo(...geo.toCanvas(s[2 * k + 2], s[2 * k + 3]));
+          ctx.stroke();
+        }
+        return;
+      }
+      ctx.lineWidth = (pr ? pressureWidth(ann.strokeWidth, pr[0]) : ann.strokeWidth) * scale;
+      ctx.beginPath();
+      ctx.moveTo(...geo.toCanvas(s[0], s[1]));
+      // A tap: a dot, drawn by the round caps of a line of no length.
+      if (n === 1) ctx.lineTo(...geo.toCanvas(s[0], s[1]));
+      for (let k = 1; k < n; k++) ctx.lineTo(...geo.toCanvas(s[2 * k], s[2 * k + 1]));
+      ctx.stroke();
+    });
     ctx.restore();
 
   } else if (ann.kind === "signature") {
