@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Annotation, FormFieldValue } from "./models";
 import type { OcrPageText, OcrResult } from "./ocr";
 import type { CleanMode, CleanPageResult, CleanedPlacement } from "./cleanup";
+import { splitTextEdits, type PageText } from "./text-edit";
 
 /** Opens a file-picker dialog filtered to PDF files. Returns the path or null. */
 export async function openPdfDialog(): Promise<string | null> {
@@ -75,13 +76,16 @@ export async function saveAnnotatedPdf(
   formFields: FormFieldValue[] = [],
   lock: Lock | null = null,
 ): Promise<void> {
+  // Pending edits of the page text (#66) rewrite the content; the rest are stored annotations.
+  const split = splitTextEdits(annotations);
   return invoke<void>("save_annotated_pdf", {
     inputPath,
     outputPath,
-    annotations,
+    annotations: split.annotations,
     rotationDelta,
     formFields,
     ...lockArg(lock),
+    textEdits: split.textEdits,
   });
 }
 
@@ -99,7 +103,18 @@ export async function flattenPdf(
   formFields: FormFieldValue[] = [],
   lock: Lock | null = null,
 ): Promise<void> {
-  return invoke<void>("flatten_pdf", { inputPath, outputPath, annotations, rotationDelta, formFields, ...lockArg(lock) });
+  const split = splitTextEdits(annotations);
+  return invoke<void>("flatten_pdf", {
+    inputPath, outputPath, annotations: split.annotations, rotationDelta, formFields, ...lockArg(lock), textEdits: split.textEdits,
+  });
+}
+
+/**
+ * The text of page `page` (1-based) of the PDF at `filePath` that Edit text
+ * can change (#66): its runs, their fonts, and whether the file is signed.
+ */
+export async function listPageText(filePath: string, page: number): Promise<PageText> {
+  return invoke<PageText>("list_page_text", { filePath, page });
 }
 
 // ── Redact (src-tauri/src/commands/redact.rs) ───────────────────────────────

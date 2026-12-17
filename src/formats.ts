@@ -53,7 +53,7 @@ export function formatErrorKey(err: string): FormatErrorKey | null {
  */
 const NEEDS_PDF: ReadonlySet<string> = new Set([
   "flatten", "add-password", "remove-password", "compress", "ocr", "clean-scan", "pages", "split",
-  "tool-change", "signature", "annotate", "sign", "scan", "redact",
+  "tool-change", "signature", "annotate", "edit", "sign", "scan", "redact",
 ]);
 
 export function needsPdf(action: string): boolean {

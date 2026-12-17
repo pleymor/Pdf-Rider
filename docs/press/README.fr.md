@@ -42,7 +42,7 @@ Les documents scannés sont particulièrement soignés. Un PDF scanné s'ouvre a
 
 L'application n'a ni compte, ni publicité, ni télémétrie, et ne fait aucune requête réseau d'elle-même. Elle parle 20 langues, suit le mode clair ou sombre de Windows, s'utilise entièrement au clavier et prend en charge les lecteurs d'écran et le contraste élevé. Le code source est sur GitHub, sous licence MIT.
 
-Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modifie pas le texte déjà présent dans un PDF (ce que vous ajoutez est une annotation), et une signature dessinée n'est ni une signature numérique à certificat, ni une signature électronique qualifiée eIDAS. Les limites sont détaillées plus bas.
+Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modifie le texte déjà présent dans un PDF que ligne par ligne (sans réagencer les paragraphes, et sans toucher aux images), et une signature dessinée n'est ni une signature numérique à certificat, ni une signature électronique qualifiée eIDAS. Les limites sont détaillées plus bas.
 
 ---
 
@@ -60,6 +60,7 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 - Surligner, souligner ou barrer le texte même de la page, sur plusieurs lignes ; enregistré comme annotations PDF standard, que les autres lecteurs PDF affichent aussi
 - Signature dessinée à la plume calligraphique sur un grand pavé, ou depuis une image ; une signature dessinée est posée en vectoriel, nette à toute taille, et peut être gardée pour la prochaine fois
 - Incruster les annotations : une copie où annotations et champs remplis ne sont plus modifiables
+- Modifier le texte : une ligne du texte de la page se modifie sur place, dans sa police, sa taille et sa couleur quand la police a les caractères (sinon la même police installée sur l'ordinateur, ou la plus proche, intégrée au fichier, et l'application le dit) ; l'ancien texte est retiré de la page, et le premier enregistrement se fait dans une copie, « nom - modifié.pdf »
 - Caviarder : marquer des zones, du texte sélectionné ou toutes les occurrences d'un mot, puis enregistrer un nouveau fichier où le texte, les images et les dessins sous les marques sont retirés de la page (pas seulement masqués) et ce texte retiré des propriétés du document ; le reste de la page reste du texte
 - Remplissage des formulaires : champs texte, cases à cocher, boutons radio ; les valeurs sont enregistrées dans le PDF
 
@@ -87,7 +88,7 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 ## Limites
 
 - **Windows uniquement.** Windows 10 et 11, 64 bits (x64). Pas de version macOS, Linux, mobile ou web.
-- **Pas de modification du texte ou des images existants.** PDF Rider ajoute du texte, des formes, des signatures et des valeurs de formulaire ; il ne change pas ce qui se trouve déjà dans le PDF, sauf pour retirer ce que le caviardage marque.
+- **Texte existant : ligne par ligne ; images : pas du tout.** Modifier le texte change une ligne sur place : une ligne plus longue ne repousse pas le reste du paragraphe, les lignes inclinées ne se modifient pas, les caractères hors des écritures d'Europe de l'Ouest ne s'écrivent que si la police du document les contient déjà, et modifier un PDF signé numériquement invalide sa signature (l'application prévient). Sur un scan, seul le texte invisible de l'OCR se modifie. Le caviardage ne fait que retirer ce que ses marques couvrent.
 - **Les signatures ne sont pas qualifiées eIDAS.** Une signature est un dessin ou une image posée sur la page, pas une signature numérique à certificat, ni une signature électronique qualifiée au sens du règlement européen eIDAS.
 - **L'OCR hors des alphabets d'Europe occidentale n'est pas encore enregistré.** Le texte reconnu dans d'autres écritures (cyrillique, arabe, écritures asiatiques et indiennes, lettres comme le ğ turc ou le ư vietnamien) se sélectionne et se copie après la reconnaissance, mais n'est pas encore conservé à l'enregistrement. La reconnaissance ne propose que les langues d'OCR installées dans Windows, et une page scannée de travers doit d'abord être pivotée.
 - **Peu de formats en dehors du PDF.** Les images et les BD CBZ s'ouvrent ; EPUB, MOBI, CBR, DjVu, XPS et CHM, non.
