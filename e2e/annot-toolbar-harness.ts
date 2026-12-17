@@ -45,15 +45,17 @@ toolbar.setAnnotationMode(true);
 toolbar.setDirty(true);
 toolbar.setHistoryState(true, false);
 
-type State = "select" | "shape" | "text";
+type State = "select" | "shape" | "text" | "markup";
 
 /** Shows the controls the app shows for a tool (main.ts: tool-change, selection). */
 function setState(state: State): void {
   const s = defaultToolState();
   toolbar.hideTextStyles();
   toolbar.hideShapeStyles();
+  toolbar.hideMarkupStyles();
   if (state === "shape") toolbar.showShapeStyles(s);
   if (state === "text") toolbar.showTextStyles(s);
+  if (state === "markup") toolbar.showMarkupStyles("highlight", s.markupColors.highlight);
 }
 
 function setLang(lang: string): void {

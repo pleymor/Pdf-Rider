@@ -89,6 +89,7 @@ fn annotation_box(a: &Annotation) -> Rect {
                 Rect::new(g.x - r, g.y - r, g.x + r, g.y + r)
             }
         }
+        Annotation::Markup(m) => Rect::new(m.x, m.y, m.x + m.width, m.y + m.height),
     }
 }
 
@@ -192,7 +193,7 @@ pub fn apply_redactions_plain(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pdf::models::{RectAnnotation, RgbColor, TextAlignment, TextAnnotation};
+    use crate::pdf::models::{MarkupAnnotation, MarkupStyle, RectAnnotation, RgbColor, TextAlignment, TextAnnotation};
     use crate::pdf::protect;
     use lopdf::{dictionary, Stream};
 
@@ -322,6 +323,22 @@ mod tests {
         assert!(!all_of(&out).contains("Dupont"), "neither drawn nor in PDF Rider's annotation data");
         let left = writer::load_meta(&Document::load(&out).unwrap()).annotations;
         assert!(matches!(&left[..], [Annotation::Text(t)] if t.content == "Call  back"), "{left:?}");
+        for p in [input, out] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    #[test]
+    fn a_highlight_under_a_mark_goes_and_one_elsewhere_stays() {
+        let (input, out) = (tmp("markup-in"), tmp("markup-out"));
+        letter(&input);
+        let highlight = |x: f64, y: f64| Annotation::Markup(MarkupAnnotation {
+            page: 1, x, y, width: 60.0, height: 14.0, color: RgbColor { r: 255, g: 230, b: 0 }, style: MarkupStyle::Highlight,
+            quads: vec![[x, y + 14.0, x + 60.0, y + 14.0, x, y, x + 60.0, y]],
+        });
+        apply_redactions_plain(&input, &out, &[over_the_name()], vec![highlight(120.0, 697.0), highlight(72.0, 400.0)], 0, &[], &[], &[]).unwrap();
+        let left = writer::load_meta(&Document::load(&out).unwrap()).annotations;
+        assert!(matches!(&left[..], [Annotation::Markup(m)] if m.y == 400.0), "{left:?}");
         for p in [input, out] {
             let _ = std::fs::remove_file(p);
         }

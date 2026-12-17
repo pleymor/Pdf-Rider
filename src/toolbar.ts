@@ -12,6 +12,8 @@ import {
   hexToRgb,
   rgbToHex,
   type ActiveToolState,
+  type MarkupStyle,
+  type RgbColor,
   type TextAlignmentValue,
   type ToolKind,
   CSS_UNITS,
@@ -19,12 +21,14 @@ import {
 import type { Translations } from "./i18n";
 import { MENUS, type ToolbarEvent } from "./menus";
 import { RIDER_EN } from "./i18n-rider";
+import { MARKUP_EN } from "./i18n-markup";
+import { isMarkupTool } from "./text-markup";
 import {
   ICON_PAGE_UP, ICON_PAGE_DOWN, ICON_ZOOM_OUT, ICON_ZOOM_IN, ICON_EDITOR_FREE_TEXT,
   ICON_RECT, ICON_CIRCLE, ICON_ALIGN_LEFT, ICON_ALIGN_CENTER, ICON_ALIGN_RIGHT,
   ICON_FIT_WIDTH, ICON_FIT_HEIGHT, ICON_ROTATE_CW,
   ICON_C_UNDO, ICON_C_REDO, ICON_C_SAVE, ICON_C_POINTER, ICON_C_BOLD, ICON_C_ITALIC,
-  ICON_C_UNDERLINE, ICON_C_LAYER_UP, ICON_C_LAYER_DOWN, ICON_C_CHECK, ICON_C_STROKE_WIDTH, ICON_C_MORE,
+  ICON_C_UNDERLINE, ICON_C_HIGHLIGHT, ICON_C_MARK_UNDERLINE, ICON_C_STRIKEOUT, ICON_C_LAYER_UP, ICON_C_LAYER_DOWN, ICON_C_CHECK, ICON_C_STROKE_WIDTH, ICON_C_MORE,
 } from "./icons";
 
 export type { ToolbarEvent } from "./menus";
@@ -88,9 +92,13 @@ export class Toolbar {
   private underlineBtn!: HTMLButtonElement;
   private alignBtns: HTMLButtonElement[] = [];
   private shapeStyleSection!: HTMLElement;
+  private markupStyleSection!: HTMLElement;
+  private markupBtns: HTMLButtonElement[] = [];
   private shapeStrokeInput!: HTMLInputElement;
   private textVisible = false;
   private shapeVisible = false;
+  /** The text markup whose colour the colour controls show and set (tool or selected mark). */
+  private markupStyle: MarkupStyle | null = null;
 
   // Narrow windows: what does not fit in the bar goes, step by step, into the
   // "More" (…) panel, or loses its label (see fitBar). Each section (read,
@@ -256,6 +264,30 @@ export class Toolbar {
     if (changed) this.fitBar();
   }
 
+  /**
+   * Controls of the text markup tool in hand (its style: highlight,
+   * underline, strike through; its colour), or of a selected mark (colour:
+   * `withStyles` false).
+   */
+  showMarkupStyles(style: MarkupStyle, color: RgbColor, withStyles = true): void {
+    this.state.markupColors = { ...this.state.markupColors, [style]: { ...color } };
+    const display = withStyles ? "flex" : "none";
+    const changed = this.markupStyle === null || this.markupStyleSection.style.display !== display;
+    this.markupStyle = style;
+    this.markupStyleSection.style.display = display;
+    for (const b of this.markupBtns) this.setPressed(b, b.dataset["markup"] === style);
+    this.refreshColor();
+    if (changed) this.fitBar();
+  }
+
+  hideMarkupStyles(): void {
+    const changed = this.markupStyle !== null;
+    this.markupStyle = null;
+    this.markupStyleSection.style.display = "none";
+    this.refreshColor();
+    if (changed) this.fitBar();
+  }
+
   hideShapeStyles(): void {
     // Refit only when the controls shown change: a refit moves them, which
     // would drop the caret of a field being edited in the "More" panel.
@@ -277,6 +309,7 @@ export class Toolbar {
       this.clearActiveTool();
       this.hideTextStyles();
       this.hideShapeStyles();
+      this.hideMarkupStyles();
     } else {
       this.markTool(this.state.tool);
     }
@@ -712,14 +745,21 @@ export class Toolbar {
     // Tools: Select, Rectangle, Ellipse, Text
     const tools = this.group("seg tools");
     tools.setAttribute("role", "group");
-    const defs: [ToolKind, string, string, keyof Translations][] = [
-      ["select", ICON_C_POINTER,        "Select",    "annSelect"],
-      ["rect",   ICON_RECT,             "Rectangle", "ttRect"],
-      ["circle", ICON_CIRCLE,           "Circle",    "ttCircle"],
-      ["text",   ICON_EDITOR_FREE_TEXT, "Text",      "ttText"],
+    const defs: [ToolKind, string, string, keyof Translations, (keyof Translations)?][] = [
+      ["select",    ICON_C_POINTER,        "Select",         "annSelect"],
+      ["rect",      ICON_RECT,             "Rectangle",      "ttRect"],
+      ["circle",    ICON_CIRCLE,           "Circle",         "ttCircle"],
+      ["text",      ICON_EDITOR_FREE_TEXT, "Text",           "ttText"],
+      // Text markup: select text on the page with the tool (or before).
+      // Underline and strike through are its styles (see buildMarkupStyleSection).
+      ["highlight", ICON_C_HIGHLIGHT,      "Highlight",      "annHighlight",     "annHighlightHint"],
     ];
-    for (const [kind, icon, label, key] of defs) {
+    for (const [kind, icon, label, key, hint] of defs) {
       const b = this.textBtn("seg-btn", icon, label, key);
+      if (hint) {
+        b.title = MARKUP_EN[hint as keyof typeof MARKUP_EN] ?? label;
+        this.reg(b, undefined, hint);
+      }
       b.dataset["tool"] = kind;
       b.setAttribute("aria-pressed", "false");
       b.addEventListener("click", () => this.setActiveTool(kind));
@@ -757,6 +797,7 @@ export class Toolbar {
 
     this.buildTextStyleSection(s);
     this.buildShapeStyleSection(s);
+    this.buildMarkupStyleSection(s);
     this.buildMore(s);
     s.append(this.spacer());
 
@@ -882,7 +923,8 @@ export class Toolbar {
    *   1 layer buttons into "More"     5 font size, line width into "More"
    *   2 text alignment into "More"    6 colours into "More"
    *   3 tools without labels          7 Done and Save without labels
-   *   4 bold, italic, underline       8 Undo into "More", no separator
+   *   4 bold, italic, underline,      8 Undo into "More", no separator,
+   *     markup styles                   tighter tools
    * Read mode:
    *   1 rotate into "More"            5 zoom into "More"
    *   2 fit width, fit height         6 page navigation into "More"
@@ -927,15 +969,17 @@ export class Toolbar {
   }
 
   private pickColor(hex: string): void {
-    this.state.color = hexToRgb(hex);
+    if (this.markupStyle) this.state.markupColors = { ...this.state.markupColors, [this.markupStyle]: hexToRgb(hex) };
+    else this.state.color = hexToRgb(hex);
     this.refreshColor();
     this.emitStyleChange();
   }
 
   private refreshColor(): void {
-    const visible = this.textVisible || this.shapeVisible;
+    const visible = this.textVisible || this.shapeVisible || this.markupStyle !== null;
     this.colorGroup.style.display = visible ? "flex" : "none";
-    const hex = rgbToHex(this.state.color).toLowerCase();
+    const shown = this.markupStyle ? this.state.markupColors[this.markupStyle] : this.state.color;
+    const hex = rgbToHex(shown).toLowerCase();
     this.colorPicker.value = hex;
     for (const b of this.presetBtns) this.setPressed(b, b.dataset["color"] === hex);
   }
@@ -1048,6 +1092,28 @@ export class Toolbar {
     this.collapse(this.annotateSection, layers, 1);
   }
 
+  /** Highlight, underline or strike through: the styles of the Highlight tool. */
+  private buildMarkupStyleSection(container: HTMLElement): void {
+    this.markupStyleSection = this.group("ctx-group");
+    this.markupStyleSection.setAttribute("role", "group");
+    this.markupStyleSection.style.display = "none";
+    const defs: [MarkupStyle, string, string, keyof Translations][] = [
+      ["highlight", ICON_C_HIGHLIGHT,      "Highlight",      "annHighlight"],
+      ["underline", ICON_C_MARK_UNDERLINE, "Underline",      "annUnderlineText"],
+      ["strikeout", ICON_C_STRIKEOUT,      "Strike through", "annStrikeout"],
+    ];
+    this.markupBtns = defs.map(([style, icon, label, key]) => {
+      const b = this.iconBtn(icon, label, key);
+      b.dataset["markup"] = style;
+      this.setPressed(b, false);
+      b.addEventListener("click", () => this.setActiveTool(style));
+      return b;
+    });
+    this.markupStyleSection.append(...this.markupBtns);
+    container.append(this.markupStyleSection);
+    this.collapse(this.annotateSection, this.markupStyleSection, 4);
+  }
+
   // ── Shared logic ────────────────────────────────────────────────────────────
 
   private commitZoomInput(): void {
@@ -1067,8 +1133,10 @@ export class Toolbar {
 
   private markTool(tool: ToolKind): void {
     for (const [kind, btn] of Object.entries(this.toolBtns) as [ToolKind, HTMLButtonElement][]) {
-      this.setPressed(btn, kind === tool);
+      // The Highlight tool is in hand whatever its style.
+      this.setPressed(btn, kind === tool || (kind === "highlight" && isMarkupTool(tool)));
     }
+    for (const b of this.markupBtns) this.setPressed(b, b.dataset["markup"] === tool);
   }
 
   private setActiveTool(tool: ToolKind): void {
