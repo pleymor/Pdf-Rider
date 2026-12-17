@@ -112,6 +112,10 @@ jobs:
       - name: Annotation toolbar in narrow windows
         run: npm run e2e:annot-toolbar
 
+      # On screen only: the saved-file stage needs the Rust writer (e2e/markup.sh)
+      - name: Highlight, underline and strike through text
+        run: npm run e2e:markup
+
       - name: Minimum window size
         run: npm run e2e:small-window
 

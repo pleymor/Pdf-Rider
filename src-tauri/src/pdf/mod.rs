@@ -2,6 +2,7 @@ pub mod compress;
 pub mod flatten;
 pub mod images;
 pub mod load;
+pub mod markup;
 pub mod merge;
 pub mod models;
 pub mod ocr_text;

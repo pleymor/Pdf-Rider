@@ -4,6 +4,7 @@
 // the screen shows.
 import { rgbToCss, type Annotation } from "./models";
 import { drawSignatureVector } from "./signature-ink";
+import { markupLine, STRIKE_AT, UNDERLINE_AT } from "./text-markup";
 
 /** Where the page is on the canvas. */
 export interface AnnotationGeometry {
@@ -105,6 +106,35 @@ export function drawAnnotation(ctx: CanvasRenderingContext2D, ann: Annotation, g
         ctx.stroke();
       }
     });
+    ctx.restore();
+
+  } else if (ann.kind === "markup") {
+    ctx.save();
+    if (ann.style === "highlight") {
+      // Like a highlighter pen: tints the paper, the text stays as dark.
+      ctx.globalCompositeOperation = "multiply";
+      ctx.fillStyle = rgbToCss(ann.color);
+      ctx.beginPath();
+      for (const q of ann.quads) {
+        const pts = [geo.toCanvas(q[0], q[1]), geo.toCanvas(q[2], q[3]), geo.toCanvas(q[6], q[7]), geo.toCanvas(q[4], q[5])];
+        ctx.moveTo(...pts[0]);
+        for (const p of pts.slice(1)) ctx.lineTo(...p);
+        ctx.closePath();
+      }
+      ctx.fill();
+    } else {
+      const t = ann.style === "underline" ? UNDERLINE_AT : STRIKE_AT;
+      ctx.strokeStyle = rgbToCss(ann.color);
+      ctx.lineCap = "butt";
+      for (const q of ann.quads) {
+        const { from, to, width } = markupLine(q, t);
+        ctx.lineWidth = width * scale;
+        ctx.beginPath();
+        ctx.moveTo(...geo.toCanvas(...from));
+        ctx.lineTo(...geo.toCanvas(...to));
+        ctx.stroke();
+      }
+    }
     ctx.restore();
 
   } else if (ann.kind === "signature") {
