@@ -41,11 +41,13 @@ import { errorText, isPrintCancelled, describeLoadError } from "./print-errors";
 import { runPrintSession, failureReport, fileName } from "./print-session";
 import { getTranslations, applyTranslationsToDOM, plural, fill } from "./i18n";
 import { isMarkupTool, markSelection } from "./text-markup";
+import { isInkTool } from "./ink";
 import { kindOf, pdfNameFor, formatErrorKey, needsPdf } from "./formats";
 import {
   defaultToolState,
   type Annotation,
   type CircleAnnotation,
+  type InkAnnotation,
   type MarkupAnnotation,
   type FormFieldValue,
   type RectAnnotation,
@@ -146,6 +148,7 @@ let pendingSignatureVector: SignatureVector | undefined;
 let editingTextAnn:  TextAnnotation | null = null;
 let editingShapeAnn: RectAnnotation | CircleAnnotation | null = null;
 let editingMarkupAnn: MarkupAnnotation | null = null;
+let editingInkAnn: InkAnnotation | null = null;
 
 // ── Instances ─────────────────────────────────────────────────────────────────
 
@@ -324,9 +327,12 @@ async function syncView(): Promise<void> {
     editingTextAnn = null;
     editingShapeAnn = null;
     editingMarkupAnn = null;
+    editingInkAnn = null;
     toolbar.hideTextStyles();
     toolbar.hideShapeStyles();
     if (!isMarkupTool(toolState.tool)) toolbar.hideMarkupStyles();
+    if (isInkTool(toolState.tool)) toolbar.showInkStyles(toolState, toolState.tool);
+    else toolbar.hideInkStyles();
     Sheet.closeCurrent();
     // An image or a comic is read-only: annotate mode does not follow into it.
     if (cur.converted && toolbar.annotationMode) setAnnotationMode(false);
@@ -673,8 +679,9 @@ function wirePageOverlay(pv: PdfPageView, tab: DocTab): void {
     history.push(store.getAll());
     store.add(ann);
     setDirty(true, tab);
-    // A highlighter stays in hand: mark one passage after another.
-    if (ann.kind !== "markup") toolbar.clearActiveTool();
+    // A highlighter stays in hand: mark one passage after another; a pen
+    // too: draw stroke after stroke.
+    if (ann.kind !== "markup" && ann.kind !== "ink") toolbar.clearActiveTool();
   });
 
   ov.onBeforeModify(() => history.push(store.getAll()));
@@ -715,6 +722,20 @@ function wirePageOverlay(pv: PdfPageView, tab: DocTab): void {
       toolbar.showMarkupStyles(toolState.tool, toolState.markupColors[toolState.tool]);
     } else {
       toolbar.hideMarkupStyles();
+    }
+  });
+
+  ov.onInkAnnotationSelected((ann: InkAnnotation | null) => {
+    editingInkAnn = ann;
+    if (ann) {
+      editingTextAnn = null;
+      editingShapeAnn = null;
+      editingMarkupAnn = null;
+      toolbar.showInkStyles({ color: ann.color, inkWidth: ann.strokeWidth, inkNib: ann.nib ?? "round" }, null);
+    } else if (isInkTool(toolState.tool)) {
+      toolbar.showInkStyles(toolState, toolState.tool);
+    } else {
+      toolbar.hideInkStyles();
     }
   });
 
@@ -2151,6 +2172,8 @@ toolbar.on(async (e) => {
       editingTextAnn  = null;
       editingShapeAnn = null;
       editingMarkupAnn = null;
+      editingInkAnn = null;
+      if (!isInkTool(e.tool)) toolbar.hideInkStyles();
       if (e.tool === "text") {
         toolbar.showTextStyles(toolState);
         toolbar.hideShapeStyles();
@@ -2165,6 +2188,11 @@ toolbar.on(async (e) => {
         toolbar.showMarkupStyles(e.tool, toolState.markupColors[e.tool]);
         // Text selected before picking the tool is marked right away.
         markCurrentSelection();
+      } else if (isInkTool(e.tool)) {
+        toolbar.hideTextStyles();
+        toolbar.hideShapeStyles();
+        toolbar.hideMarkupStyles();
+        toolbar.showInkStyles(toolState, e.tool);
       } else {
         toolbar.hideTextStyles();
         toolbar.hideShapeStyles();
@@ -2186,6 +2214,10 @@ toolbar.on(async (e) => {
       } else if (editingMarkupAnn) {
         const pv = cur.viewer.pageViews.find(p => p.pageNum === editingMarkupAnn!.page);
         pv?.overlay.applyMarkupAnnotationColor(editingMarkupAnn, toolState.markupColors[editingMarkupAnn.style]);
+        setDirty(true);
+      } else if (editingInkAnn) {
+        const pv = cur.viewer.pageViews.find(p => p.pageNum === editingInkAnn!.page);
+        pv?.overlay.applyInkAnnotationStyle(editingInkAnn, toolState.color, toolState.inkWidth, toolState.inkNib);
         setDirty(true);
       }
       break;
@@ -2540,9 +2572,11 @@ window.addEventListener("keydown", async (e: KeyboardEvent) => {
     editingTextAnn  = null;
     editingShapeAnn = null;
     editingMarkupAnn = null;
+    editingInkAnn = null;
     toolbar.hideTextStyles();
     toolbar.hideShapeStyles();
     toolbar.hideMarkupStyles();
+    toolbar.hideInkStyles();
   } else if (!handled && Sheet.isAnyOpen()) {
     // Esc closes the open sheet even when focus is outside it (e.g. on the document).
     Sheet.closeCurrent(true);

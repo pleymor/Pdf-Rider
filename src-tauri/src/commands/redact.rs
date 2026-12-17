@@ -90,6 +90,9 @@ fn annotation_box(a: &Annotation) -> Rect {
             }
         }
         Annotation::Markup(m) => Rect::new(m.x, m.y, m.x + m.width, m.y + m.height),
+        // At full pressure a stroke is 1.6 times its width: it reaches
+        // 0.8 width past its points (a calligraphy nib, half its width).
+        Annotation::Ink(k) => Rect::new(k.x, k.y, k.x + k.width, k.y + k.height).grow(k.stroke_width),
     }
 }
 
@@ -193,7 +196,7 @@ pub fn apply_redactions_plain(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pdf::models::{MarkupAnnotation, MarkupStyle, RectAnnotation, RgbColor, TextAlignment, TextAnnotation};
+    use crate::pdf::models::{InkAnnotation, MarkupAnnotation, MarkupStyle, RectAnnotation, RgbColor, TextAlignment, TextAnnotation};
     use crate::pdf::protect;
     use lopdf::{dictionary, Stream};
 
@@ -339,6 +342,23 @@ mod tests {
         apply_redactions_plain(&input, &out, &[over_the_name()], vec![highlight(120.0, 697.0), highlight(72.0, 400.0)], 0, &[], &[], &[]).unwrap();
         let left = writer::load_meta(&Document::load(&out).unwrap()).annotations;
         assert!(matches!(&left[..], [Annotation::Markup(m)] if m.y == 400.0), "{left:?}");
+        for p in [input, out] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    #[test]
+    fn a_drawing_reaching_a_mark_goes_and_one_elsewhere_stays() {
+        let (input, out) = (tmp("ink-in"), tmp("ink-out"));
+        letter(&input);
+        // The first stroke ends 2 pt below the mark (which starts at y = 695): its 4 pt pen reaches it.
+        let ink = |x: f64, y: f64| Annotation::Ink(InkAnnotation {
+            page: 1, x, y, width: 50.0, height: 0.0, color: RgbColor { r: 0, g: 0, b: 255 }, stroke_width: 4.0,
+            strokes: vec![vec![x, y, x + 50.0, y]], pressures: Some(vec![vec![1.0, 1.0]]), nib: None,
+        });
+        apply_redactions_plain(&input, &out, &[over_the_name()], vec![ink(120.0, 693.0), ink(72.0, 400.0)], 0, &[], &[], &[]).unwrap();
+        let left = writer::load_meta(&Document::load(&out).unwrap()).annotations;
+        assert!(matches!(&left[..], [Annotation::Ink(k)] if k.y == 400.0), "{left:?}");
         for p in [input, out] {
             let _ = std::fs::remove_file(p);
         }
