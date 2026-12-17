@@ -7,7 +7,7 @@ import type { Translations } from "./i18n";
 import {
   ICON_C_SAVE, ICON_FEAT_COMPRESS, ICON_FEAT_MERGE, ICON_FEAT_PRINT, ICON_SETTINGS,
   ICON_C_UNDO, ICON_C_REDO, ICON_ZOOM_IN, ICON_ZOOM_OUT, ICON_FIT_WIDTH, ICON_FIT_HEIGHT,
-  ICON_ROTATE_CW, ICON_SLIDESHOW, ICON_FEAT_PAGES, ICON_FEAT_SPLIT, ICON_OPEN_FILE, ICON_FEAT_SCAN,
+  ICON_ROTATE_CW, ICON_SLIDESHOW, ICON_FEAT_PAGES, ICON_FEAT_SPLIT, ICON_OPEN_FILE, ICON_FEAT_SCAN, ICON_FEAT_REDACT,
 } from "./icons";
 
 export type ToolbarEvent =
@@ -15,6 +15,7 @@ export type ToolbarEvent =
   | { type: "save" }
   | { type: "save-as" }
   | { type: "flatten" }
+  | { type: "redact" }
   | { type: "add-password" }
   | { type: "remove-password" }
   | { type: "compress" }
@@ -75,6 +76,7 @@ export const MENUS: readonly MenuDef[] = [
       { label: "btnSave", shortcut: "Ctrl+S", event: { type: "save" }, icon: ICON_C_SAVE, requiresDoc: true },
       { label: "btnSaveAs", shortcut: "Ctrl+Shift+S", event: { type: "save-as" }, requiresDoc: true },
       { label: "menuFlatten", event: { type: "flatten" }, requiresDoc: true },
+      { label: "menuRedact", event: { type: "redact" }, icon: ICON_FEAT_REDACT, requiresDoc: true },
       { label: "menuAddPassword", event: { type: "add-password" }, requiresDoc: true },
       { label: "menuRemovePassword", event: { type: "remove-password" }, requiresDoc: true, requiresProtected: true },
       { label: "btnCompress", shortcut: "Ctrl+Shift+E", event: { type: "compress" }, icon: ICON_FEAT_COMPRESS, requiresDoc: true },

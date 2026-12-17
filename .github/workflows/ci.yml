@@ -153,3 +153,7 @@ jobs:
 
       - name: Edit text
         run: npm run e2e:text-edit
+
+      # On screen only: the Rust stage runs with cargo (npm run e2e:redact)
+      - name: Redact
+        run: node e2e/redact.e2e.mjs --stage mark

@@ -99,6 +99,8 @@ pub fn run() {
             commands::protect::protect_pdf,
             commands::protect::discard_unlocked,
             commands::protect::remove_unlocked,
+            commands::redact::redaction_plan,
+            commands::redact::apply_redactions,
             commands::print::list_printers,
             commands::print::print_pages,
             commands::print::printer_paper,
