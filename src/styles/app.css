@@ -776,6 +776,8 @@ body.print-mode #tabstrip { visibility: hidden; }
 }
 .ctx-compact-actions .ctx-section .btn { padding: 0 11px; gap: 4px; }
 .ctx-compact-max .ctx-section .vsep { display: none; }
+/* Narrowest bar: tighter tools (still 28 px targets). */
+.ctx-compact-max .seg.tools .seg-btn { padding: 0 6px; }
 .ctxbar.ctx-scroll { overflow-x: auto; scrollbar-width: thin; }
 .ctx-more-panel {
   position: fixed;
@@ -919,6 +921,18 @@ body.print-mode .menus, body.print-mode .rail, body.print-mode .ctxbar { display
 .page-form-layer input[type="radio"]:focus {
   box-shadow: 0 0 0 2px rgba(100, 170, 255, 0.7);
   outline: none;
+}
+
+/* PDF Rider's highlights: under the text layer, multiplied onto the page
+   like the selection, so that the text stays as dark under them (as in the
+   saved file). Underline and strike through go on the annotation canvas. */
+.page-markup-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  z-index: 1;
 }
 
 .page-annotation-canvas {

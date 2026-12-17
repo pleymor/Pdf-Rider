@@ -77,6 +77,8 @@ export class PdfPageView {
   private linkLayer: HTMLElement;
   private formLayer: HTMLElement;
   private annotationCanvas: HTMLCanvasElement;
+  /** Text markup (highlights…), under the text layer; sized only while the page has some. */
+  private markupCanvas: HTMLCanvasElement;
   private _viewport: PageViewport | null = null;
   /** Bumped by clear(): a render started before stops at its next step. */
   private gen = 0;
@@ -101,6 +103,10 @@ export class PdfPageView {
     this.canvas = document.createElement("canvas");
     this.canvas.className = "page-canvas";
 
+    this.markupCanvas = document.createElement("canvas");
+    this.markupCanvas.className = "page-markup-canvas";
+    this.markupCanvas.setAttribute("aria-hidden", "true");
+
     this.textLayer = document.createElement("div");
     this.textLayer.className = "page-text-layer";
 
@@ -116,15 +122,17 @@ export class PdfPageView {
     // No memory until the page is drawn (a new canvas is 300×150 by default).
     this.canvas.width = this.canvas.height = 0;
     this.annotationCanvas.width = this.annotationCanvas.height = 0;
+    this.markupCanvas.width = this.markupCanvas.height = 0;
 
     this.wrapper.append(
       this.canvas,
+      this.markupCanvas,
       this.textLayer,
       this.linkLayer,
       this.formLayer,
       this.annotationCanvas
     );
-    this.overlay = new CanvasOverlay(this.annotationCanvas, this.wrapper, toolState);
+    this.overlay = new CanvasOverlay(this.annotationCanvas, this.wrapper, toolState, this.markupCanvas);
   }
 
   get viewport(): PageViewport | null { return this._viewport; }

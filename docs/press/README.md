@@ -36,7 +36,7 @@ PDF Rider is a free and open-source PDF reader for Windows. Besides reading, it 
 
 Most people need a few things from a PDF app: read the document, fill in a form, sign it, maybe merge two files or make one small enough to email. Free readers often keep some of these, such as text recognition, merging or compression, for a paid subscription, and online tools ask you to upload your documents to someone else's server.
 
-PDF Rider does them on your PC, for free. It is a small Windows app (a 3 MB installer, a 6.7 MB portable executable, or the Microsoft Store) that opens every PDF as a tab of one window, shows two documents side by side, and keeps its tools in a rail next to the page. You can add text, rectangles and circles that stay editable, draw a signature with a calligraphy pen, fill form fields, merge and split files, compress with three presets, reorder, insert, rotate or delete pages, print with a real preview, or show a PDF as a full-screen slideshow.
+PDF Rider does them on your PC, for free. It is a small Windows app (a 3 MB installer, a 6.7 MB portable executable, or the Microsoft Store) that opens every PDF as a tab of one window, shows two documents side by side, and keeps its tools in a rail next to the page. You can add text, rectangles and circles that stay editable, highlight, underline or strike through the text of a page, draw a signature with a calligraphy pen, fill form fields, merge and split files, compress with three presets, reorder, insert, rotate or delete pages, print with a real preview, or show a PDF as a full-screen slideshow.
 
 Scanned documents get special care. A scanned PDF opens with an offer to recognize its text; Windows' own OCR engine reads the pages locally, and the text becomes selectable and copyable, and is saved in the PDF. *Clean up the scan* straightens the pages, whitens yellowed paper and removes specks and dark edges, keeping the layout, stamps and signatures, in a new file next to the original.
 
@@ -57,6 +57,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 
 **Annotate, sign, fill**
 - Text annotations (bold, italic, underline, size, colour, alignment), rectangles and circles, still editable when the file is reopened
+- Highlight, underline or strike through the page's own text, across several lines; saved as standard PDF annotations, so other PDF readers show them too
 - Signature drawn with a calligraphy pen on a large pad, or from an image; drawn signatures are placed as vectors, sharp at any size, and can be kept for next time
 - Flatten annotations: a copy where annotations and filled fields can no longer be edited
 - Fill forms: text fields, checkboxes, radio buttons; values are saved in the PDF

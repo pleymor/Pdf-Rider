@@ -91,11 +91,36 @@ export interface SignatureAnnotation extends BaseAnnotation {
   vector?: SignatureVector;
 }
 
+/** The mark a text markup annotation puts on the text. */
+export type MarkupStyle = "highlight" | "underline" | "strikeout";
+
+/**
+ * One marked piece of a line, in PDF user space, in the order of PDF
+ * /QuadPoints: upper-left, upper-right, lower-left, lower-right corner (x, y
+ * each), as the text reads.
+ */
+export type Quad = [number, number, number, number, number, number, number, number];
+
+/**
+ * Highlight, underline or strike-through of the page's own text. Saved as a
+ * standard PDF text markup annotation, so other readers show it.
+ */
+export interface MarkupAnnotation extends BaseAnnotation {
+  kind: "markup";
+  style: MarkupStyle;
+  /** x, y, width, height: the box around all the quads. */
+  width: number;
+  height: number;
+  color: RgbColor;
+  quads: Quad[];
+}
+
 export type Annotation =
   | RectAnnotation
   | CircleAnnotation
   | TextAnnotation
-  | SignatureAnnotation;
+  | SignatureAnnotation
+  | MarkupAnnotation;
 
 // ── Form fields ───────────────────────────────────────────────────────────────
 
@@ -108,7 +133,7 @@ export interface FormFieldValue {
 
 // ── Tool state ────────────────────────────────────────────────────────────────
 
-export type ToolKind = "select" | "rect" | "circle" | "text" | "signature";
+export type ToolKind = "select" | "rect" | "circle" | "text" | "signature" | MarkupStyle;
 
 export interface ActiveToolState {
   tool: ToolKind;
@@ -119,6 +144,8 @@ export interface ActiveToolState {
   underline: boolean;
   alignment: TextAlignmentValue;
   strokeWidth: number;
+  /** Colour of each text markup tool (a highlighter is not a pen). */
+  markupColors: Record<MarkupStyle, RgbColor>;
 }
 
 export function defaultToolState(): ActiveToolState {
@@ -131,6 +158,11 @@ export function defaultToolState(): ActiveToolState {
     underline: false,
     alignment: "left",
     strokeWidth: 1.5,
+    markupColors: {
+      highlight: { r: 0xf2, g: 0xc2, b: 0x00 }, // yellow preset
+      underline: { r: 0x1e, g: 0x8a, b: 0x4c }, // green preset
+      strikeout: { r: 0xb3, g: 0x13, b: 0x3d }, // crimson preset
+    },
   };
 }
 
