@@ -979,6 +979,8 @@ body.print-mode .menus, body.print-mode .rail, body.print-mode .ctxbar { display
 }
 .text-edit-layer .text-run-input {
   position: absolute;
+  /* As wide as its text, never narrower than the line it replaces (min-width). */
+  field-sizing: content;
   box-sizing: border-box;
   margin: 0;
   padding: 0 2px;
