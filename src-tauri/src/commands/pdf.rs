@@ -2101,6 +2101,14 @@ mod text_edit_tests {
         let e = edit_of(&edited, "Total", "Total due: 0 EUR");
         save_edited_pdf_plain(edited.clone(), at("sample - edited twice.pdf"), vec![], 0, vec![], vec![e]).unwrap();
         println!("{:?}", texts(&edited));
+
+        // A line with characters the document's subset font lacks: in an
+        // installed font (embedded), and in a standard font as before.
+        let input = at("sample.pdf");
+        let e = edit_of(&input, "SECRETACCOUNT", "Account number XYZ-Q 7");
+        save_edited_pdf_plain(input.clone(), at("sample - fallback installed.pdf"), vec![], 0, vec![], vec![e.clone()]).unwrap();
+        crate::pdf::system_font::OFF.with(|o| o.set(true));
+        save_edited_pdf_plain(input, at("sample - fallback standard.pdf"), vec![], 0, vec![], vec![e]).unwrap();
     }
 
     #[test]

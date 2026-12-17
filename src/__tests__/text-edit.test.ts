@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   checkEdit,
   editedCopyPath,
+  editFontFamily,
   fontStyle,
   hasTextEdits,
   inWinAnsi,
@@ -58,6 +59,16 @@ describe("pending edits", () => {
     // Its box covers the old line, descenders and accents included.
     expect(e.y).toBeLessThan(600);
     expect(e.y + e.height).toBeGreaterThan(600 + 14 * 0.7);
+  });
+
+  it("are drawn in the installed font the line will be written in, when there is one", () => {
+    const font = { ...page.fonts[0], similar: "Verdana" };
+    const e = makeTextEdit(1, page.runs[0], font, "Hello Lord", { r: 255, g: 255, b: 255 });
+    expect(e.similar).toBe("Verdana");
+    expect(editFontFamily(e)).toBe('"Verdana", Helvetica, Arial, sans-serif');
+    // Without one (not on Windows): the standard font's look.
+    expect(editFontFamily(makeTextEdit(1, page.runs[0], page.fonts[0], "x", { r: 255, g: 255, b: 255 }))).toBe("Helvetica, Arial, sans-serif");
+    expect(editFontFamily({ family: "serif", similar: 'Odd "name"' })).toBe('"Odd name", "Times New Roman", Times, serif');
   });
 
   it("read the font family from the fallback name", () => {

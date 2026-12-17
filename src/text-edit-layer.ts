@@ -5,7 +5,7 @@
 
 import type { RgbColor, TextEditAnnotation } from "./models";
 import type { Translations } from "./i18n";
-import { checkEdit, fontStyle, makeTextEdit, type PageText, type TextRun } from "./text-edit";
+import { checkEdit, editFontFamily, fontStyle, makeTextEdit, type PageText, type TextRun } from "./text-edit";
 
 /** What the layer needs of a page view (PdfPageView). */
 export interface LayerPage {
@@ -29,7 +29,6 @@ export interface LayerOptions {
   focusRun?: number;
 }
 
-const FAMILIES = { sans: "Helvetica, Arial, sans-serif", serif: '"Times New Roman", Times, serif', mono: '"Courier New", Courier, monospace' };
 
 /** The run's box on the page as drawn, in CSS pixels. */
 function box(pv: LayerPage, run: TextRun): { left: number; top: number; width: number; height: number } | null {
@@ -72,7 +71,7 @@ export function buildTextEditLayer(pv: LayerPage, text: PageText, opts: LayerOpt
     layer.append(btn);
 
     const openField = (anchor: HTMLButtonElement): void => {
-      const look = pending ?? { ...fontStyle(font.fallback) };
+      const look = pending ?? { ...fontStyle(font.fallback), similar: font.similar };
       const input = document.createElement("input");
       input.type = "text";
       input.className = "text-run-input";
@@ -85,7 +84,7 @@ export function buildTextEditLayer(pv: LayerPage, text: PageText, opts: LayerOpt
         minWidth: `${b.width}px`,
         height: `${b.height}px`,
         fontSize: `${run.size * (pv.viewport?.scale ?? 1)}px`,
-        fontFamily: FAMILIES[look.family],
+        fontFamily: editFontFamily(look),
         fontWeight: look.bold ? "bold" : "normal",
         fontStyle: look.italic ? "italic" : "normal",
       });

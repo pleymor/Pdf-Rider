@@ -5,6 +5,7 @@
 import { rgbToCss, type Annotation, type TextEditAnnotation } from "./models";
 import { drawSignatureVector } from "./signature-ink";
 import { markupLine, STRIKE_AT, UNDERLINE_AT } from "./text-markup";
+import { editFontFamily } from "./text-edit";
 
 /** Where the page is on the canvas. */
 export interface AnnotationGeometry {
@@ -26,15 +27,9 @@ export function textFont(ann: { italic: boolean; bold: boolean; fontSize: number
   return `${ann.italic ? "italic" : "normal"} ${ann.bold ? "bold" : "300"} ${ann.fontSize * scale}px Segoe UI, Helvetica, Arial, sans-serif`;
 }
 
-const EDIT_FAMILIES: Record<TextEditAnnotation["family"], string> = {
-  sans: "Helvetica, Arial, sans-serif",
-  serif: '"Times New Roman", Times, serif',
-  mono: '"Courier New", Courier, monospace',
-};
-
 /** The CSS font closest to an edited run's (its preview until saved). */
-export function textEditFont(ann: Pick<TextEditAnnotation, "italic" | "bold" | "size" | "family">, scale: number): string {
-  return `${ann.italic ? "italic" : "normal"} ${ann.bold ? "bold" : "normal"} ${ann.size * scale}px ${EDIT_FAMILIES[ann.family]}`;
+export function textEditFont(ann: Pick<TextEditAnnotation, "italic" | "bold" | "size" | "family" | "similar">, scale: number): string {
+  return `${ann.italic ? "italic" : "normal"} ${ann.bold ? "bold" : "normal"} ${ann.size * scale}px ${editFontFamily(ann)}`;
 }
 
 /** Split text on explicit newlines then word-wrap each paragraph to maxWidth. */

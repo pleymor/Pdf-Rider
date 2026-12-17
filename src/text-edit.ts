@@ -23,6 +23,8 @@ export interface RunFont {
   name: string;
   chars: string;
   fallback: string;
+  /** The installed family used instead (the same, or the closest in widths). */
+  similar?: string;
 }
 
 /** The editable text of a page (`PageText`). */
@@ -72,6 +74,18 @@ export function checkEdit(font: RunFont, content: string): EditCheck {
 }
 
 /** The look of a standard font name (Helvetica, Times, Courier and their styles). */
+const EDIT_FAMILIES: Record<TextEditAnnotation["family"], string> = {
+  sans: "Helvetica, Arial, sans-serif",
+  serif: '"Times New Roman", Times, serif',
+  mono: '"Courier New", Courier, monospace',
+};
+
+/** The CSS font family to draw an edited line in: its installed font first. */
+export function editFontFamily(look: Pick<TextEditAnnotation, "family" | "similar">): string {
+  const similar = look.similar?.replace(/["\\]/g, "").trim();
+  return similar ? `"${similar}", ${EDIT_FAMILIES[look.family]}` : EDIT_FAMILIES[look.family];
+}
+
 export function fontStyle(fallback: string): { family: TextEditAnnotation["family"]; bold: boolean; italic: boolean } {
   const family = fallback.startsWith("Times") ? "serif" : fallback.startsWith("Courier") ? "mono" : "sans";
   return { family, bold: /Bold/.test(fallback), italic: /Italic|Oblique/.test(fallback) };
@@ -95,6 +109,7 @@ export function makeTextEdit(page: number, run: TextRun, font: RunFont, content:
     color: { ...run.color },
     background: { ...background },
     ...fontStyle(font.fallback),
+    ...(font.similar ? { similar: font.similar } : {}),
     fallback: checkEdit(font, content).mode !== "font",
     invisible: run.invisible,
   };

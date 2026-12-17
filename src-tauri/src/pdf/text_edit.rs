@@ -61,6 +61,10 @@ pub struct RunFont {
     pub chars: String,
     /// The standard font used instead when a character is missing.
     pub fallback: String,
+    /// The installed font used instead, when there is one (the same family,
+    /// or the usual one of its kind): the app draws the line in it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub similar: Option<String>,
 }
 
 /// The editable text of a page.
@@ -286,6 +290,17 @@ impl FontModel {
 
     fn width(&self, code: u32) -> f64 {
         *self.widths.get(&code).unwrap_or(&self.default_width)
+    }
+
+    /// The advances (thousandths of an em) of the characters the page shows
+    /// in this font, when they are the font's own: to find a font like it.
+    fn char_widths(&self, used: Option<&HashSet<u32>>) -> Vec<(char, f64)> {
+        if !self.widths_known {
+            return Vec::new();
+        }
+        let mut chars: Vec<char> = self.available(used).into_iter().collect();
+        chars.sort_unstable();
+        chars.into_iter().filter_map(|c| self.encode(c, used).map(|code| (c, self.width(code)))).collect()
     }
 
     /// The characters new text can use in this font (the space aside).
@@ -983,7 +998,9 @@ pub fn page_text(doc: &Document, page: u32, skip: &HashSet<ObjectId>) -> Result<
             let f = &a.fonts[&first.font];
             let mut chars: Vec<char> = f.available(a.used.get(&first.font)).into_iter().collect();
             chars.sort_unstable();
-            fonts.push(RunFont { name: f.name.clone(), chars: chars.into_iter().collect(), fallback: f.fallback.to_string() });
+            let (class, bold, italic) = super::system_font::style_of_standard(f.fallback);
+            let similar = super::system_font::similar_family(&f.name, class, bold, italic, &f.char_widths(a.used.get(&first.font)));
+            fonts.push(RunFont { name: f.name.clone(), chars: chars.into_iter().collect(), fallback: f.fallback.to_string(), similar });
             fonts.len() as u32 - 1
         });
         runs.push(TextRun {
@@ -1050,10 +1067,14 @@ fn effective_resources(doc: &Document, page_id: ObjectId) -> Dictionary {
 /// Applies `edits` to the document, as part of an incremental update.
 /// `skip`: content streams that are not page text (kept as separate entries).
 pub fn apply_text_edits(inc: &mut IncrementalDocument, edits: &[TextEdit], skip: &HashSet<ObjectId>) -> Result<(), String> {
+    use super::system_font::{self, SystemFace};
     let mut by_page: std::collections::BTreeMap<u32, Vec<&TextEdit>> = Default::default();
     for e in edits {
         by_page.entry(e.page).or_default().push(e);
     }
+    // Installed fonts embedded for missing characters, shared by the pages:
+    // the face, its object id (given when a page first uses it), its glyphs.
+    let mut embedded: Vec<(SystemFace, Option<ObjectId>, std::collections::BTreeMap<u16, char>)> = Vec::new();
     for (page, edits) in by_page {
         let doc = inc.get_prev_documents();
         let page_id = *doc.get_pages().get(&page).ok_or_else(|| format!("{STALE}: page {page} not found"))?;
@@ -1061,6 +1082,8 @@ pub fn apply_text_edits(inc: &mut IncrementalDocument, edits: &[TextEdit], skip:
         let mut replace: HashMap<usize, Vec<Operation>> = HashMap::new();
         let mut after: HashMap<usize, Vec<Operation>> = HashMap::new();
         let mut fallbacks: Vec<(&'static str, String)> = Vec::new();
+        // Resource name → index in `embedded`.
+        let mut page_embedded: Vec<(String, usize)> = Vec::new();
 
         for e in edits {
             let run = a
@@ -1096,14 +1119,36 @@ pub fn apply_text_edits(inc: &mut IncrementalDocument, edits: &[TextEdit], skip:
                     if !missing.is_empty() {
                         return Err(format!("{UNSUPPORTED_CHARS}: {missing}"));
                     }
-                    let key = format!("PdfRiderEdit{}", font.fallback.replace('-', ""));
-                    if !fallbacks.iter().any(|(_, k)| *k == key) {
-                        fallbacks.push((font.fallback, key.clone()));
+                    // Visible text: in the document's family taken from this
+                    // computer (or the usual one of its kind), embedded.
+                    let (class, bold, italic) = system_font::style_of_standard(font.fallback);
+                    let invisible = first.tr == 3 || first.tr == 7;
+                    let system = (!invisible).then(|| system_font::find(&font.name, class, bold, italic, &font.char_widths(used), &content)).flatten();
+                    if let Some(face) = system {
+                        let n = embedded.iter().position(|e| e.0.same(&face)).unwrap_or_else(|| {
+                            embedded.push((face, None, Default::default()));
+                            embedded.len() - 1
+                        });
+                        let (face, _, used) = &mut embedded[n];
+                        let shown = system_font::encode(face, &content, used).ok_or("TEXT_EDIT_FONT: a character is missing")?;
+                        let key = format!("PdfRiderEditFont{}", n + 1);
+                        if !page_embedded.iter().any(|(k, _)| *k == key) {
+                            page_embedded.push((key.clone(), n));
+                        }
+                        let size = Object::Real(first.size as f32);
+                        new_ops.push(Operation::new("Tf", vec![Object::Name(key.into_bytes()), size.clone()]));
+                        new_ops.push(Operation::new("Tj", vec![shown]));
+                        new_ops.push(Operation::new("Tf", vec![Object::Name(first.font.clone()), size]));
+                    } else {
+                        let key = format!("PdfRiderEdit{}", font.fallback.replace('-', ""));
+                        if !fallbacks.iter().any(|(_, k)| *k == key) {
+                            fallbacks.push((font.fallback, key.clone()));
+                        }
+                        let size = Object::Real(first.size as f32);
+                        new_ops.push(Operation::new("Tf", vec![Object::Name(key.into_bytes()), size.clone()]));
+                        new_ops.push(Operation::new("Tj", vec![Object::String(super::ocr_text::encode_win_ansi(&content), StringFormat::Hexadecimal)]));
+                        new_ops.push(Operation::new("Tf", vec![Object::Name(first.font.clone()), size]));
                     }
-                    let size = Object::Real(first.size as f32);
-                    new_ops.push(Operation::new("Tf", vec![Object::Name(key.into_bytes()), size.clone()]));
-                    new_ops.push(Operation::new("Tj", vec![Object::String(super::ocr_text::encode_win_ansi(&content), StringFormat::Hexadecimal)]));
-                    new_ops.push(Operation::new("Tf", vec![Object::Name(first.font.clone()), size]));
                 }
             }
             replace.insert(first.op, new_ops);
@@ -1132,7 +1177,7 @@ pub fn apply_text_edits(inc: &mut IncrementalDocument, edits: &[TextEdit], skip:
             }
         }
         let encoded = Content { operations: ops }.encode().map_err(|e| e.to_string())?;
-        let resources = if fallbacks.is_empty() {
+        let resources = if fallbacks.is_empty() && page_embedded.is_empty() {
             None
         } else {
             let mut res = effective_resources(doc, page_id);
@@ -1142,6 +1187,10 @@ pub fn apply_text_edits(inc: &mut IncrementalDocument, edits: &[TextEdit], skip:
                     "Type" => "Font", "Subtype" => "Type1", "BaseFont" => Object::Name(base.as_bytes().to_vec()),
                     "Encoding" => "WinAnsiEncoding",
                 });
+                font_dict.set(key.as_bytes().to_vec(), Object::Reference(id));
+            }
+            for (key, n) in &page_embedded {
+                let id = *embedded[*n].1.get_or_insert_with(|| inc.new_document.new_object_id());
                 font_dict.set(key.as_bytes().to_vec(), Object::Reference(id));
             }
             res.set("Font", Object::Dictionary(font_dict));
@@ -1157,6 +1206,11 @@ pub fn apply_text_edits(inc: &mut IncrementalDocument, edits: &[TextEdit], skip:
         page_dict.set("Contents", Object::Array(contents));
         if let Some(res) = resources {
             page_dict.set("Resources", Object::Dictionary(res));
+        }
+    }
+    for (face, id, used) in &embedded {
+        if let Some(id) = id {
+            system_font::write_font(&mut inc.new_document, *id, face, used)?;
         }
     }
     Ok(())
@@ -1389,7 +1443,42 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_character_is_written_in_the_installed_family_embedded() {
+        if super::super::system_font::installed().is_empty() {
+            eprintln!("skipped: no installed fonts (not Windows)");
+            return;
+        }
+        let bytes = pdf(fonts(vec![("F2", subset_font())]), b"BT /F2 14 Tf 100 600 Td (Hello World) Tj ET");
+        let page = list(&bytes);
+        assert_eq!(page.fonts[0].similar.as_deref(), Some("Arial"), "the app draws the line in Arial");
+        let out = edited(&bytes, &[edit(&page.runs[0], "Help me")]).unwrap();
+        let mut saved = Vec::new();
+        out.clone().save_to(&mut saved).unwrap();
+        assert_eq!(list(&saved).runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["Help me"], "read back as typed");
+
+        let res = out.get_dictionary(out.get_pages()[&1]).unwrap().get(b"Resources").unwrap().as_dict().unwrap();
+        let font = match res.get(b"Font").unwrap().as_dict().unwrap().get(b"PdfRiderEditFont1").unwrap() {
+            Object::Reference(id) => out.get_dictionary(*id).unwrap(),
+            _ => panic!("a font object"),
+        };
+        assert_eq!(font.get(b"Subtype").unwrap().as_name().unwrap(), b"Type0");
+        let base = String::from_utf8_lossy(font.get(b"BaseFont").unwrap().as_name().unwrap()).into_owned();
+        assert!(base.ends_with("+Arial-BoldMT"), "the same family and style, subset: {base}");
+        let cid = out.get_dictionary(font.get(b"DescendantFonts").unwrap().as_array().unwrap()[0].as_reference().unwrap()).unwrap();
+        let fd = out.get_dictionary(cid.get(b"FontDescriptor").unwrap().as_reference().unwrap()).unwrap();
+        let file = out.get_object(fd.get(b"FontFile2").unwrap().as_reference().unwrap()).unwrap().as_stream().unwrap();
+        let program = file.decompressed_content().unwrap();
+        assert!(ttf_parser::Face::parse(&program, 0).is_ok(), "an embedded font program");
+        assert!(program.len() < 200_000, "a subset, {} bytes", program.len());
+        let names: Vec<String> = ops(&out).iter().filter(|o| o.operator == "Tf")
+            .map(|o| String::from_utf8_lossy(o.operands[0].as_name().unwrap()).into_owned()).collect();
+        assert_eq!(names.last().map(String::as_str), Some("F2"), "{names:?}");
+    }
+
+    #[test]
     fn a_missing_character_switches_the_run_to_a_similar_standard_font() {
+        // When no installed font fits (or off Windows).
+        super::super::system_font::OFF.with(|o| o.set(true));
         let bytes = pdf(fonts(vec![("F2", subset_font())]), b"BT /F2 14 Tf 100 600 Td (Hello World) Tj ET");
         let page = list(&bytes);
         let out = edited(&bytes, &[edit(&page.runs[0], "Help me")]).unwrap();

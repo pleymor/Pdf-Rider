@@ -137,6 +137,8 @@ export interface TextEditAnnotation extends BaseAnnotation {
   /** The page colour around the line (sampled), to cover the old text. */
   background: RgbColor;
   family: "sans" | "serif" | "mono";
+  /** The installed font the line is written in when the document's lacks a character (drawn in until saved). */
+  similar?: string;
   bold: boolean;
   italic: boolean;
   /** Written in a similar standard font: the document's lacks a character. */
