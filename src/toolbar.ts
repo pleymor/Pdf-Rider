@@ -753,7 +753,6 @@ export class Toolbar {
       // Text markup: select text on the page with the tool (or before).
       // Underline and strike through are its styles (see buildMarkupStyleSection).
       ["highlight", ICON_C_HIGHLIGHT,      "Highlight",      "annHighlight",     "annHighlightHint"],
-      ["editText",  ICON_C_EDIT_TEXT,      "Edit text",      "ttEditText"],
     ];
     for (const [kind, icon, label, key, hint] of defs) {
       const b = this.textBtn("seg-btn", icon, label, key);
@@ -767,7 +766,15 @@ export class Toolbar {
       this.toolBtns[kind] = b;
       tools.append(b);
     }
-    s.append(tools, this.sep());
+    // Edit text (#66) changes the page's own text rather than adding to it: an
+    // icon beside the tools, named in its tooltip and for screen readers, so
+    // the bar keeps the width it had.
+    const editText = this.iconBtn(ICON_C_EDIT_TEXT, "Edit text", "ttEditText");
+    editText.dataset["tool"] = "editText";
+    editText.setAttribute("aria-pressed", "false");
+    editText.addEventListener("click", () => this.setActiveTool("editText"));
+    this.toolBtns["editText"] = editText;
+    s.append(tools, editText, this.sep());
 
     // Colour: presets and a custom colour (text and shapes share it)
     this.colorGroup = this.group("ctx-group color-group");

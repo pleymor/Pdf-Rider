@@ -188,7 +188,7 @@ try {
   await page.click('.rail [data-tool="annotate"]');
   const tool = page.locator('[data-tool="editText"]').first();
   await tool.waitFor({ timeout: 5000 });
-  check(/Edit text|Modifier le texte/.test(await tool.textContent()), `Edit text is among the annotation tools ("${(await tool.textContent()).trim()}")`);
+  check(/Edit text|Modifier le texte/.test(await tool.getAttribute("aria-label")), `Edit text is beside the annotation tools, named "${await tool.getAttribute("aria-label")}"`);
   await tool.click();
   check(await tool.getAttribute("aria-pressed") === "true", "it shows as the tool in use");
   await page.waitForSelector(`${shown} .text-edit-layer button.text-run`, { timeout: 5000 }).catch(() => {});
