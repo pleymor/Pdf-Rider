@@ -37,11 +37,8 @@ fn same_file(a: &str, b: &str) -> bool {
     }
 }
 
-/// Burns `annotations` into the PDF content streams (visible in all viewers)
-/// and also stores them as editable JSON metadata so they can be re-loaded.
-///
-/// On re-save, existing annotation streams are updated in-place rather than
-/// appended, so repeated saves never accumulate stale burn layers.
+/// `save_edited_pdf_plain` without text edits (what the tests save with).
+#[cfg(test)]
 pub fn save_annotated_pdf_plain(
     input_path: String,
     output_path: String,
@@ -57,9 +54,15 @@ fn annotation_stream_ids(meta: &writer::AnnotationMeta) -> HashSet<ObjectId> {
     meta.stream_ids.values().map(|arr| (arr[0], arr[1] as u16)).collect()
 }
 
-/// `save_annotated_pdf_plain`, with `text_edits` applied to the page content
-/// first (#66): the edited runs' old text is removed from the content streams
-/// and the new text shown in its place (see `pdf::text_edit`).
+/// Burns `annotations` into the PDF content streams (visible in all viewers)
+/// and also stores them as editable JSON metadata so they can be re-loaded.
+///
+/// On re-save, existing annotation streams are updated in-place rather than
+/// appended, so repeated saves never accumulate stale burn layers.
+///
+/// `text_edits` are applied to the page content first (#66): the edited runs'
+/// old text is removed from the content streams and the new text shown in its
+/// place (see `pdf::text_edit`).
 pub fn save_edited_pdf_plain(
     input_path: String,
     output_path: String,
@@ -818,7 +821,7 @@ pub fn list_page_text(file_path: String, page: u32) -> Result<PageText, String> 
     text_edit::page_text(&doc, page, &skip)
 }
 
-/// `save_annotated_pdf_plain`, with the protection of `lock` put back on what it writes
+/// `save_edited_pdf_plain`, with the protection of `lock` put back on what it writes
 /// (a document opened with its password: see pdf/protect.rs).
 #[tauri::command]
 pub fn save_annotated_pdf(input_path: String, output_path: String, annotations: Vec<Annotation>, rotation_delta: i64, form_fields: Vec<FormFieldValue>, lock: Option<Lock>, text_edits: Option<Vec<TextEdit>>) -> Result<(), String> {

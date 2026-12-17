@@ -808,8 +808,10 @@ export class Toolbar {
     s.append(undo, done, this.saveButton());
     // Order in the bar; the step (fitBar) at which each goes into "More".
     this.collapse(s, this.colorGroup, 6);
-    // Undo also stays in the Edit menu and on Ctrl+Z.
+    // Undo also stays in the Edit menu and on Ctrl+Z. Edit text (#66) goes too:
+    // at the narrowest, five tools, Done and Save do not fit beside each other.
     this.collapse(s, undo, 8);
+    this.collapse(s, this.toolBtns["editText"]!, 8);
   }
 
   // ── "More" panel (narrow windows) ────────────────────────────────────────────
@@ -924,8 +926,8 @@ export class Toolbar {
    *   1 layer buttons into "More"     5 font size, line width into "More"
    *   2 text alignment into "More"    6 colours into "More"
    *   3 tools without labels          7 Done and Save without labels
-   *   4 bold, italic, underline,      8 Undo into "More", no separator,
-   *     markup styles                   tighter tools
+   *   4 bold, italic, underline,      8 Undo, Edit text into "More",
+   *     markup styles                   no separator, tighter tools
    * Read mode:
    *   1 rotate into "More"            5 zoom into "More"
    *   2 fit width, fit height         6 page navigation into "More"

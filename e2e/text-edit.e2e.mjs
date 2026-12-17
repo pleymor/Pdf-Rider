@@ -280,7 +280,11 @@ try {
   await page.waitForFunction(() => document.querySelector(".tab.active .tab-name")?.textContent === "invoice - edited.pdf", null, { timeout: 8000 }).catch(() => {});
   check(await page.$eval(".tab.active .tab-name", (e) => e.textContent) === "invoice - edited.pdf", "the tab now shows the saved copy");
   check(!(await dirty()), "and is no longer modified");
-  await page.waitForFunction((sel) => document.querySelector(`${sel} .text-edit-layer button.text-run`)?.getAttribute("aria-label") === "Edit: Invoice 2026-01-31", shown, { timeout: 8000 }).catch(() => {});
+  // (Before the reload the pending edit's button already reads the new text: wait for the saved file's own.)
+  await page.waitForFunction((sel) => {
+    const b = document.querySelector(`${sel} .text-edit-layer button.text-run`);
+    return b?.getAttribute("aria-label") === "Edit: Invoice 2026-01-31" && !document.querySelector(`${sel} button.text-run.edited`);
+  }, shown, { timeout: 8000 }).catch(() => {});
   labels = await runs();
   check(labels[0] === "Edit: Invoice 2026-01-31" && !(await page.$(`${shown} button.text-run.edited`)), `its text is the saved file's own (${labels[0]})`);
 
