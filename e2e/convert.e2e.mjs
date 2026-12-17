@@ -88,6 +88,7 @@ function fakeTauri() {
         case "plugin:path|temp_dir": return "C:\\Temp\\";
         case "plugin:path|basename": return args.path.split("\\").pop();
         case "strip_annotation_streams": return true;
+        case "open_as_pdf": return { pages: 1, skipped: 0 };
         case "read_annotations": return args.filePath.endsWith("report.pdf") ? e2e.annotations : [];
         case "image_info": return { pages: args.path.toLowerCase().endsWith(".tif") ? 3 : 1 };
         case "save_pdf_dialog": e2e.saveSuggested = args.currentPath; return e2e.savePath;
@@ -122,7 +123,8 @@ try {
   await page.route("**/__pdf/**", (r) => {
     const p = decodeURIComponent(new URL(r.request().url()).pathname.slice("/__pdf/".length));
     const name = p.split("\\").pop().toLowerCase();
-    const body = Object.entries(PDFS).find(([k]) => name.endsWith(k))?.[1];
+    // An image opened in a tab is shown from the PDF the backend writes for it.
+    const body = Object.entries(PDFS).find(([k]) => name.endsWith(k))?.[1] ?? (name.includes("-converted-") ? PDFS["made.pdf"] : undefined);
     return body ? r.fulfill({ body, contentType: "application/pdf" }) : r.fulfill({ status: 404 });
   });
   await page.addInitScript(fakeTauri);
@@ -146,17 +148,25 @@ try {
   const welcomeBtn = page.locator("#welcome-images-btn");
   check(await welcomeBtn.isVisible() && (await welcomeBtn.textContent()).includes("Create PDF from images"), "the start screen has a Create PDF from images button");
 
-  // 2. Images dropped on the start screen open the sheet with them
+  // 2. Images dropped on the window open in tabs, and a message offers one PDF made from them
   const images = [`${DIR}Scans\\page-b.jpg`, `${DIR}Scans\\stack.tif`, `${DIR}Scans\\page-a.png`];
-  await e2e((paths) => window.__e2e.emit("tauri://drag-enter", { paths, position: { x: 600, y: 400 } }), images);
-  await page.waitForTimeout(100);
-  const overlay = await page.$eval("#drop-title", (e) => e.textContent);
-  check(overlay === "Drop to create a PDF from these images", `the drop overlay says what dropping images does ("${overlay}")`);
   await e2e((paths) => window.__e2e.emit("tauri://drag-drop", { paths, position: { x: 600, y: 400 } }), images);
+  await page.waitForFunction(() => document.querySelectorAll(".tab .tab-name").length >= 3, null, { timeout: 8000 }).catch(() => {});
+  check(JSON.stringify(await tabs()) === JSON.stringify(["page-b.jpg", "stack.tif", "page-a.png"]), `dropped images open in tabs, as they are (${(await tabs()).join(", ")})`);
+  const offer = page.locator(".toast", { hasText: "Make one PDF from these images?" });
+  await offer.waitFor({ timeout: 5000 }).catch(() => {});
+  const offerAct = offer.locator(".toast-act");
+  check(await offerAct.count() === 1 && (await offerAct.textContent()).includes("Create PDF from images"), "a message offers to make one PDF from the images dropped");
+  await offerAct.click().catch(() => {});
   await page.waitForFunction(() => document.querySelectorAll("#images-list .merge-meta").length === 3 && !document.querySelector("#images-list .merge-meta")?.textContent.includes("…"), null, { timeout: 8000 }).catch(() => {});
   const sheetOpen = await page.$eval("#images-modal", (e) => !e.classList.contains("hidden"));
   const rows = () => page.$$eval("#images-list .merge-name", (els) => els.map((e) => e.textContent));
-  check(sheetOpen, "dropping images on the start screen opens Create PDF from images");
+  check(sheetOpen, "its button opens Create PDF from images with them");
+  await e2e((paths) => window.__e2e.emit("tauri://drag-enter", { paths, position: { x: 600, y: 400 } }), [`${DIR}Scans\\more.png`]);
+  await page.waitForTimeout(100);
+  const overlay = await page.$eval("#drop-title", (e) => e.textContent);
+  check(overlay === "Add images, or drop them here", `while it is open, the drop overlay says images are added ("${overlay}")`);
+  await e2e(() => window.__e2e.emit("tauri://drag-leave", {}));
   check(JSON.stringify(await rows()) === JSON.stringify(["page-b.jpg", "stack.tif", "page-a.png"]), `the images are listed in the order dropped (${(await rows()).join(", ")})`);
   const total = await page.$eval("#images-total", (e) => e.textContent);
   check(total === "5 pages", `the TIFF counts its 3 pages (${total})`);

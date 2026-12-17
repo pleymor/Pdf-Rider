@@ -24,6 +24,24 @@ describe("DocTab protection", () => {
   });
 });
 
+describe("DocTab opened from an image or a comic", () => {
+  it("is read-only until saved as a PDF, and stays so in another window", () => {
+    const t = new DocTab("main-4", "C:\\photos\\cat.jpg");
+    expect(t.converted).toBeNull();
+    t.converted = "image";
+    t.displayFilePath = "C:\\Temp\\pdf-rider-unlocked-converted-main-4-1-cat.jpg.pdf";
+    const u = DocTab.fromSnapshot(JSON.parse(JSON.stringify(t.snapshot())));
+    expect(u.converted).toBe("image");
+    expect(u.loadPath).toBe(t.displayFilePath);
+  });
+
+  it("a snapshot from a window that knew no other formats is a PDF", () => {
+    const t = new DocTab("main-5", "C:\\docs\\d.pdf");
+    const s = { ...JSON.parse(JSON.stringify(t.snapshot())), converted: undefined };
+    expect(DocTab.fromSnapshot(s).converted).toBeNull();
+  });
+});
+
 describe("DocTab snapshot (tab moved to another window)", () => {
   it("carries unsaved annotations, undo history, form values, view and paths", () => {
     const t = new DocTab("main-1", "C:\\docs\\a.pdf");

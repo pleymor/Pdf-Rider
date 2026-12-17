@@ -117,7 +117,7 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 ![Merge side sheet: three PDFs in order, with their first page and folder](docs/screenshots/merge.png)
 
 ### Images and PDFs
-- **File › Create PDF from images…**, or *Create PDF from images…* on the start screen, or images dropped on the window: JPEG, PNG, TIFF, BMP, GIF and WebP pictures, put in order by dragging or with the arrows; a multi-page TIFF gives one page per TIFF page
+- **File › Create PDF from images…**, *Create PDF from images…* on the start screen, or the message shown when images are dropped on the window (they open in tabs as they are; the message offers one PDF made from them): JPEG, PNG, TIFF, BMP, GIF and WebP pictures, put in order by dragging or with the arrows; a multi-page TIFF gives one page per TIFF page
 - Pages at each image's size (from the resolution recorded in the file, 96 dpi when there is none), or on **A4** or **Letter** in portrait, landscape or the orientation of each image; JPEGs are embedded as they are, without re-compressing them, and EXIF rotation is followed
 - Save As suggests the first image's name in its folder; the new PDF opens in a tab, and *Recognize the text afterwards* runs Windows' OCR on it
 - **File › Export pages as images…** saves every page, the current page or a range (e.g. `1-3, 8`) as **PNG** or **JPEG** at 96, 150, 300 or 600 dpi, one file per page named after the document ("*report*-01.png"), in the folder you choose; the resolution is recorded in each file, and the app asks before replacing files already there
@@ -128,6 +128,15 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 - Once open, the document is used like any other: read, annotate, sign, fill, print, OCR, compress, split, merge. **What you save from it keeps its protection** — the same passwords and restrictions — so *Save* never writes it out unprotected by accident
 - **File › Remove password** saves a copy without protection ("*name* - unprotected.pdf" by default); **File › Protect with password** saves a copy encrypted with **AES-256**, the password typed twice, with an optional owner password ("*name* - protected.pdf"). For a file whose permissions restrict it, both first ask for its owner password
 - The password stays in memory while the tab is open: it is never logged, saved or sent. To show and edit the document, PDF Rider works on a decrypted copy in your Windows temp folder, deleted when the tab or its window closes (and at the next start if the app was stopped abruptly)
+
+### Images and comics
+- **JPEG, PNG, GIF, BMP, WebP and TIFF images** and **CBZ comics** open in a tab like a PDF: from *File › Open*, by dropping them on the window, or from Explorer's *Open with*
+- An image is one page, at its size (100 % shows it pixel for pixel), turned the way its camera's EXIF orientation says; a comic is one page per image, in reading order (*page2* before *page10*), without the files the system adds (`__MACOSX`, hidden files, `ComicInfo.xml`)
+- Reading works as for a PDF: page navigation, zoom and fit, rotate the view, side by side, slideshow, print
+- They open **read-only**: annotate, sign, OCR, compress, split, manage pages and passwords say so and offer **Save as PDF…**, which writes "*name*.pdf" beside the original (never changed); the tab then works like any PDF
+- A damaged image, a CBZ without images or protected by a password, and a CBR (RAR archive) say why they cannot be opened. **EPUB, MOBI, CBR, DjVu, XPS and CHM do not open yet**
+- Converted on the PC: each file becomes a PDF in your Windows temp folder (JPEG embedded as is, other images stored losslessly), deleted when its tab closes; nothing is uploaded
+- **Settings › Images and comics** adds PDF Rider to Explorer's *Open with* for these files; it never makes PDF Rider their default app (the Microsoft Store version lists them in *Open with* by itself)
 
 ### Internationalized
 - **20 languages** — switch instantly in Settings, no restart required
@@ -339,6 +348,12 @@ After changing how password-protected PDFs are opened or saved (`src-tauri/src/p
 
 ```bash
 node e2e/password-app.e2e.mjs path\to\pdf-rider-portable.exe
+```
+
+After changing how images and comics are opened (`src-tauri/src/formats/`, `src/formats.ts`, the read-only tabs), run the formats check **on Windows, against the real app** (built as for the password check). It draws PNG, JPEG (with an EXIF orientation), WebP, GIF and BMP images and writes a CBZ, opens them as Explorer does, and checks that each opens in its own tab with its pages drawn and in reading order, that the slideshow and rotation work, that Annotate and Compress say the file is read-only and offer *Save as PDF…*, that *Save as PDF* writes "*name*.pdf" beside the image, that a damaged image, an empty CBZ and a CBR say why they cannot be opened, and that the temp PDFs are gone once the tabs are closed. It answers Windows' Save As dialog with keystrokes; `NO_DIALOGS=1` skips that step when the desktop is in use:
+
+```bash
+node e2e/formats-app.e2e.mjs path\to\pdf-rider-portable.exe
 ```
 
 After changing Create PDF from images or Export pages as images (`src-tauri/src/pdf/images.rs`, `src/images-sheet.ts`, `src/export-images-sheet.ts`, `src/image-export.ts`), run the conversion check. It opens the real app's frontend in Chromium with the backend answered by the script: images dropped on the start screen, their order, page size and orientation, Save As, the new tab and OCR; then pages 2-3 exported as PNG at 150 dpi, with and without an annotation, the question before replacing a file, the current page as a 300 dpi JPEG, and the menu in French:

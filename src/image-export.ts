@@ -117,3 +117,9 @@ export function defaultPdfNameForImages(paths: string[]): string {
   if (paths.length === 0) return "images.pdf";
   return paths[0].replace(/\.[^.\\/]+$/, "") + ".pdf";
 }
+
+/** The name exported images start with: the document's, without its extension ("scan.cbz" → "scan"). */
+export function exportStem(fileName: string): string {
+  const dot = fileName.lastIndexOf(".");
+  return dot > 0 ? fileName.slice(0, dot) : fileName;
+}

@@ -13,6 +13,35 @@ export async function openPdfsDialog(): Promise<string[]> {
   return invoke<string[]>("open_pdfs_dialog");
 }
 
+/** Names of the Open dialog's filters (interface language). */
+export interface OpenLabels { all?: string; pdf?: string; images?: string; comics?: string }
+
+/** File › Open: PDFs, images and comics, several at once. Returns the paths (empty if cancelled). */
+export async function openDocumentsDialog(labels: OpenLabels): Promise<string[]> {
+  return invoke<string[]>("open_documents_dialog", { labels });
+}
+
+/** How an image or a comic was converted: its pages, and images of a comic left out (unreadable). */
+export interface Converted { pages: number; skipped: number }
+
+/**
+ * Writes `filePath` (an image or a CBZ) as a PDF to `outPath`, a working
+ * copy's name in the temp folder. Fails with a FORMAT_… code (formats.ts).
+ */
+export async function openAsPdf(filePath: string, outPath: string): Promise<Converted> {
+  return invoke<Converted>("open_as_pdf", { filePath, outPath });
+}
+
+/** PDF Rider is in "Open with" for images and comics; null where the package declares it. */
+export async function openWithState(): Promise<boolean | null> {
+  return invoke<boolean | null>("open_with_state");
+}
+
+/** Offers (or stops offering) PDF Rider in "Open with" for images and comics; default apps unchanged. */
+export async function setOpenWith(enabled: boolean): Promise<void> {
+  return invoke<void>("set_open_with", { enabled });
+}
+
 /**
  * Opens a Save As dialog suggesting `currentPath`'s file name. With
  * `inOriginalFolder`, it opens in `currentPath`'s folder rather than the last

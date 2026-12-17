@@ -145,3 +145,15 @@ describe("images for a new PDF", () => {
     expect(defaultPdfNameForImages([])).toBe("images.pdf");
   });
 });
+
+describe("exportStem", () => {
+  it("drops the document's extension, whatever it is", async () => {
+    const { exportStem } = await import("../image-export");
+    expect(exportStem("report.pdf")).toBe("report");
+    expect(exportStem("photo.PNG")).toBe("photo");
+    expect(exportStem("issue 3.cbz")).toBe("issue 3");
+    expect(exportStem("v1.2 notes.pdf")).toBe("v1.2 notes");
+    expect(exportStem(".hidden")).toBe(".hidden");
+    expect(exportStem("noext")).toBe("noext");
+  });
+});
