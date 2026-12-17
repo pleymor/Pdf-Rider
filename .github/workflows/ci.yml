@@ -143,3 +143,6 @@ jobs:
 
       - name: Clean up the scan
         run: npm run e2e:clean
+
+      - name: Edit text
+        run: npm run e2e:text-edit

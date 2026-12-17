@@ -81,6 +81,7 @@ pub fn run() {
             commands::pdf::flatten_pdf,
             commands::pdf::strip_annotation_streams,
             commands::pdf::read_annotations,
+            commands::pdf::list_page_text,
             commands::pdf::modify_pages,
             commands::pdf::assemble_pages,
             commands::pdf::extract_pdf_pages,

@@ -50,8 +50,11 @@ import {
   type FormFieldValue,
   type RectAnnotation,
   type TextAnnotation,
+  type TextEditAnnotation,
   CSS_UNITS,
 } from "./models";
+import { editedCopyPath, hasTextEdits, withTextEdit, type PageText } from "./text-edit";
+import { buildTextEditLayer, removeTextEditLayer } from "./text-edit-layer";
 import {
   openDocumentsDialog,
   openAsPdf,
@@ -99,6 +102,7 @@ import {
   removeUnlocked,
   WRONG_PASSWORD,
   type LockInfo,
+  listPageText,
 } from "./tauri-bridge";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -250,6 +254,7 @@ function setupTab(tab: DocTab): void {
       }
       pv.overlay.setTool(toolState.tool);
       pv.overlay.setStyle(toolState);
+      pv.onRendered = () => void refreshTextEditLayer(tab, pv);
     }
   });
   // Focused-page tracking → toolbar page indicator
@@ -934,6 +939,96 @@ function unregisterCloseGuard(): void {
   unlistenClose = null;
 }
 
+// ── Edit text (#66) ───────────────────────────────────────────────────────────
+
+/** The editable text of a page of the file the tab shows (asked once per page and file). */
+function pageTextOf(tab: DocTab, page: number): Promise<PageText> {
+  const path = tab.loadPath;
+  if (!tab.pageText || tab.pageText.path !== path) tab.pageText = { path, pages: new Map() };
+  const pages = tab.pageText.pages;
+  let text = pages.get(page);
+  if (!text) {
+    text = listPageText(path, page);
+    text.catch(() => pages.delete(page));
+    pages.set(page, text);
+  }
+  return text;
+}
+
+/** Builds the Edit text layer of a drawn page, or removes it outside the mode. */
+async function refreshTextEditLayer(tab: DocTab, pv: PdfPageView, focusRun?: number): Promise<void> {
+  if (toolState.tool !== "editText" || !pv.rendered || !pv.viewport || tab.closed) {
+    removeTextEditLayer(pv.wrapper);
+    return;
+  }
+  let text: PageText;
+  try {
+    text = await pageTextOf(tab, pv.pageNum);
+  } catch {
+    removeTextEditLayer(pv.wrapper);
+    return;
+  }
+  if (toolState.tool !== "editText" || !pv.rendered || tab.closed) return;
+  const t = tr();
+  if (text.signed && !tab.signedWarned) {
+    tab.signedWarned = true;
+    showToast(t.editTextSigned ?? "This PDF is digitally signed: editing its text invalidates the signature.", true);
+  }
+  buildTextEditLayer(pv, text, {
+    t,
+    focusRun,
+    edits: tab.store.getForPage(pv.pageNum).filter((a): a is TextEditAnnotation => a.kind === "textEdit"),
+    onCommit: (edit) => {
+      tab.history.push(tab.store.getAll());
+      tab.store.replaceAll(withTextEdit(tab.store.getAll(), edit));
+      setDirty(true, tab);
+      if (tab === cur) syncAllPageOverlays();
+      void refreshTextEditLayer(tab, pv, edit.run);
+    },
+    onRefused: (chars) => showToast((t.editTextRefused ?? "These characters cannot be written in this document's font: {chars}").replace("{chars}", chars), true),
+    onNotice: (kind) => showToast(kind === "fallback"
+      ? t.editTextFallback ?? "Some characters are not in this document's font: this line uses a similar font."
+      : t.editTextInvisible ?? "This text was recognised from a scan and is invisible: only the searchable text changes."),
+  });
+}
+
+function refreshTextEditLayers(tab: DocTab = cur): void {
+  for (const pv of tab.viewer.pageViews) void refreshTextEditLayer(tab, pv);
+}
+
+/** Edit text was picked: how it works, and a word when the page in view has nothing to edit. */
+function enterEditText(): void {
+  const t = tr();
+  showToast(t.editTextHint ?? "Click a line, or move to it with Tab and press Enter, to change its text.");
+  const tab = cur;
+  if (!tab.viewer.isLoaded()) return;
+  pageTextOf(tab, tab.viewer.currentPage).then((text) => {
+    if (text.runs.length === 0 && toolState.tool === "editText") {
+      showToast(t.editTextNone ?? "No text on this page can be edited.");
+    }
+  }, () => {});
+}
+
+/** After a save that changed the page text: the tab shows the saved file (protected: unlocked again). */
+async function reopenSaved(tab: DocTab, saved: string): Promise<void> {
+  tab.view = tab.currentView();
+  const scroll = tab.scrollEl.scrollTop;
+  const source = await unlockIfProtected(tab, saved, tab.protection?.password);
+  if (source === null || !(await openDocument(tab, source, saved))) return;
+  tab.scrollEl.scrollTop = scroll;
+  if (tab === cur) refreshChrome();
+}
+
+/** A save error, in the user's words when it comes from a text edit. */
+function textEditError(msg: string): string {
+  const t = tr();
+  if (msg.includes("TEXT_EDIT_STALE")) return t.editTextStale ?? msg;
+  if (msg.includes("TEXT_EDIT_UNSAFE")) return t.editTextUnsafe ?? msg;
+  const refused = /TEXT_EDIT_UNSUPPORTED_CHARS: (.*)$/.exec(msg);
+  if (refused) return (t.editTextRefused ?? msg).replace("{chars}", refused[1]);
+  return msg;
+}
+
 /** Re-sync annotation overlays for all currently-rendered pages. */
 function syncAllPageOverlays(): void {
   for (const pv of cur.viewer.pageViews) {
@@ -994,6 +1089,8 @@ async function openDocument(tab: DocTab, path: string, asPath: string = path): P
   try {
     tab.store.clear();
     tab.formValues.clear();
+    // Pages may have moved (Manage pages writes the same working file): ask again.
+    tab.pageText = null;
 
     // Read annotations BEFORE viewer.load() so IntersectionObserver finds them populated
     const saved = await readAnnotations(path);
@@ -1050,10 +1147,14 @@ async function saveFile(forceDialog: boolean, tab: DocTab = cur): Promise<boolea
   if (!tab.filePath) return false;
   let target: string;
   // An image or a comic is saved as a PDF beside it, never over it.
-  if (forceDialog || tab.converted) {
+  // Edited text (#66) goes to a copy first: the original is kept unless chosen.
+  const textEdited = hasTextEdits(tab.store.getAll()) || tab.textEditsUnsaved;
+  const keepOriginal = !forceDialog && !tab.converted && textEdited
+    && !(tab.editedCopy && samePath(tab.editedCopy, tab.outputPath ?? tab.filePath));
+  if (forceDialog || tab.converted || keepOriginal) {
     const picked = tab.converted
       ? await savePdfDialog(pdfNameFor(tab.filePath), { inOriginalFolder: true })
-      : await savePdfDialog(tab.filePath);
+      : await savePdfDialog(keepOriginal ? editedCopyPath(tab.filePath, tr().editTextSuffix ?? "edited") : tab.filePath);
     if (!picked) return false;
     // Never write over a file open in another tab (of any window).
     let other: { window: string; tab: string } | null = null;
@@ -1081,6 +1182,12 @@ async function saveFile(forceDialog: boolean, tab: DocTab = cur): Promise<boolea
     setDirty(false, tab);
     // Each signing counts once, however many times the document is saved after.
     if (tab.signedSinceSave) { tab.signedSinceSave = false; taskSucceeded(); }
+    // The page content changed: show the saved file itself (its edits are in it now).
+    if (textEdited) {
+      tab.editedCopy = target;
+      tab.textEditsUnsaved = false;
+      await reopenSaved(tab, target);
+    }
     const t = tr();
     showToast(splitPath(target)[0], false, {
       lead: t.toastSaved ?? "Saved.",
@@ -1089,7 +1196,7 @@ async function saveFile(forceDialog: boolean, tab: DocTab = cur): Promise<boolea
     return true;
   } catch (err: unknown) {
     const t = tr();
-    showToast(errorText(err), true, {
+    showToast(textEditError(errorText(err)), true, {
       lead: t.toastSaveFailed ?? "Could not save.",
       action: { label: t.btnSaveAs, run: () => void saveFile(true, tab) },
     });
@@ -1483,6 +1590,7 @@ async function recognizeText(tab: DocTab): Promise<void> {
     const rotation = tab.viewer.rotation;
     let source = tab.loadPath;
     if (tab.store.getAll().length > 0 || rotation !== 0 || fv.length > 0) {
+      if (hasTextEdits(tab.store.getAll())) tab.textEditsUnsaved = true;
       await saveAnnotatedPdf(tab.loadPath, workPath, tab.store.getAll(), rotation, fv);
       source = workPath;
     }
@@ -1716,6 +1824,7 @@ pageManagerModal.onConfirm(async (operations, placement) => {
       ? assemblePages(input, tmpPath, placement.pages, placement.sources)
       : modifyPages(input, tmpPath, operations);
     if (hasMutations) {
+      if (hasTextEdits(store.getAll())) tab.textEditsUnsaved = true;
       await saveAnnotatedPdf(displayFilePath ?? originalPath, tmpPath, store.getAll(), viewer.rotation, fv);
       await write(tmpPath);
     } else {
@@ -2133,6 +2242,8 @@ toolbar.on(async (e) => {
       toolState.tool = e.tool;
       // The tool applies in every tab (and both panes).
       for (const t of docs.values()) for (const pv of t.viewer.pageViews) pv.overlay.setTool(e.tool);
+      for (const t of docs.values()) refreshTextEditLayers(t);
+      if (e.tool === "editText") enterEditText();
       editingTextAnn  = null;
       editingShapeAnn = null;
       editingMarkupAnn = null;
@@ -2228,12 +2339,12 @@ async function zoomBy(dir: 1 | -1 | 0): Promise<void> {
 
 function undo(): void {
   const prev = cur.history.undo(cur.store.getAll());
-  if (prev) { cur.store.replaceAll(prev); syncAllPageOverlays(); setDirty(true); }
+  if (prev) { cur.store.replaceAll(prev); syncAllPageOverlays(); refreshTextEditLayers(); setDirty(true); }
 }
 
 function redo(): void {
   const next = cur.history.redo(cur.store.getAll());
-  if (next) { cur.store.replaceAll(next); syncAllPageOverlays(); setDirty(true); }
+  if (next) { cur.store.replaceAll(next); syncAllPageOverlays(); refreshTextEditLayers(); setDirty(true); }
 }
 
 async function runShortcut(action: ShortcutAction): Promise<void> {
@@ -2297,9 +2408,10 @@ async function leavePages(): Promise<boolean> {
   return true;
 }
 
-function setAnnotationMode(on: boolean): void {
-  toolbar.setAnnotationMode(on);
-  rail.setActive(on ? "annotate" : "read");
+/** Read, Annotate, or with `edit` the Edit section (annotate mode, Edit text as its only tool). */
+function setAnnotationMode(on: boolean, edit = false): void {
+  toolbar.setAnnotationMode(on, edit);
+  rail.setActive(!on ? "read" : edit ? "edit" : "annotate");
 }
 
 function openPrint(): void {
@@ -2324,7 +2436,7 @@ const SHEET_TOOLS: Record<string, RailTool> = {
   "slideshow-modal": "present",
 };
 function restoreRail(): void {
-  rail.setActive(pageManagerModal.isOpen() ? "pages" : toolbar.annotationMode ? "annotate" : "read");
+  rail.setActive(pageManagerModal.isOpen() ? "pages" : toolbar.editMode ? "edit" : toolbar.annotationMode ? "annotate" : "read");
 }
 
 /** Manage pages has rotations or deletions not applied yet: ask before dropping them. */
@@ -2379,7 +2491,11 @@ rail.onSelect((tool: RailTool) => {
       void leavePages().then(ok => { if (ok) setAnnotationMode(false); else rail.setActive("pages"); });
       break;
     case "annotate":
-      void leavePages().then(ok => { if (ok) setAnnotationMode(!toolbar.annotationMode); else rail.setActive("pages"); });
+      // A second click leaves; from Edit, it switches to the annotation tools.
+      void leavePages().then(ok => { if (ok) setAnnotationMode(!toolbar.annotationMode || toolbar.editMode); else rail.setActive("pages"); });
+      break;
+    case "edit":
+      void leavePages().then(ok => { if (ok) setAnnotationMode(!toolbar.editMode, true); else rail.setActive("pages"); });
       break;
     case "sign": sigModal.open(); break;
     case "pages": openPages(); break;

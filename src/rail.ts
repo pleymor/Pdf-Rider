@@ -5,18 +5,19 @@
 
 import type { Translations } from "./i18n";
 import {
-  ICON_C_READ, ICON_FEAT_ANNOTATE, ICON_FEAT_SIGN, ICON_FEAT_PAGES, ICON_FEAT_SPLIT,
+  ICON_C_READ, ICON_FEAT_ANNOTATE, ICON_C_EDIT_TEXT, ICON_FEAT_SIGN, ICON_FEAT_PAGES, ICON_FEAT_SPLIT,
   ICON_FEAT_MERGE, ICON_FEAT_COMPRESS, ICON_FEAT_PRINT, ICON_SLIDESHOW, ICON_SETTINGS, ICON_FEAT_SCAN,
 } from "./icons";
 
 export const RAIL_TOOLS = [
-  "read", "annotate", "sign", "pages", "split", "merge", "compress", "scan", "print", "present", "settings",
+  "read", "annotate", "edit", "sign", "pages", "split", "merge", "compress", "scan", "print", "present", "settings",
 ] as const;
 export type RailTool = typeof RAIL_TOOLS[number];
 
 const DEFS: Record<RailTool, { icon: string; label: keyof Translations; fallback: string }> = {
   read:     { icon: ICON_C_READ,        label: "railRead",            fallback: "Read" },
   annotate: { icon: ICON_FEAT_ANNOTATE, label: "btnAnnotate",         fallback: "Annotate" },
+  edit:     { icon: ICON_C_EDIT_TEXT,   label: "railEdit",            fallback: "Edit" },
   sign:     { icon: ICON_FEAT_SIGN,     label: "railSign",     fallback: "Sign" },
   pages:    { icon: ICON_FEAT_PAGES,    label: "menuPages",           fallback: "Pages" },
   split:    { icon: ICON_FEAT_SPLIT,    label: "railSplit",    fallback: "Split" },

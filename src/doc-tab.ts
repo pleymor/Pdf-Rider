@@ -8,6 +8,7 @@ import { AnnotationHistory } from "./annotation-history";
 import { CSS_UNITS, type Annotation } from "./models";
 import type { Lock } from "./tauri-bridge";
 import type { DocKind } from "./formats";
+import type { PageText } from "./text-edit";
 
 export type FitMode = "none" | "fit-width" | "fit-height";
 
@@ -31,6 +32,8 @@ export interface TabSnapshot {
   displayFilePath: string | null;
   protection: Protection | null;
   converted?: Exclude<DocKind, "pdf"> | null;
+  editedCopy?: string | null;
+  textEditsUnsaved?: boolean;
   dirty: boolean;
   annotations: Annotation[];
   history: { undo: string[]; redo: string[] };
@@ -88,6 +91,17 @@ export class DocTab {
   ocr: { ctrl: AbortController; progress: { done: number; total: number } | null } | null = null;
   /** "Clean up the scan" under way on this tab (the tab stays loaded meanwhile); aborting it cancels. */
   cleaning: AbortController | null = null;
+  /** Edit text (#66): the editable text of the file the viewer shows, by page. */
+  pageText: { path: string; pages: Map<number, Promise<PageText>> } | null = null;
+  /** The copy Save wrote edited text to: later saves may go over it (the original was kept). */
+  editedCopy: string | null = null;
+  /**
+   * Edited text is in the working copy the tab shows (Manage pages or OCR
+   * wrote the pending edits into it) and not saved yet: Save still goes to a copy.
+   */
+  textEditsUnsaved = false;
+  /** The document is digitally signed and the user was told editing breaks it. */
+  signedWarned = false;
 
   readonly store = new AnnotationStore();
   readonly history = new AnnotationHistory();
@@ -129,6 +143,8 @@ export class DocTab {
       displayFilePath: this.displayFilePath,
       protection: this.protection,
       converted: this.converted,
+      editedCopy: this.editedCopy,
+      textEditsUnsaved: this.textEditsUnsaved,
       dirty: this.dirty,
       annotations: this.store.getAll(),
       history: this.history.exportState(),
@@ -144,6 +160,8 @@ export class DocTab {
     t.displayFilePath = s.displayFilePath;
     t.protection = s.protection ?? null;
     t.converted = s.converted ?? null;
+    t.editedCopy = s.editedCopy ?? null;
+    t.textEditsUnsaved = s.textEditsUnsaved ?? false;
     t.dirty = s.dirty;
     t.fitMode = s.fitMode;
     t.view = { ...s.view };

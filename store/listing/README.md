@@ -39,13 +39,13 @@ both. Adding an interface language means adding it in the three places, with its
 
 Every language starts its short description and its description with "Free and open source."
 (the app is MIT-licensed), and ends its description with a "Good to know" paragraph that keeps
-the claims honest: Windows only; it adds text, shapes, signatures and form values but does not
-edit a PDF's existing text; a drawn signature is not a qualified electronic signature (eIDAS);
+the claims honest: Windows only; it edits a PDF's existing text one line at a time only (no
+reflow, no images), and editing a digitally signed PDF invalidates its signature; a drawn signature is not a qualified electronic signature (eIDAS);
 OCR text outside the Western European alphabets (Windows-1252: Cyrillic, Arabic, Asian and
 Indic scripts, Turkish ğ, Vietnamese ư…) is selectable but not yet kept when saving
 (`src-tauri/src/pdf/ocr_text.rs`). Change that paragraph in the 20 languages when one of these
-limits goes away. Search terms describe what the app does: no "PDF editor", since it does not
-edit existing text.
+limits goes away. Search terms describe what the app does: no "PDF editor", since it edits
+existing text a line at a time only.
 
 Screenshots are in the order that sells best: signature, OCR of a scan and scan clean-up
 first. The file names carry that order; `store.json` and every `screenshotCaptions` follow it.
