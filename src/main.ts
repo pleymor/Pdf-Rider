@@ -1008,7 +1008,6 @@ function enterEditText(): void {
 async function reopenSaved(tab: DocTab, saved: string): Promise<void> {
   tab.view = tab.currentView();
   const scroll = tab.scrollEl.scrollTop;
-  tab.pageText = null;
   const source = await unlockIfProtected(tab, saved, tab.protection?.password);
   if (source === null || !(await openDocument(tab, source, saved))) return;
   tab.scrollEl.scrollTop = scroll;
@@ -1084,6 +1083,8 @@ async function openDocument(tab: DocTab, path: string, asPath: string = path): P
   try {
     tab.store.clear();
     tab.formValues.clear();
+    // Pages may have moved (Manage pages writes the same working file): ask again.
+    tab.pageText = null;
 
     // Read annotations BEFORE viewer.load() so IntersectionObserver finds them populated
     const saved = await readAnnotations(path);
