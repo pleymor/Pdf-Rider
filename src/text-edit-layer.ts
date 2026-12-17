@@ -6,6 +6,7 @@
 import type { RgbColor, TextEditAnnotation } from "./models";
 import type { Translations } from "./i18n";
 import { checkEdit, editFontFamily, fontStyle, makeTextEdit, type PageText, type TextRun } from "./text-edit";
+import { textEditFont } from "./annotation-draw";
 
 /** What the layer needs of a page view (PdfPageView). */
 export interface LayerPage {
@@ -37,6 +38,16 @@ function box(pv: LayerPage, run: TextRun): { left: number; top: number; width: n
   return { left: Math.min(x1, x2), top: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
 }
 
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+
+/** The width of an edit's new text as its preview draws it, in CSS pixels (0 if it cannot be measured). */
+function editWidth(edit: TextEditAnnotation, scale: number): number {
+  if (measureCtx === undefined) measureCtx = document.createElement("canvas").getContext("2d");
+  if (!measureCtx) return 0;
+  measureCtx.font = textEditFont(edit, scale);
+  return measureCtx.measureText(edit.content).width;
+}
+
 export function removeTextEditLayer(wrapper: HTMLElement): void {
   wrapper.querySelector(":scope > .text-edit-layer")?.remove();
 }
@@ -66,7 +77,9 @@ export function buildTextEditLayer(pv: LayerPage, text: PageText, opts: LayerOpt
     btn.dataset.run = String(run.id);
     btn.setAttribute("aria-label", label);
     btn.title = label;
-    Object.assign(btn.style, { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
+    // An edited line is as wide as its new text, as the preview draws it.
+    const width = pending ? Math.max(b.width, editWidth(pending, pv.viewport?.scale ?? 1)) : b.width;
+    Object.assign(btn.style, { left: `${b.left}px`, top: `${b.top}px`, width: `${width}px`, height: `${b.height}px` });
     btn.addEventListener("click", () => openField(btn));
     layer.append(btn);
 

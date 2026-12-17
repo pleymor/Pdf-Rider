@@ -245,6 +245,16 @@ try {
   await page.keyboard.type("Total: 120.00 EUR, VAT included, paid by bank transfer");
   const fit = await field.evaluate((i) => ({ scroll: i.scrollWidth, client: i.clientWidth }));
   check(fit.scroll <= fit.client + 1, `the field grows with a longer text (text ${fit.scroll} px, field ${fit.client} px)`);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(300);
+  const totalLine = page.locator(`${shown} .page-wrapper[data-page="1"] button.text-run`).nth(1);
+  const kept = await totalLine.evaluate((b) => b.getBoundingClientRect().width);
+  check(kept >= fit.client - 4 - 1, // the field has 2 px of padding each side
+     `the edited line keeps the width of its new text (line ${Math.round(kept)} px, text ${fit.client} px)`);
+  await page.keyboard.press("Control+z"); // the history as the steps below expect it
+  await page.waitForTimeout(300);
+  await totalLine.click();
+  await field.waitFor({ timeout: 3000 });
   await page.keyboard.press("Control+a");
   await page.keyboard.type("Total: 99,00 €");
   await page.keyboard.press("Enter");
