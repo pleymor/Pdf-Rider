@@ -1258,6 +1258,17 @@ export class CanvasOverlay {
 
   /** Place a signature image centred on the given canvas coordinates. */
   placeSignature(canvasX: number, canvasY: number, imageData: string, widthPt: number, heightPt: number, vector?: SignatureVector): SignatureAnnotation {
+    const ann = this.signatureBoxAt(canvasX, canvasY, imageData, widthPt, heightPt, vector);
+    this.committed.push(ann);
+    this.redrawCommitted();
+    return ann;
+  }
+
+  /**
+   * The box a signature placed at (canvasX, canvasY) fills, without placing
+   * it (a certificate signature is written into the signed copy only).
+   */
+  signatureBoxAt(canvasX: number, canvasY: number, imageData: string, widthPt: number, heightPt: number, vector?: SignatureVector): SignatureAnnotation {
     const [pdfX, pdfY] = this.toPdf(canvasX, canvasY);
     // Upright as the page shows now: on a page turned a quarter (a scan
     // shown upright by its /Rotate), its box in PDF space is turned too.
@@ -1270,8 +1281,6 @@ export class CanvasOverlay {
       ...(rotation ? { rotation } : {}),
       ...(vector ? { vector } : {}),
     };
-    this.committed.push(ann);
-    this.redrawCommitted();
     return ann;
   }
 }

@@ -14,7 +14,7 @@
     "",
     "Editar texto: elige Editar en la barra de la izquierda, haz clic en una línea del texto de la página (o llega a ella con Tab) y escribe encima. La línea conserva su fuente, tamaño y color cuando la fuente tiene los caracteres; si no, se escribe con la misma fuente instalada en el equipo, o con la más parecida, y la aplicación lo indica. El texto anterior se quita de la página. Los cambios se pueden deshacer hasta guardar, y el primer guardado va a una copia, «nombre - editado.pdf».",
     "",
-    "Firmar: dibuja tu firma con una pluma caligráfica en un panel grande y redimensionable, o elige un archivo de imagen. Guárdala para la próxima vez y colócala en la página: una firma dibujada se inserta como vector, nítida a cualquier tamaño, y conserva sus proporciones.",
+    "Firmar: dibuja tu firma con una pluma caligráfica en un panel grande y redimensionable, o elige un archivo de imagen. Guárdala para la próxima vez y colócala en la página: una firma dibujada se inserta como vector, nítida a cualquier tamaño, y conserva sus proporciones. Archivo › Firmar con un certificado… añade una firma digital con tu propio certificado, de Windows (tarjetas inteligentes incluidas) o de un archivo .pfx, visible o no, en un archivo nuevo; la clave privada nunca sale de Windows. Un PDF firmado muestra quién lo firmó y si ha cambiado desde entonces.",
     "",
     "Formularios: campos de texto, casillas de verificación y botones de opción, con Tab para pasar de un campo a otro. Los valores se guardan en el PDF.",
     "",

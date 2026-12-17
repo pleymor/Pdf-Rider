@@ -1,4 +1,6 @@
 mod app_windows;
+#[cfg(windows)]
+pub mod certsign_win;
 mod commands;
 mod formats;
 mod menu_theme;
@@ -57,6 +59,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::certsign::signing_certificates,
+            commands::certsign::pfx_certificate,
+            commands::certsign::sign_with_certificate,
+            commands::certsign::pdf_signatures,
             commands::compress::compress_pdf,
             commands::convert::open_images_dialog,
             commands::convert::image_info,
@@ -65,6 +71,7 @@ pub fn run() {
             commands::convert::existing_files,
             commands::dialog::open_pdf_dialog,
             commands::dialog::open_pdfs_dialog,
+            commands::dialog::open_pfx_dialog,
             commands::dialog::open_documents_dialog,
             commands::formats::open_as_pdf,
             commands::formats::open_with_state,

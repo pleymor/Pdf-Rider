@@ -281,7 +281,11 @@ try {
   await page.evaluate(() => { window.__e2e.ocrDelay = 0; window.__e2e.ocrCalls = []; });
   await page.click("#ocr-bar-run");
   await page.waitForFunction(() => window.__e2e.added.length > 0, null, { timeout: 15000 }).catch(() => {});
-  await page.waitForFunction(() => document.querySelector(".panes > .viewer-scroll:not([hidden]) .page-text-layer")?.textContent.includes("Invoice"), null, { timeout: 15000 }).catch(() => {});
+  // The whole page's text: the layer can be read while it is still being filled
+  await page.waitForFunction(() => {
+    const text = document.querySelector(".panes > .viewer-scroll:not([hidden]) .page-text-layer")?.textContent ?? "";
+    return text.includes("Invoice") && text.includes("699,60");
+  }, null, { timeout: 15000 }).catch(() => {});
   s = await e2e();
   const call = s.ocrCalls[0];
   check(s.ocrCalls.length === 3 && call && call.bytes === call.width * call.height, `each scanned page is handed over in gray (${s.ocrCalls.length} pages, ${call?.width}×${call?.height}, ${call?.bytes} bytes)`);

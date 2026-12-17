@@ -14,7 +14,7 @@
     "",
     "Edit text: pick Edit in the left bar, then click a line of the page's own text (or reach it with Tab) and type over it. The line keeps its font, size and colour when the font has the characters; otherwise it is written in the same font installed on your computer, or the closest one, and the app says so. The old text is taken out of the page. Changes can be undone until you save, and the first save goes to a copy, \"name - edited.pdf\".",
     "",
-    "Sign: draw your signature with a calligraphy pen on a large, resizable pad, or pick an image file. Keep it for next time, then place it on the page: a drawn signature goes on as vectors, sharp at any size, and keeps its proportions.",
+    "Sign: draw your signature with a calligraphy pen on a large, resizable pad, or pick an image file. Keep it for next time, then place it on the page: a drawn signature goes on as vectors, sharp at any size, and keeps its proportions. File › Sign with a certificate… adds a digital signature with your own certificate, from Windows (smart cards included) or a .pfx file, visible or not, in a new file; the private key never leaves Windows. A signed PDF shows who signed it and whether it has changed since.",
     "",
     "Forms: text fields, checkboxes and radio buttons, with Tab to move between fields. Values are saved into the PDF.",
     "",

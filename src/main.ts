@@ -38,6 +38,7 @@ import { ImagesSheet } from "./images-sheet";
 import { ExportImagesSheet } from "./export-images-sheet";
 import { exportFileName, exportStem, exportScale, withDpi, isImagePath, defaultPdfNameForImages } from "./image-export";
 import { PasswordDialog, ProtectDialog, type PasswordCheckResult } from "./password-dialog";
+import { CertSignDialog, SignaturesBar, signEdits, drawAppearance, appearanceDate, appearanceSize, pdfDate, type CertChoice } from "./cert-sign";
 import { SlideshowModal } from "./slideshow-modal";
 import { Slideshow } from "./slideshow";
 import { fileNameOf, defaultMergedName } from "./merge-list";
@@ -56,6 +57,7 @@ import {
   type FormFieldValue,
   type RectAnnotation,
   type TextAnnotation,
+  type SignatureAnnotation,
   type TextEditAnnotation,
   CSS_UNITS,
 } from "./models";
@@ -113,6 +115,12 @@ import {
   existingFiles,
   WRONG_PASSWORD,
   type LockInfo,
+  type SignatureCheck,
+  signingCertificates,
+  openPfxDialog,
+  pfxCertificate,
+  signWithCertificate,
+  pdfSignatures,
   listPageText,
 } from "./tauri-bridge";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -190,6 +198,12 @@ const slideshow          = new Slideshow();
 const titleBar           = new TitleBar(appWindow);
 const rail               = new ToolRail(document.getElementById("rail")!);
 const ocrBar             = new OcrBar(document.getElementById("ocr-bar")!);
+const sigBar             = new SignaturesBar(document.getElementById("sig-bar")!, () => tr());
+const certSignDialog     = new CertSignDialog(document.getElementById("certsign-dialog")!, () => tr(), {
+  listCertificates: signingCertificates,
+  pickFile: openPfxDialog,
+  checkFile: pfxCertificate,
+});
 const scanSheet          = new ScanSheet();
 const cleanSheet         = new CleanSheet();
 const imagesSheet        = new ImagesSheet(document.getElementById("images-modal")!, {
@@ -328,6 +342,7 @@ function refreshChrome(): void {
     toolbar.updateZoom(v.scale);
   }
   refreshOcrBar();
+  refreshSigBar();
   redactTool.follow(cur);
 }
 
@@ -790,6 +805,7 @@ function wirePageOverlay(pv: PdfPageView, tab: DocTab): void {
   sigModal.applyTranslations(t);
   applyTranslationsToDOM(t);
   ocrBar.applyTranslations(t);
+  sigBar.applyTranslations();
   redactTool.setTranslations(t);
   fitHeadline();
 }
@@ -812,6 +828,7 @@ settingsModal.onChange(s => {
   sigModal.applyTranslations(t);
   applyTranslationsToDOM(t);
   ocrBar.applyTranslations(t);
+  sigBar.applyTranslations();
   redactTool.setTranslations(t);
   fitHeadline();
 });
@@ -1179,6 +1196,7 @@ async function openDocument(tab: DocTab, path: string, asPath: string = path): P
     if (tab.fitMode !== "none") await applyFitMode(tab);
     tab.scanned = null;
     void detectScan(tab);
+    void detectSignatures(tab);
     return true;
   } catch (err: unknown) {
     showToast(`Could not open file: ${String(err)}`, true);
@@ -1199,6 +1217,8 @@ async function openFile(): Promise<void> {
 /** Saves a tab's document (to its file, or where Save As pointed it). True when saved. */
 async function saveFile(forceDialog: boolean, tab: DocTab = cur): Promise<boolean> {
   if (!tab.filePath) return false;
+  // Saving rewrites the file: its certificate signatures would no longer be valid.
+  if (!(await confirmBreakSignatures(tab))) return false;
   let target: string;
   // An image or a comic is saved as a PDF beside it, never over it.
   // Edited text (#66) goes to a copy first: the original is kept unless chosen.
@@ -1234,6 +1254,7 @@ async function saveFile(forceDialog: boolean, tab: DocTab = cur): Promise<boolea
     void claimFile(target, tab.id).catch(() => {});
     if (tab === cur) refreshDocName();
     setDirty(false, tab);
+    void detectSignatures(tab);
     // Each signing counts once, however many times the document is saved after.
     if (tab.signedSinceSave) { tab.signedSinceSave = false; taskSucceeded(); }
     // The page content changed: show the saved file itself (its edits are in it now).
@@ -1521,6 +1542,123 @@ async function addPassword(tab: DocTab): Promise<void> {
   } finally {
     void removeUnlocked(stage).catch(() => {});
     if (working) void removeUnlocked(working).catch(() => {});
+  }
+}
+
+// ── Certificate signatures ────────────────────────────────────────────────────
+// File › Sign with a certificate: the certificate (Windows' store, smart cards
+// included, or a .pfx file), the box placed on a page or none, then a signed
+// copy written as an incremental update (src-tauri/src/pdf/certsign.rs) and
+// opened, its signatures bar telling it is signed. The .pfx password is wiped
+// from the choice once used.
+
+/** A certificate signature waiting for its box to be placed. */
+let pendingCert: { tab: DocTab; choice: CertChoice; at: Date } | null = null;
+
+function forgetCert(choice: CertChoice): void {
+  if (choice.source.kind === "pfx") choice.source.password = "";
+}
+
+/** Checks a tab's certificate signatures (offline), for the signatures bar. */
+async function detectSignatures(tab: DocTab): Promise<void> {
+  const path = tab.filePath;
+  let checks: SignatureCheck[] = [];
+  try {
+    checks = await pdfSignatures(path, tab.protection?.password ?? null);
+  } catch {
+    checks = []; // unreadable here, or the browser preview
+  }
+  if (tab.closed || tab.filePath !== path) return;
+  tab.signatures = checks;
+  if (tab === cur) refreshSigBar();
+}
+
+function refreshSigBar(): void {
+  sigBar.show(cur === noTab || !cur.viewer.isLoaded() ? null : cur.signatures);
+}
+
+/** A signed document is about to be rewritten: asks first (false: keep it as it is). */
+async function confirmBreakSignatures(tab: DocTab): Promise<boolean> {
+  if (!tab.signatures?.some((c) => c.intact)) return true;
+  const t = tr();
+  const msg = fill(t.sigSaveWarning ?? "{name} is signed. Saving changes into it makes its signatures no longer valid. Save anyway?", { name: fileNameOf(tab.filePath) });
+  try {
+    return await ask(msg, { title: t.sigSaveTitle ?? "Signed document", kind: "warning", okLabel: t.sigSaveAnyway ?? "Save anyway", cancelLabel: t.certCancel ?? "Cancel" });
+  } catch {
+    return window.confirm(msg); // browser preview
+  }
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("image"));
+    img.src = src;
+  });
+}
+
+async function certSign(tab: DocTab): Promise<void> {
+  if (!tab.viewer.isLoaded() || !tab.filePath) return;
+  const drawnSaved = sigStore.getAll()[0] ?? null;
+  const choice = await certSignDialog.ask({ hasDrawn: !!drawnSaved });
+  if (!choice) return;
+  // Unsaved changes are saved into the signed copy: earlier signatures break.
+  if ((tab.dirty || tab.textEditsUnsaved) && !(await confirmBreakSignatures(tab))) { forgetCert(choice); return; }
+  const at = new Date();
+  if (!choice.visible) { await finishCertSign(tab, choice, null, at); return; }
+  const t = tr();
+  const lang = t.lang ?? "en";
+  const drawn = choice.includeDrawn && drawnSaved ? await loadImage(drawnSaved.imageDataUrl).catch(() => null) : null;
+  const png = drawAppearance({
+    label: t.certAppearanceBy ?? "Digitally signed by",
+    name: choice.signer,
+    date: fill(t.certAppearanceDate ?? "Date: {date}", { date: appearanceDate(at, lang) }),
+    drawn,
+    rtl: lang === "ar" || lang === "ur",
+  });
+  pendingCert = { tab, choice, at };
+  pendingSignature = png;
+  pendingSignatureVector = undefined;
+  pendingSignatureSize = appearanceSize(!!drawn);
+  showSigPreview(png);
+  panesEl.style.cursor = "none";
+  showToast(t.certPlace ?? "Click where the signature goes, or press Enter to put it at the bottom of the current page. Esc cancels.");
+}
+
+async function finishCertSign(tab: DocTab, choice: CertChoice, box: SignatureAnnotation | null, at: Date): Promise<void> {
+  const t = tr();
+  try {
+    const out = await pickCopyTarget(tab, t.certSuffix ?? "signed");
+    if (!out) return;
+    const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
+    // Unsaved changes, text edits already in the working copy included, go into the signed copy
+    const edits = tab.dirty || tab.textEditsUnsaved ? signEdits(tab.store.getAll(), tab.currentView().rotation, fv) : null;
+    const password = tab.protection?.password;
+    await signWithCertificate({
+      sourcePath: tab.filePath,
+      displayPath: tab.loadPath,
+      outputPath: out,
+      edits,
+      lock: tab.lock,
+      visible: box,
+      signingTime: pdfDate(at),
+    }, choice.source);
+    savedToast(t.certDone ?? "Signed and saved: {name}", out);
+    taskSucceeded();
+    // Show the signed copy: its signatures bar tells it is signed. Written
+    // over the document's own file, the tab is opened again from it.
+    if (samePath(out, tab.filePath)) {
+      setDirty(false, tab);
+      await discardTab(tab);
+    }
+    await openPath(out, password);
+  } catch (err) {
+    const msg = errorText(err);
+    const keyFailed = msg.includes("NO_PRIVATE_KEY") || msg.includes("SIGN_FAILED");
+    showToast(keyFailed ? (t.certNoKey ?? msg) : msg, true, { lead: t.certFailed ?? "Could not sign the PDF." });
+  } finally {
+    forgetCert(choice);
   }
 }
 
@@ -2335,6 +2473,10 @@ toolbar.on(async (e) => {
       await removePassword(cur);
       break;
 
+    case "cert-sign":
+      await certSign(cur);
+      break;
+
     case "compress":
       if (cur.filePath) compressModal.open();
       break;
@@ -2731,6 +2873,7 @@ document.addEventListener("mousemove", (e: MouseEvent) => {
 });
 
 sigModal.onSignatureReady((imageData: string, width: number, height: number, vector?: SignatureVector) => {
+  if (pendingCert) { forgetCert(pendingCert.choice); pendingCert = null; }
   pendingSignature = imageData;
   pendingSignatureVector = vector;
   pendingSignatureSize = signatureStampSize(width, height);
@@ -2744,6 +2887,22 @@ panesEl.addEventListener("click", (e: MouseEvent) => {
   if (!pendingSignature) return;
   const wrapper = (e.target as HTMLElement).closest(".page-wrapper") as HTMLElement | null;
   if (!wrapper) return;
+  const rect = wrapper.getBoundingClientRect();
+  placePendingSignature(wrapper, e.clientX - rect.left, e.clientY - rect.top);
+});
+
+/** Places the pending signature at (x, y) of a page wrapper. */
+function placePendingSignature(wrapper: HTMLElement, x: number, y: number): void {
+  if (!pendingSignature) return;
+  if (pendingCert?.tab.closed) {
+    // The document being signed was closed meanwhile: nothing to sign.
+    forgetCert(pendingCert.choice);
+    pendingCert = null;
+    pendingSignature = null;
+    hideSigPreview();
+    panesEl.style.cursor = "";
+    return;
+  }
   const tab = docs.get((wrapper.closest(".viewer-scroll") as HTMLElement | null)?.dataset.tab ?? "");
   if (!tab) return;
   const { store, history } = tab;
@@ -2753,9 +2912,18 @@ panesEl.addEventListener("click", (e: MouseEvent) => {
   if (!pv) return;
   if (!writable("sign", tab)) return;
 
-  const rect = wrapper.getBoundingClientRect();
-  const x = e.clientX - rect.left;
-  const y = e.clientY - rect.top;
+  if (pendingCert) {
+    // A certificate signature goes on the document being signed only.
+    if (tab !== pendingCert.tab) return;
+    const { choice, at } = pendingCert;
+    const box = pv.overlay.signatureBoxAt(x, y, pendingSignature, pendingSignatureSize.width, pendingSignatureSize.height);
+    pendingCert = null;
+    pendingSignature = null;
+    hideSigPreview();
+    panesEl.style.cursor = "";
+    void finishCertSign(tab, choice, box, at);
+    return;
+  }
 
   history.push(store.getAll());
   const ann = pv.overlay.placeSignature(x, y, pendingSignature, pendingSignatureSize.width, pendingSignatureSize.height, pendingSignatureVector);
@@ -2767,7 +2935,7 @@ panesEl.addEventListener("click", (e: MouseEvent) => {
   hideSigPreview();
   panesEl.style.cursor = "";
   toolbar.clearActiveTool();
-});
+}
 
 // ── Context menu ──────────────────────────────────────────────────────────────
 
@@ -2818,9 +2986,20 @@ window.addEventListener("keydown", async (e: KeyboardEvent) => {
     toolbar.updateZoom(cur.viewer.scale);
     return;
   }
+  // Enter places a pending signature from the keyboard: at the bottom of the current page.
+  if (e.key === "Enter" && pendingSignature && !e.defaultPrevented && !isTyping(document.activeElement)) {
+    const tab = pendingCert?.tab ?? cur;
+    const wrapper = tab.scrollEl.querySelector<HTMLElement>(`.page-wrapper[data-page="${tab.viewer.currentPage}"]`);
+    if (wrapper) {
+      e.preventDefault();
+      placePendingSignature(wrapper, wrapper.clientWidth * 0.68, wrapper.clientHeight * 0.88);
+    }
+    return;
+  }
   if (e.key !== "Escape") return;
   const handled = e.defaultPrevented; // a menu, Manage pages or Settings took it
   if (pendingSignature) {
+    if (pendingCert) { forgetCert(pendingCert.choice); pendingCert = null; }
     pendingSignature = null;
     hideSigPreview();
     panesEl.style.cursor = "";

@@ -14,7 +14,7 @@
     "",
     "Edit teks: pilih Edit di bilah kiri, lalu klik satu baris teks halaman (atau capai dengan Tab) dan ketik di atasnya. Baris itu mempertahankan font, ukuran, dan warnanya jika font memiliki karakternya; jika tidak, baris ditulis dengan font yang sama yang terpasang di komputer, atau yang paling mirip, dan aplikasi memberi tahu. Teks lama dihapus dari halaman. Perubahan bisa dibatalkan sampai Anda menyimpan, dan penyimpanan pertama masuk ke salinan, \"nama - diedit.pdf\".",
     "",
-    "Tanda tangan: gambar tanda tangan Anda dengan pena kaligrafi di bidang yang besar dan bisa diubah ukurannya, atau pilih berkas gambar. Simpan untuk lain kali, lalu letakkan di halaman: tanda tangan yang digambar dipasang sebagai vektor, tetap tajam di ukuran berapa pun, dan proporsinya terjaga.",
+    "Tanda tangan: gambar tanda tangan Anda dengan pena kaligrafi di bidang yang besar dan bisa diubah ukurannya, atau pilih berkas gambar. Simpan untuk lain kali, lalu letakkan di halaman: tanda tangan yang digambar dipasang sebagai vektor, tetap tajam di ukuran berapa pun, dan proporsinya terjaga. Berkas › Tanda tangani dengan sertifikat… menambahkan tanda tangan digital dengan sertifikat Anda sendiri, dari Windows (termasuk kartu pintar) atau berkas .pfx, terlihat atau tidak, dalam berkas baru; kunci privat tidak pernah keluar dari Windows. PDF yang ditandatangani menunjukkan siapa yang menandatanganinya dan apakah sudah berubah sejak itu.",
     "",
     "Formulir: kolom teks, kotak centang, dan tombol radio, dengan Tab untuk berpindah antarkolom. Isiannya disimpan di dalam PDF.",
     "",
