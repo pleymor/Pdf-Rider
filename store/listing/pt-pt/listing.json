@@ -28,6 +28,8 @@
     "",
     "Palavras-passe: um PDF protegido pede a palavra-passe na aplicação e depois abre como qualquer outro; o que guardar a partir dele mantém a palavra-passe. Ficheiro › Remover a palavra-passe guarda uma cópia sem ela, e Ficheiro › Proteger com palavra-passe guarda uma cópia cifrada com AES-256. A palavra-passe nunca é guardada.",
     "",
+    "Imagens e banda desenhada: imagens JPEG, PNG, GIF, BMP, WebP e TIFF e banda desenhada CBZ abrem num separador como um PDF, uma página por imagem pela ordem de leitura, para ler, ampliar, mostrar lado a lado, apresentar ou imprimir. Abrem só para leitura: guarde uma como PDF para a anotar ou assinar. Os ficheiros EPUB, MOBI e CBR ainda não abrem.",
+    "",
     "Imprimir: a pré-visualização mostra cada folha tal como vai sair, com as margens reais da impressora, uma folha de cada vez (Folha 1 de 5). As anotações, as assinaturas e os campos de formulário preenchidos também são impressos. Cada folha adota automaticamente a orientação da sua página; Ajustar à página ou Tamanho real. No Explorador de Ficheiros, selecione um ou vários PDF, clique com o botão direito, Imprimir (quando o PDF Rider é a aplicação PDF predefinida).",
     "",
     "Apresentar: mostre o PDF como apresentação em ecrã inteiro, a partir da primeira página ou da página atual, com fundo preto ou branco, com avanço manual ou automático.",

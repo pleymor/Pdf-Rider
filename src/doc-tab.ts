@@ -7,6 +7,7 @@ import { AnnotationStore } from "./annotation-store";
 import { AnnotationHistory } from "./annotation-history";
 import { CSS_UNITS, type Annotation } from "./models";
 import type { Lock } from "./tauri-bridge";
+import type { DocKind } from "./formats";
 
 export type FitMode = "none" | "fit-width" | "fit-height";
 
@@ -29,6 +30,7 @@ export interface TabSnapshot {
   outputPath: string | null;
   displayFilePath: string | null;
   protection: Protection | null;
+  converted?: Exclude<DocKind, "pdf"> | null;
   dirty: boolean;
   annotations: Annotation[];
   history: { undo: string[]; redo: string[] };
@@ -53,6 +55,11 @@ export class DocTab {
   displayFilePath: string | null = null;
   /** Protected (pdf/protect.rs): the viewer shows its unlocked copy, `displayFilePath`. */
   protection: Protection | null = null;
+  /**
+   * Opened from an image or a comic (formats.ts): the viewer shows the PDF
+   * made from it (`displayFilePath`), read-only until saved as a PDF.
+   */
+  converted: Exclude<DocKind, "pdf"> | null = null;
   dirty = false;
   /** A signature was placed since the last save: the next save is a signed document (Store rating, #41). */
   signedSinceSave = false;
@@ -121,6 +128,7 @@ export class DocTab {
       outputPath: this.outputPath,
       displayFilePath: this.displayFilePath,
       protection: this.protection,
+      converted: this.converted,
       dirty: this.dirty,
       annotations: this.store.getAll(),
       history: this.history.exportState(),
@@ -135,6 +143,7 @@ export class DocTab {
     t.outputPath = s.outputPath;
     t.displayFilePath = s.displayFilePath;
     t.protection = s.protection ?? null;
+    t.converted = s.converted ?? null;
     t.dirty = s.dirty;
     t.fitMode = s.fitMode;
     t.view = { ...s.view };
