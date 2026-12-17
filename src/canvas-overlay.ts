@@ -10,6 +10,7 @@ import {
   type InkAnnotation,
   type InkNib,
   type MarkupAnnotation,
+  type NoteAnnotation,
   type MarkupStyle,
   type RectAnnotation,
   type RgbColor,
@@ -22,6 +23,7 @@ import { lockedResize } from "./locked-resize";
 import { type SignatureVector } from "./signature-ink";
 import { drawAnnotation, loadSignatureImage, normRotation, relativeRotation, textFont, wrapLines, type AnnotationGeometry } from "./annotation-draw";
 import { boxesOnPage, lineBoxes, markupBounds, quadFromBox, quadsHit, type Box } from "./text-markup";
+import { NoteLayer, noteAtScreen } from "./notes";
 import { addPoint, eraseStrokes, finishPressures, inkBounds, isInkTool, joinPressures, mapStrokes, smoothInk, strokesNear } from "./ink";
 import { MIN_POINT_GAP } from "./signature-ink";
 
@@ -140,6 +142,8 @@ export class CanvasOverlay {
   onHoverCursor: ((offsetX: number, offsetY: number) => string) | null = null;
 
   private committed: Annotation[] = [];
+  /** The page's sticky notes: buttons over the page (see notes.ts). */
+  private notes: NoteLayer;
 
   // ── Before-modify callbacks ──────────────────────────────────────────────────
   private beforeModifyHandlers: (() => void)[] = [];
@@ -170,6 +174,23 @@ export class CanvasOverlay {
     // flip pointer-events:auto so the canvas can handle clicks/drags.
     container.addEventListener("mousemove", this.onContainerMouseMove);
     container.addEventListener("mousedown", this.onContainerMouseDown);
+
+    this.notes = new NoteLayer(container, {
+      box: (a) => {
+        const [x1, y1] = this.toCanvas(a.x, a.y + a.height);
+        const [x2, y2] = this.toCanvas(a.x + a.width, a.y);
+        return { left: Math.min(x1, x2), top: Math.min(y1, y2), size: Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) };
+      },
+      toPdf: (x, y) => this.toPdf(x, y),
+      pageWidth: () => parseFloat(this.canvas.style.width) || this.canvas.clientWidth,
+      beforeModify: () => this.emitBeforeModify(),
+      changed: (a) => this.emitMoved(a),
+      removed: (a) => {
+        const i = this.committed.indexOf(a);
+        if (i !== -1) this.committed.splice(i, 1);
+        this.emitRemoved(a);
+      },
+    });
 
     this.applyPointerEvents(this.activeTool);
   }
@@ -304,7 +325,7 @@ export class CanvasOverlay {
     // Annotation canvas only captures events when a draw tool is active.
     // "select" and "signature" keep pointer-events:none so the text layer
     // (below in z-index) receives events and text can be selected.
-    const isDrawTool = tool === "rect" || tool === "circle" || tool === "text" || isInkTool(tool);
+    const isDrawTool = tool === "rect" || tool === "circle" || tool === "text" || tool === "note" || isInkTool(tool);
     this.canvas.style.pointerEvents = isDrawTool ? "auto" : "none";
     // A finger draws with the Draw tool, instead of scrolling.
     this.canvas.style.touchAction = isInkTool(tool) ? "none" : "";
@@ -343,6 +364,7 @@ export class CanvasOverlay {
 
     this.committed = [...annotations];
     this.redrawCommitted();
+    this.renderNotes();
     // Always reset pointer-events to the correct state for the current tool.
     // Without this, if the canvas was left with pointer-events:auto (from a draw
     // mode or annotation hover) before loading a new PDF, form inputs below the
@@ -395,6 +417,8 @@ export class CanvasOverlay {
     const P = 5;
     for (let i = this.committed.length - 1; i >= 0; i--) {
       const ann = this.committed[i];
+      // A note is a button of its own, over the canvas (see notes.ts).
+      if (ann.kind === "note") continue;
       // A text edit belongs to the page's text (Edit text mode), not to the annotations.
       if (ann.kind === "textEdit") continue;
       if (ann.kind === "markup") {
@@ -564,6 +588,10 @@ export class CanvasOverlay {
 
   // ── Redraw ───────────────────────────────────────────────────────────────────
 
+  private renderNotes(): void {
+    this.notes.render(this.committed.filter((a): a is NoteAnnotation => a.kind === "note"));
+  }
+
   redrawCommitted(): void {
     const dpr = window.devicePixelRatio || 1;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -722,6 +750,13 @@ export class CanvasOverlay {
   private onMouseDown = (e: MouseEvent): void => {
     // The Draw tool goes by pointer events (see onPointerDown).
     if (this.activeTool === "signature" || isInkTool(this.activeTool)) return;
+
+    if (this.activeTool === "note") {
+      // Its icon's upper-left corner where the page was clicked.
+      e.preventDefault();
+      this.placeNote(e.offsetX, e.offsetY);
+      return;
+    }
 
     if (this.activeTool === "select") {
       // 1. Check resize handle on selected annotation first
@@ -1037,6 +1072,7 @@ export class CanvasOverlay {
    */
   destroy(): void {
     window.removeEventListener("keydown", this.onKeyDown);
+    this.notes.destroy();
     this.selected = null;
     this.committed = [];
     this.canvas.width = 0;
@@ -1254,6 +1290,20 @@ export class CanvasOverlay {
     this.selected = ann;
     this.redrawCommitted();
     this.emitTextSelected(ann);
+  }
+
+  /**
+   * Pins a new note on the page, its icon's upper-left corner at (left,
+   * top) on the canvas, open with the focus in its text box.
+   */
+  placeNote(left: number, top: number): NoteAnnotation {
+    const ann = noteAtScreen(this.currentPage, left, top, this.scale, (x, y) => this.toPdf(x, y));
+    this.committed.push(ann);
+    this.renderNotes();
+    this.emit(ann);
+    // Not dropped (a read-only document): its comment takes the focus.
+    if (this.committed.includes(ann)) this.notes.open(ann);
+    return ann;
   }
 
   /** Place a signature image centred on the given canvas coordinates. */

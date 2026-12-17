@@ -24,6 +24,7 @@ import { MENUS, type ToolbarEvent } from "./menus";
 import { RIDER_EN } from "./i18n-rider";
 import { MARKUP_EN } from "./i18n-markup";
 import { INK_EN } from "./i18n-ink";
+import { NOTES_EN } from "./i18n-notes";
 import { isMarkupTool } from "./text-markup";
 import { isInkTool } from "./ink";
 import {
@@ -31,7 +32,7 @@ import {
   ICON_RECT, ICON_CIRCLE, ICON_ALIGN_LEFT, ICON_ALIGN_CENTER, ICON_ALIGN_RIGHT,
   ICON_FIT_WIDTH, ICON_FIT_HEIGHT, ICON_ROTATE_CW,
   ICON_C_UNDO, ICON_C_REDO, ICON_C_SAVE, ICON_C_POINTER, ICON_C_EDIT_TEXT, ICON_C_BOLD, ICON_C_ITALIC,
-  ICON_C_UNDERLINE, ICON_C_HIGHLIGHT, ICON_C_MARK_UNDERLINE, ICON_C_STRIKEOUT, ICON_C_DRAW, ICON_C_ERASER, ICON_C_NIB, ICON_C_LAYER_UP, ICON_C_LAYER_DOWN, ICON_C_CHECK, ICON_C_STROKE_WIDTH, ICON_C_MORE,
+  ICON_C_UNDERLINE, ICON_C_HIGHLIGHT, ICON_C_MARK_UNDERLINE, ICON_C_STRIKEOUT, ICON_C_DRAW, ICON_C_ERASER, ICON_C_NIB, ICON_C_NOTE, ICON_C_LAYER_UP, ICON_C_LAYER_DOWN, ICON_C_CHECK, ICON_C_STROKE_WIDTH, ICON_C_MORE,
 } from "./icons";
 
 export type { ToolbarEvent } from "./menus";
@@ -819,8 +820,10 @@ export class Toolbar {
       ["highlight", ICON_C_HIGHLIGHT,      "Highlight",      "annHighlight",     "annHighlightHint"],
       // Freehand: pen and eraser (see buildInkStyleSection).
       ["ink",       ICON_C_DRAW,           "Draw",           "annDraw",          "annDrawHint"],
+      // Sticky notes: click on the page to pin a comment (see notes.ts).
+      ["note",      ICON_C_NOTE,           "Note",           "annNote",          "annNoteHint"],
     ];
-    const hints: Record<string, string> = { ...MARKUP_EN, ...INK_EN };
+    const hints: Record<string, string> = { ...MARKUP_EN, ...INK_EN, ...NOTES_EN };
     for (const [kind, icon, label, key, hint] of defs) {
       const b = this.textBtn("seg-btn", icon, label, key);
       if (hint) {
@@ -829,7 +832,12 @@ export class Toolbar {
       }
       b.dataset["tool"] = kind;
       b.setAttribute("aria-pressed", "false");
-      b.addEventListener("click", () => this.setActiveTool(kind));
+      b.addEventListener("click", (e) => {
+        this.setActiveTool(kind);
+        // From the keyboard (no pointer: detail 0), there is no spot to click
+        // on: the note goes in view, its text box focused (main.ts).
+        if (kind === "note" && e.detail === 0) this.emit({ type: "note-place" });
+      });
       this.toolBtns[kind] = b;
       tools.append(b);
     }
@@ -845,6 +853,8 @@ export class Toolbar {
     this.toolBtns["editText"] = editText;
     this.editGroup.append(editText);
     s.append(tools, this.editGroup, this.sep());
+    // The narrowest bar has no room left for one more tool (see fitBar).
+    this.collapse(s, this.toolBtns["note"]!, 9);
 
     // Colour: presets and a custom colour (text and shapes share it)
     this.colorGroup = this.group("ctx-group color-group");
@@ -1001,9 +1011,10 @@ export class Toolbar {
    * Annotate mode:
    *   1 layer buttons into "More"     5 font size, line width into "More"
    *   2 text alignment into "More"    6 colours into "More"
-   *   3 tools without labels          7 Done and Save without labels
-   *   4 bold, italic, underline,      8 Undo into "More", no separator,
-   *     markup styles                   tighter tools
+   *   3 tighter tools, then tools     7 Done and Save without labels
+   *     without labels                8 Undo into "More", no separator,
+   *   4 bold, italic, underline,        tighter tools
+   *     markup styles                 9 the Note tool into "More"
    * Read mode:
    *   1 rotate into "More"            5 zoom into "More"
    *   2 fit width, fit height         6 page navigation into "More"
@@ -1019,18 +1030,23 @@ export class Toolbar {
     const focused = document.activeElement;
     // Back to the wide layout
     for (const c of this.collapsible) if (c.home.parentNode) c.home.replaceWith(c.el);
-    bar.classList.remove("ctx-compact-tools", "ctx-compact-actions", "ctx-compact-max", "ctx-scroll");
+    bar.classList.remove("ctx-tight-tools", "ctx-compact-tools", "ctx-compact-actions", "ctx-compact-max", "ctx-scroll");
     for (const b of this.moreBtns.values()) b.hidden = true;
     this.moreBtn = this.moreBtns.get(section) ?? null;
 
     const annotate = this.isAnnotationMode;
-    const LAST = annotate ? 8 : 7;
+    const MAX = annotate ? 8 : 7;
+    const LAST = annotate ? 9 : 7;
     let step = 0;
     while (step < LAST && this.overflows(section)) {
       step++;
-      if (annotate && step === 3) bar.classList.add("ctx-compact-tools");
+      if (annotate && step === 3) {
+        // Labels kept while tighter tools are enough.
+        bar.classList.add("ctx-tight-tools");
+        if (this.overflows(section)) bar.classList.add("ctx-compact-tools");
+      }
       if (step === 7) bar.classList.add("ctx-compact-actions");
-      if (step === LAST) bar.classList.add("ctx-compact-max");
+      if (step === MAX) bar.classList.add("ctx-compact-max");
       const moving = this.collapsible.filter(c => c.section === section && c.step === step && c.el.offsetParent !== null);
       for (const c of moving) c.el.replaceWith(c.home);
       if (this.moreBtn) this.moreBtn.hidden = !this.collapsible.some(c => c.home.parentNode);

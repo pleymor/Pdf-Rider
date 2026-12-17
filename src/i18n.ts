@@ -12,12 +12,13 @@ import { MARKUP_EN, MARKUP_TRANSLATIONS, type MarkupStrings } from "./i18n-marku
 import { FORMATS_EN, FORMATS_TRANSLATIONS, type FormatStrings } from "./i18n-formats";
 import { REORDER_EN, REORDER_TRANSLATIONS, type ReorderStrings } from "./i18n-reorder";
 import { INK_EN, INK_TRANSLATIONS, type InkStrings } from "./i18n-ink";
+import { NOTES_EN, NOTES_TRANSLATIONS, type NoteStrings } from "./i18n-notes";
 import { TEXT_EDIT_EN, TEXT_EDIT_TRANSLATIONS, type TextEditStrings } from "./i18n-text-edit";
 import { INSERT_EN, INSERT_TRANSLATIONS, type InsertStrings } from "./i18n-insert";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-export interface Translations extends Partial<RiderStrings>, Partial<TabStrings>, Partial<OcrStrings>, Partial<CleanStrings>, Partial<AboutStrings>, Partial<RatingStrings>, Partial<PasswordStrings>, Partial<FormatStrings>, Partial<ReorderStrings>, Partial<RedactStrings>, Partial<MarkupStrings>, Partial<InkStrings>, Partial<TextEditStrings>, Partial<InsertStrings>, Partial<ConvertStrings>, Partial<CertSignStrings> {
+export interface Translations extends Partial<RiderStrings>, Partial<TabStrings>, Partial<OcrStrings>, Partial<CleanStrings>, Partial<AboutStrings>, Partial<RatingStrings>, Partial<PasswordStrings>, Partial<FormatStrings>, Partial<ReorderStrings>, Partial<RedactStrings>, Partial<MarkupStrings>, Partial<InkStrings>, Partial<NoteStrings>, Partial<TextEditStrings>, Partial<InsertStrings>, Partial<ConvertStrings>, Partial<CertSignStrings> {
   /** BCP-47 code of the language (set by getTranslations). */
   lang?: string;
   // Toolbar button labels
@@ -240,6 +241,7 @@ const EN: Translations = {
   ...REDACT_EN,
   ...MARKUP_EN,
   ...INK_EN,
+  ...NOTES_EN,
   ...TEXT_EDIT_EN,
   ...INSERT_EN,
   ...CONVERT_EN,
@@ -2586,7 +2588,7 @@ export function getTranslations(lang: string): Translations {
   if (!t || t === EN) return EN;
   // Fill optional keys that the chosen language hasn't translated with the
   // English originals so UI elements never come up blank.
-  return { ...EN, ...t, ...RIDER_TRANSLATIONS[lang], ...TABS_TRANSLATIONS[lang], ...OCR_TRANSLATIONS[lang], ...CLEAN_TRANSLATIONS[lang], ...ABOUT_TRANSLATIONS[lang], ...RATING_TRANSLATIONS[lang], ...PASSWORD_TRANSLATIONS[lang], ...FORMATS_TRANSLATIONS[lang], ...REORDER_TRANSLATIONS[lang], ...REDACT_TRANSLATIONS[lang], ...MARKUP_TRANSLATIONS[lang], ...INK_TRANSLATIONS[lang], ...TEXT_EDIT_TRANSLATIONS[lang], ...INSERT_TRANSLATIONS[lang], ...CONVERT_TRANSLATIONS[lang], ...CERTSIGN_TRANSLATIONS[lang], lang } as Translations;
+  return { ...EN, ...t, ...RIDER_TRANSLATIONS[lang], ...TABS_TRANSLATIONS[lang], ...OCR_TRANSLATIONS[lang], ...CLEAN_TRANSLATIONS[lang], ...ABOUT_TRANSLATIONS[lang], ...RATING_TRANSLATIONS[lang], ...PASSWORD_TRANSLATIONS[lang], ...FORMATS_TRANSLATIONS[lang], ...REORDER_TRANSLATIONS[lang], ...REDACT_TRANSLATIONS[lang], ...MARKUP_TRANSLATIONS[lang], ...INK_TRANSLATIONS[lang], ...NOTES_TRANSLATIONS[lang], ...TEXT_EDIT_TRANSLATIONS[lang], ...INSERT_TRANSLATIONS[lang], ...CONVERT_TRANSLATIONS[lang], ...CERTSIGN_TRANSLATIONS[lang], lang } as Translations;
 }
 
 /**

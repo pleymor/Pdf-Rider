@@ -47,6 +47,7 @@ import { runPrintSession, failureReport, fileName } from "./print-session";
 import { getTranslations, applyTranslationsToDOM, plural, fill } from "./i18n";
 import { isMarkupTool, markSelection } from "./text-markup";
 import { isInkTool } from "./ink";
+import { noteSpotInView, setNoteStrings } from "./notes";
 import { kindOf, pdfNameFor, formatErrorKey, needsPdf } from "./formats";
 import {
   defaultToolState,
@@ -803,6 +804,7 @@ function wirePageOverlay(pv: PdfPageView, tab: DocTab): void {
   slideshowModal.applyTranslations(t);
   slideshow.applyTranslations(t);
   sigModal.applyTranslations(t);
+  setNoteStrings(t);
   applyTranslationsToDOM(t);
   ocrBar.applyTranslations(t);
   sigBar.applyTranslations();
@@ -826,6 +828,7 @@ settingsModal.onChange(s => {
   slideshowModal.applyTranslations(t);
   slideshow.applyTranslations(t);
   sigModal.applyTranslations(t);
+  setNoteStrings(t);
   applyTranslationsToDOM(t);
   ocrBar.applyTranslations(t);
   sigBar.applyTranslations();
@@ -2564,6 +2567,17 @@ toolbar.on(async (e) => {
     case "page-goto":
       if (cur.viewer.isLoaded()) cur.viewer.goToPage(e.page);
       break;
+
+    case "note-place": {
+      // The Note tool from the keyboard: a note in view on the current page,
+      // its text box focused (then Shift+Tab to its icon, to move it).
+      if (!writable("annotate")) break;
+      const pv = cur.viewer.pageViews.find(p => p.pageNum === cur.viewer.currentPage);
+      const view = pv?.wrapper.closest(".viewer-scroll");
+      const spot = pv?.rendered && view ? noteSpotInView(pv.wrapper.getBoundingClientRect(), view.getBoundingClientRect()) : null;
+      if (pv && spot) pv.overlay.placeNote(...spot);
+      break;
+    }
 
     case "tool-change":
       toolState.tool = e.tool;

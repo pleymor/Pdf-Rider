@@ -5,9 +5,12 @@ use std::collections::HashMap;
 
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
 
+use std::collections::HashSet;
+
 use super::ink;
 use super::markup;
 use super::models::{Annotation, InkAnnotation, MarkupAnnotation};
+use super::note;
 use super::writer::{self, FormFieldValue};
 
 /// Font resource name for generated field text (unlikely to clash with the page's own).
@@ -20,8 +23,12 @@ const FIELD_FONT: &str = "PRFlatHelv";
 /// 2. form fields get the values the user typed, are drawn with them (text,
 ///    choices) or with their appearance (check boxes, radios, buttons), and
 ///    the form (AcroForm, widgets) is removed;
-/// 3. other annotations (notes, highlights, stamps... from other tools) are
-///    drawn from their appearance and removed; links stay, popups go.
+/// 3. other annotations (highlights, stamps... from other tools) are drawn
+///    from their appearance and removed; links stay.
+///
+/// Notes (sticky notes, /Text) stay notes, PDF Rider's and other readers',
+/// as they are now: a comment is not part of the page (drawn in, it would
+/// cover the page and lose its text). Their popups stay with them.
 pub fn flatten_document(
     doc: &mut Document,
     annotations: &[Annotation],
@@ -48,6 +55,8 @@ pub fn flatten_document(
             s.set_plain_content(vec![]);
         }
     }
+
+    let kept = sync_foreign_notes(doc, annotations, &markup_ids)?;
 
     writer::write_form_fields(doc, form_fields)?;
     let acro = acroform(doc);
@@ -80,6 +89,15 @@ pub fn flatten_document(
                 .filter_map(|a| if let Annotation::Ink(d) = a { Some(d) } else { None })
                 .collect();
             ink::burn_ink(doc, page_id, &drawings)?;
+            // PDF Rider's notes, as standard notes.
+            for a in anns {
+                if let Annotation::Note(n) = a {
+                    if note::is_pdf_annotation(a, &kept) {
+                        inline_annots(doc, page_id)?;
+                        note::add_note_annotation(doc, page_id, n)?;
+                    }
+                }
+            }
         }
 
         let mut ops = String::new();
@@ -105,7 +123,10 @@ pub fn flatten_document(
                 _ => continue,
             };
             let subtype = name_of(dict.get(b"Subtype").ok()).unwrap_or_default();
-            if subtype == "Link" {
+            // Links work, notes are read, as before; a note's popup goes with it.
+            let note_popup = subtype == "Popup" && matches!(dict.get(b"Parent"), Ok(Object::Reference(p))
+                if doc.get_dictionary(*p).ok().and_then(|d| name_of(d.get(b"Subtype").ok())).as_deref() == Some("Text"));
+            if subtype == "Link" || subtype == "Text" || note_popup {
                 keep.push(entry.clone());
                 continue;
             }
@@ -145,8 +166,43 @@ pub fn flatten_document(
     Ok(())
 }
 
+/// Other readers' notes as `annotations` has them now: changed in place,
+/// taken off the page when deleted (with their popup), put back on their page
+/// when the document is the display copy, which hides them. `markup_ids`:
+/// PDF Rider's own standard annotations. Returns the notes kept in place.
+pub fn sync_foreign_notes(doc: &mut Document, annotations: &[Annotation], markup_ids: &HashSet<ObjectId>) -> Result<HashSet<ObjectId>, String> {
+    let kept = note::kept_foreign_notes(doc, annotations, markup_ids);
+    let changed: Vec<(ObjectId, super::models::NoteAnnotation)> = kept
+        .iter()
+        .filter(|(id, n)| note::read_note(doc, **id, n.page).as_ref() != Some(*n))
+        .map(|(id, n)| (*id, (*n).clone()))
+        .collect();
+    for (id, n) in changed {
+        note::update_note(doc, id, &n)?;
+    }
+    let pages = doc.get_pages();
+    let gone: Vec<(ObjectId, HashSet<ObjectId>)> = pages
+        .values()
+        .map(|&page_id| (page_id, note::foreign_notes_gone(doc, page_id, markup_ids, &kept)))
+        .filter(|(_, ids)| !ids.is_empty())
+        .collect();
+    let put_back = note::notes_off_their_page(doc, &pages, &kept);
+    let kept: HashSet<ObjectId> = kept.into_keys().collect();
+    for (page_id, ids) in gone {
+        inline_annots(doc, page_id)?;
+        markup::remove_annotations(doc, page_id, &ids)?;
+    }
+    for (page_id, ids) in put_back {
+        inline_annots(doc, page_id)?;
+        for id in ids {
+            markup::append_annot(doc, page_id, id)?;
+        }
+    }
+    Ok(kept)
+}
+
 /// Makes the page's /Annots an inline array, when it is a reference.
-fn inline_annots(doc: &mut Document, page_id: ObjectId) -> Result<(), String> {
+pub(crate) fn inline_annots(doc: &mut Document, page_id: ObjectId) -> Result<(), String> {
     let arr = match doc.get_object(page_id).and_then(Object::as_dict).map_err(|e| e.to_string())?.get(b"Annots") {
         Ok(Object::Reference(r)) => doc.get_object(*r).and_then(Object::as_array).cloned().unwrap_or_default(),
         _ => return Ok(()),

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Notes harness</title>
+  <link rel="stylesheet" href="/src/styles/app.css" />
+  <style>
+    html, body { margin: 0; height: 100%; }
+    .viewer-area { position: fixed; inset: 0; display: flex; }
+  </style>
+</head>
+<body>
+  <div class="viewer-area"><div id="viewer-scroll" tabindex="0"></div></div>
+  <script type="module" src="/e2e/notes-harness.ts"></script>
+</body>
+</html>

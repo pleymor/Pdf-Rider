@@ -139,6 +139,33 @@ export interface InkAnnotation extends BaseAnnotation {
 }
 
 /**
+ * A sticky note: a comment pinned to a spot on the page, shown as a small
+ * icon that opens to show it. Saved as a standard PDF /Text annotation, so
+ * other readers show it; not printed.
+ */
+export interface NoteAnnotation extends BaseAnnotation {
+  kind: "note";
+  /** x, y, width, height: the icon's box (its /Rect), in PDF user space. */
+  width: number;
+  height: number;
+  color: RgbColor;
+  /** The comment. */
+  contents: string;
+  /** Shown open on the page (PDF /Open). */
+  open: boolean;
+  /** Who wrote it (PDF /T): read from other readers' notes, never written for one's own. */
+  author?: string;
+  /** When it last changed (PDF /M), as an ISO 8601 date. */
+  modified?: string;
+  /**
+   * A note another reader made: its object in the file, [number,
+   * generation]. It is changed in place on save (its author, date and
+   * replies stay), and taken off the page when deleted here.
+   */
+  ref?: [number, number];
+}
+
+/**
  * An edit of the text already on the page (#66), not saved yet: one run of
  * the page's content (see src-tauri/src/pdf/text_edit.rs) and its new text.
  * Until saved, the old line is covered and the new text drawn over it; on
@@ -177,6 +204,7 @@ export type Annotation =
   | SignatureAnnotation
   | MarkupAnnotation
   | InkAnnotation
+  | NoteAnnotation
   | TextEditAnnotation;
 
 // ── Form fields ───────────────────────────────────────────────────────────────
@@ -196,7 +224,7 @@ export type InkTool = "ink" | "eraser";
 /** The Draw tool's pen tip: round, or the signature's calligraphy nib. */
 export type InkNib = "round" | "calligraphy";
 
-export type ToolKind = "select" | "rect" | "circle" | "text" | "signature" | MarkupStyle | InkTool | "editText";
+export type ToolKind = "select" | "rect" | "circle" | "text" | "signature" | "note" | MarkupStyle | InkTool | "editText";
 
 export interface ActiveToolState {
   tool: ToolKind;

@@ -66,6 +66,8 @@ export function loadSignatureImage(imageData: string): Promise<HTMLImageElement>
  * given (see loadSignatureImage).
  */
 export function drawAnnotation(ctx: CanvasRenderingContext2D, ann: Annotation, geo: AnnotationGeometry, image?: CanvasImageSource): void {
+  // A note is an icon over the page (see notes.ts), not drawn: nor printed.
+  if (ann.kind === "note") return;
   const { scale, lineScale } = geo;
   // How far the page has turned since the annotation was placed upright.
   const rotRad = (relativeRotation(ann, geo.rotation) * Math.PI) / 180;

@@ -6,10 +6,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::pdf::protect::{with_lock, with_lock_dir, Lock};
 use crate::pdf::{
-    ink,
+    ink, note,
     load::{load_document, load_incremental},
     markup,
-    models::Annotation,
+    models::{Annotation, NoteAnnotation},
     text_edit::{self, PageText, TextEdit},
     writer,
     writer::FormFieldValue,
@@ -77,7 +77,8 @@ pub fn save_edited_pdf_plain(
         let prev_meta_empty = load_document(&input_path)
             .map(|d| {
                 let m = writer::load_meta(&d);
-                m.annotations.is_empty() && m.stream_ids.is_empty() && m.annot_ids.is_empty()
+                // Other readers' notes, all deleted here: taken off below.
+                m.annotations.is_empty() && m.stream_ids.is_empty() && m.annot_ids.is_empty() && !has_notes(&d)
             })
             .unwrap_or(true);
         if prev_meta_empty {
@@ -185,9 +186,48 @@ pub fn save_edited_pdf_plain(
             }
         }
     }
+    // Other readers' notes: kept as they are, changed in place (their
+    // author, dates and replies stay), or taken off with their popup when
+    // deleted in PDF Rider.
+    let kept = note::kept_foreign_notes(inc.get_prev_documents(), &annotations, &old_markup);
+    let (gone, changed, put_back) = {
+        let prev = inc.get_prev_documents();
+        let gone: Vec<(ObjectId, HashSet<ObjectId>)> = pages
+            .values()
+            .map(|&page_id| (page_id, note::foreign_notes_gone(prev, page_id, &old_markup, &kept)))
+            .filter(|(_, ids)| !ids.is_empty())
+            .collect();
+        let changed: Vec<(ObjectId, Option<ObjectId>, NoteAnnotation)> = kept
+            .iter()
+            .filter(|(id, n)| note::read_note(prev, **id, n.page).as_ref() != Some(*n))
+            .map(|(id, n)| (*id, note::popup_of(prev, *id), (*n).clone()))
+            .collect();
+        (gone, changed, note::notes_off_their_page(prev, &pages, &kept))
+    };
+    for (page_id, ids) in gone {
+        inc.opt_clone_object_to_new_document(page_id).map_err(|e| e.to_string())?;
+        inline_page_annots(&mut inc, page_id)?;
+        markup::remove_annotations(&mut inc.new_document, page_id, &ids)?;
+    }
+    for (id, popup, n) in changed {
+        inc.opt_clone_object_to_new_document(id).map_err(|e| e.to_string())?;
+        if let Some(p) = popup {
+            inc.opt_clone_object_to_new_document(p).map_err(|e| e.to_string())?;
+        }
+        note::update_note(&mut inc.new_document, id, &n)?;
+    }
+    for (page_id, ids) in put_back {
+        inc.opt_clone_object_to_new_document(page_id).map_err(|e| e.to_string())?;
+        inline_page_annots(&mut inc, page_id)?;
+        for id in ids {
+            markup::append_annot(&mut inc.new_document, page_id, id)?;
+        }
+    }
+    let kept: HashSet<ObjectId> = kept.into_keys().collect();
+
     let mut annot_ids = Vec::new();
     for ann in &annotations {
-        if !matches!(ann, Annotation::Markup(_) | Annotation::Ink(_)) {
+        if !note::is_pdf_annotation(ann, &kept) {
             continue;
         }
         let page_id = pages
@@ -199,12 +239,14 @@ pub fn save_edited_pdf_plain(
         let id = match ann {
             Annotation::Markup(m) => markup::add_markup_annotation(&mut inc.new_document, page_id, m)?,
             Annotation::Ink(d) => ink::add_ink_annotation(&mut inc.new_document, page_id, d)?,
+            Annotation::Note(n) => note::add_note_annotation(&mut inc.new_document, page_id, n)?,
             _ => unreachable!(),
         };
         annot_ids.push([id.0, id.1 as u32]);
     }
 
-    meta.annotations = annotations;
+    // PDF Rider's own: other readers' notes are read from the file again.
+    meta.annotations = own_annotations(annotations, &kept);
     meta.stream_ids = new_stream_ids;
     meta.annot_ids = annot_ids;
 
@@ -495,6 +537,30 @@ fn clone_acroform_tree(inc: &mut IncrementalDocument, cat_id: ObjectId) -> lopdf
     Ok(())
 }
 
+/// Whether any page holds a note (/Text annotation).
+fn has_notes(doc: &Document) -> bool {
+    doc.get_pages().values().any(|&p| !note::foreign_note_ids(doc, p, &HashSet::new()).is_empty())
+}
+
+/// The annotations PDF Rider keeps in `CCAnnot`: all but other readers'
+/// notes kept in place (a note whose object is gone becomes PDF Rider's).
+fn own_annotations(annotations: Vec<Annotation>, kept: &HashSet<ObjectId>) -> Vec<Annotation> {
+    annotations
+        .into_iter()
+        .filter_map(|a| match a {
+            Annotation::Note(mut n) if n.source.is_some() => {
+                let [num, gen] = n.source.unwrap_or_default();
+                if kept.contains(&(num, gen as u16)) {
+                    return None;
+                }
+                n.source = None;
+                Some(Annotation::Note(n))
+            }
+            a => Some(a),
+        })
+        .collect()
+}
+
 /// Creates a copy of the PDF with annotation content streams emptied and
 /// PDF Rider's text markup and ink annotations taken off the pages (the CCAnnot
 /// metadata is preserved). Returns true if any streams were cleared.
@@ -508,7 +574,7 @@ pub fn strip_annotation_streams(
     let meta_empty = load_document(&input_path)
         .map(|d| {
             let m = writer::load_meta(&d);
-            m.stream_ids.is_empty() && m.annot_ids.is_empty()
+            m.stream_ids.is_empty() && m.annot_ids.is_empty() && !has_notes(&d)
         })
         .unwrap_or(true);
     if meta_empty {
@@ -529,28 +595,37 @@ pub fn strip_annotation_streams(
         }
     }
     // Text markup and drawings: drawn by the overlay too (other readers'
-    // stay for pdf.js).
+    // stay for pdf.js). Notes, everyone's: the overlay shows them.
     let ids = meta.markup_ids();
-    if !ids.is_empty() {
-        let pages: Vec<ObjectId> = inc.get_prev_documents().get_pages().values().copied().collect();
-        for page_id in pages {
-            if markup::page_holds_any(inc.get_prev_documents(), page_id, &ids) {
-                inc.opt_clone_object_to_new_document(page_id).map_err(|e| e.to_string())?;
-                inline_page_annots(&mut inc, page_id)?;
-                markup::remove_annotations(&mut inc.new_document, page_id, &ids)?;
-            }
+    let pages: Vec<ObjectId> = inc.get_prev_documents().get_pages().values().copied().collect();
+    for page_id in pages {
+        let prev = inc.get_prev_documents();
+        let mut drop = note::notes_and_popups(prev, page_id);
+        if markup::page_holds_any(prev, page_id, &ids) {
+            drop.extend(ids.iter().copied());
         }
+        if drop.is_empty() {
+            continue;
+        }
+        inc.opt_clone_object_to_new_document(page_id).map_err(|e| e.to_string())?;
+        inline_page_annots(&mut inc, page_id)?;
+        markup::remove_annotations(&mut inc.new_document, page_id, &drop)?;
     }
     inc.save(&output_path).map_err(|e| e.to_string())?;
     Ok(true)
 }
 
-/// Reads editable annotations from the PDF's `CCAnnot` catalog entry.
-/// Returns an empty array if the file has no stored annotations.
+/// Reads editable annotations from the PDF's `CCAnnot` catalog entry, and
+/// the notes other readers made (with their object id: see `pdf::note`).
+/// Returns an empty array if the file has none.
 #[tauri::command]
 pub fn read_annotations(file_path: String) -> Result<Vec<Annotation>, String> {
     let doc = load_document(&file_path).map_err(|e| e.to_string())?;
-    Ok(writer::load_meta(&doc).annotations)
+    let meta = writer::load_meta(&doc);
+    let own = meta.markup_ids();
+    let mut anns = meta.annotations;
+    anns.extend(note::read_foreign_notes(&doc, &own).into_iter().map(Annotation::Note));
+    Ok(anns)
 }
 
 /// Applies per-page rotation and deletion to a PDF, and a new page order when
@@ -1157,6 +1232,224 @@ h2 { font-size: 18px; }</style>
         let src = dir.join("markup-source.pdf").to_string_lossy().into_owned();
         let saved = dir.join("markup-saved.pdf").to_string_lossy().into_owned();
         let flat = dir.join("markup-flat.pdf").to_string_lossy().into_owned();
+        save_annotated_pdf_plain(src, saved.clone(), anns.clone(), 0, vec![]).unwrap();
+        flatten_pdf_plain(saved, flat, anns, 0, vec![]).unwrap();
+    }
+
+    fn note_on(page: u32, contents: &str) -> Annotation {
+        use crate::pdf::models::{NoteAnnotation, RgbColor};
+        Annotation::Note(NoteAnnotation {
+            page, x: 100.0, y: 680.0, width: 20.0, height: 20.0,
+            color: RgbColor { r: 242, g: 194, b: 0 }, contents: contents.into(), open: false, source: None, author: None, modified: None,
+        })
+    }
+
+    /// A two-page file whose first page holds a highlight and a note (with
+    /// its author and popup) made by another reader. Returns the note's and
+    /// the popup's ids too.
+    fn with_foreign_note(tag: &str) -> (std::path::PathBuf, ObjectId, ObjectId) {
+        let input = with_foreign_highlight(tag);
+        let mut doc = Document::load(&input).unwrap();
+        let page_id = *doc.get_pages().get(&1).unwrap();
+        let popup = doc.new_object_id();
+        let note = doc.add_object(dictionary! {
+            "Type" => "Annot", "Subtype" => "Text",
+            "Rect" => vec![300.into(), 500.into(), 324.into(), 524.into()],
+            "Contents" => Object::String(b"Please check".to_vec(), lopdf::StringFormat::Literal),
+            "T" => Object::String(b"Ana".to_vec(), lopdf::StringFormat::Literal),
+            "F" => 28,
+            "Popup" => popup,
+        });
+        doc.objects.insert(popup, Object::Dictionary(dictionary! {
+            "Type" => "Annot", "Subtype" => "Popup", "Parent" => note,
+            "Rect" => vec![324.into(), 400.into(), 500.into(), 524.into()],
+        }));
+        let page = doc.get_object_mut(page_id).unwrap().as_dict_mut().unwrap();
+        let mut annots = page.get(b"Annots").unwrap().as_array().unwrap().clone();
+        annots.extend([Object::Reference(note), Object::Reference(popup)]);
+        page.set("Annots", annots);
+        doc.save(&input).unwrap();
+        (input, note, popup)
+    }
+
+    fn annot_dict(path: &std::path::Path, id: ObjectId) -> lopdf::Dictionary {
+        Document::load(path).unwrap().get_dictionary(id).unwrap().clone()
+    }
+
+    fn page_annot_ids(path: &std::path::Path, n: u32) -> Vec<ObjectId> {
+        let doc = Document::load(path).unwrap();
+        let page = doc.get_dictionary(*doc.get_pages().get(&n).unwrap()).unwrap();
+        let Ok(annots) = page.get(b"Annots") else { return vec![] };
+        annots.as_array().unwrap().iter().map(|o| o.as_reference().unwrap()).collect()
+    }
+
+    #[test]
+    fn a_note_is_saved_as_a_standard_text_annotation_and_reopens_editable() {
+        let input = with_foreign_highlight("note-save");
+        let (out, out_s) = tmp("note-save-out");
+        save_annotated_pdf_plain(input.to_string_lossy().into_owned(), out_s.clone(), vec![note_on(1, "Check this figure")], 0, vec![]).unwrap();
+
+        assert_eq!(annot_subtypes(&out, 1), ["Highlight", "Text"], "another reader's highlight, then our note");
+        assert_eq!(writer::load_meta(&Document::load(&out).unwrap()).annot_ids.len(), 1);
+        let back = read_annotations(out_s).unwrap();
+        assert!(matches!(&back[..], [Annotation::Note(n)] if n.contents == "Check this figure" && n.source.is_none()),
+            "editable again on reopening, once: {back:?}");
+        for p in [input, out] { let _ = std::fs::remove_file(p); }
+    }
+
+    #[test]
+    fn saving_again_replaces_notes_and_keeps_other_readers_annotations() {
+        let input = with_foreign_highlight("note-resave");
+        let (first, first_s) = tmp("note-resave-1");
+        let (second, second_s) = tmp("note-resave-2");
+        let (third, third_s) = tmp("note-resave-3");
+        save_annotated_pdf_plain(input.to_string_lossy().into_owned(), first_s.clone(), vec![note_on(1, "one")], 0, vec![]).unwrap();
+        save_annotated_pdf_plain(first_s, second_s.clone(), vec![note_on(1, "two")], 0, vec![]).unwrap();
+        assert_eq!(annot_subtypes(&second, 1), ["Highlight", "Text"], "replaced, not added");
+        save_annotated_pdf_plain(second_s, third_s, vec![], 0, vec![]).unwrap();
+        assert_eq!(annot_subtypes(&third, 1), ["Highlight"], "only the other reader's highlight stays");
+        for p in [input, first, second, third] { let _ = std::fs::remove_file(p); }
+    }
+
+    #[test]
+    fn other_readers_notes_are_shown_and_kept_as_they_are() {
+        let (input, note, popup) = with_foreign_note("note-foreign-keep");
+        let input_s = input.to_string_lossy().into_owned();
+        let shown = read_annotations(input_s.clone()).unwrap();
+        assert!(matches!(&shown[..], [Annotation::Note(n)] if n.contents == "Please check" && n.source == Some([note.0, note.1 as u32])),
+            "shown, editable: {shown:?}");
+
+        // Saved with a drawing added: the note is the same object, untouched.
+        let (out, out_s) = tmp("note-foreign-keep-out");
+        let mut anns = shown.clone();
+        anns.push(drawing_on(1, 10));
+        save_annotated_pdf_plain(input_s, out_s.clone(), anns, 0, vec![]).unwrap();
+        let ids = page_annot_ids(&out, 1);
+        assert!(ids.contains(&note) && ids.contains(&popup), "kept on its page: {ids:?}");
+        let d = annot_dict(&out, note);
+        assert_eq!(d.get(b"Contents").unwrap().as_str().unwrap(), b"Please check");
+        assert_eq!(d.get(b"T").unwrap().as_str().unwrap(), b"Ana");
+        let meta = writer::load_meta(&Document::load(&out).unwrap());
+        assert!(meta.annotations.iter().all(|a| !matches!(a, Annotation::Note(_))), "not copied into PDF Rider's own: {:?}", meta.annotations);
+        let back = read_annotations(out_s).unwrap();
+        assert_eq!(back.iter().filter(|a| matches!(a, Annotation::Note(_))).count(), 1, "shown once on reopening: {back:?}");
+        for p in [input, out] { let _ = std::fs::remove_file(p); }
+    }
+
+    #[test]
+    fn editing_another_readers_note_changes_it_in_place() {
+        let (input, note, _) = with_foreign_note("note-foreign-edit");
+        let input_s = input.to_string_lossy().into_owned();
+        let mut anns = read_annotations(input_s.clone()).unwrap();
+        let Annotation::Note(n) = &mut anns[0] else { panic!("a note") };
+        n.contents = "Checked — OK".into();
+        n.x = 50.0;
+        let (out, out_s) = tmp("note-foreign-edit-out");
+        save_annotated_pdf_plain(input_s, out_s.clone(), anns, 0, vec![]).unwrap();
+
+        assert_eq!(annot_subtypes(&out, 1), ["Highlight", "Text", "Popup"], "the same annotations, none added");
+        let d = annot_dict(&out, note);
+        assert_eq!(crate::pdf::writer::pdf_text_to_string(d.get(b"Contents").unwrap().as_str().unwrap()).unwrap(), "Checked — OK");
+        assert_eq!(d.get(b"T").unwrap().as_str().unwrap(), b"Ana", "its author stays");
+        let back = read_annotations(out_s).unwrap();
+        assert!(matches!(&back[..], [Annotation::Note(n)] if n.contents == "Checked — OK" && n.x == 50.0 && n.source == Some([note.0, note.1 as u32])),
+            "{back:?}");
+        for p in [input, out] { let _ = std::fs::remove_file(p); }
+    }
+
+    #[test]
+    fn deleting_another_readers_note_takes_it_off_with_its_popup() {
+        let (input, _, _) = with_foreign_note("note-foreign-delete");
+        let (out, out_s) = tmp("note-foreign-delete-out");
+        // Nothing left: not a plain copy of the file.
+        save_annotated_pdf_plain(input.to_string_lossy().into_owned(), out_s.clone(), vec![], 0, vec![]).unwrap();
+        assert_eq!(annot_subtypes(&out, 1), ["Highlight"]);
+        assert!(read_annotations(out_s).unwrap().is_empty());
+        for p in [input, out] { let _ = std::fs::remove_file(p); }
+    }
+
+    #[test]
+    fn the_display_copy_hides_every_note() {
+        let (input, _, _) = with_foreign_note("note-display");
+        let (saved, saved_s) = tmp("note-display-saved");
+        let (display, display_s) = tmp("note-display-copy");
+        let (display2, display2_s) = tmp("note-display-copy-2");
+        // Another reader's note alone: PDF Rider shows it over the page, not pdf.js.
+        assert!(strip_annotation_streams(input.to_string_lossy().into_owned(), display2_s).unwrap());
+        assert_eq!(annot_subtypes(&display2, 1), ["Highlight"]);
+        let mut anns = read_annotations(input.to_string_lossy().into_owned()).unwrap();
+        anns.push(note_on(1, "ours"));
+        save_annotated_pdf_plain(input.to_string_lossy().into_owned(), saved_s.clone(), anns, 0, vec![]).unwrap();
+        assert!(strip_annotation_streams(saved_s, display_s).unwrap());
+        assert_eq!(annot_subtypes(&display, 1), ["Highlight"], "the overlay shows the notes; the highlight is pdf.js's");
+        for p in [input, saved, display, display2] { let _ = std::fs::remove_file(p); }
+    }
+
+    /// The app saves and flattens from the display copy, where the notes are
+    /// off the pages (PDF Rider shows them): other readers' go back on.
+    #[test]
+    fn saving_from_the_display_copy_keeps_other_readers_notes() {
+        let (input, note, popup) = with_foreign_note("note-from-display");
+        let (display, display_s) = tmp("note-from-display-copy");
+        let (out, out_s) = tmp("note-from-display-out");
+        let (flat, flat_s) = tmp("note-from-display-flat");
+        assert!(strip_annotation_streams(input.to_string_lossy().into_owned(), display_s.clone()).unwrap());
+        let anns = read_annotations(input.to_string_lossy().into_owned()).unwrap();
+
+        save_annotated_pdf_plain(display_s.clone(), out_s.clone(), anns.clone(), 0, vec![]).unwrap();
+        assert_eq!(annot_subtypes(&out, 1), ["Highlight", "Text", "Popup"]);
+        let ids = page_annot_ids(&out, 1);
+        assert!(ids.contains(&note) && ids.contains(&popup), "the same note, with its popup: {ids:?}");
+        let back = read_annotations(out_s).unwrap();
+        assert!(matches!(&back[..], [Annotation::Note(n)] if n.contents == "Please check"), "{back:?}");
+
+        flatten_pdf_plain(display_s, flat_s, anns, 0, vec![]).unwrap();
+        assert_eq!(annot_subtypes(&flat, 1), ["Text", "Popup"], "a note stays a note when flattened");
+        for p in [input, display, out, flat] { let _ = std::fs::remove_file(p); }
+    }
+
+    #[test]
+    fn flattening_keeps_notes_as_notes() {
+        let (input, note, _) = with_foreign_note("note-flatten");
+        let input_s = input.to_string_lossy().into_owned();
+        let (saved, saved_s) = tmp("note-flatten-saved");
+        let (flat, flat_s) = tmp("note-flatten-out");
+        let mut anns = read_annotations(input_s.clone()).unwrap();
+        anns.push(note_on(1, "ours"));
+        save_annotated_pdf_plain(input_s, saved_s.clone(), anns.clone(), 0, vec![]).unwrap();
+        // Since the save, the other reader's note was edited.
+        let Annotation::Note(n) = &mut anns[0] else { panic!("a note") };
+        n.contents = "Checked".into();
+        flatten_pdf_plain(saved_s, flat_s, anns, 0, vec![]).unwrap();
+
+        let d = Document::load(&flat).unwrap();
+        assert!(!d.catalog().unwrap().has(b"CCAnnot"), "nothing left to edit in PDF Rider");
+        let subtypes = annot_subtypes(&flat, 1);
+        assert_eq!(subtypes.iter().filter(|s| *s == "Text").count(), 2, "both notes stay notes: {subtypes:?}");
+        assert!(!subtypes.contains(&"Highlight".to_string()), "the rest is flattened: {subtypes:?}");
+        let texts: Vec<String> = page_annot_ids(&flat, 1).into_iter()
+            .map(|id| d.get_dictionary(id).unwrap().clone())
+            .filter(|a| a.get(b"Subtype").unwrap().as_name().unwrap() == b"Text")
+            .map(|a| crate::pdf::writer::pdf_text_to_string(a.get(b"Contents").unwrap().as_str().unwrap()).unwrap())
+            .collect();
+        assert_eq!(texts, ["Checked", "ours"], "as they are now");
+        let _ = note;
+        for p in [input, saved, flat] { let _ = std::fs::remove_file(p); }
+    }
+
+    /// e2e/notes.sh: saves and flattens the document noted on screen
+    /// (NOTES_DIR: notes-source.pdf, notes.json) with the writer the app
+    /// uses, for the browser to check. Ignored: it only runs when asked for.
+    #[test]
+    #[ignore]
+    fn write_notes_fixtures() {
+        let Ok(dir) = std::env::var("NOTES_DIR") else { return };
+        let dir = std::path::PathBuf::from(dir);
+        let anns: Vec<Annotation> = serde_json::from_str(&std::fs::read_to_string(dir.join("notes.json")).unwrap()).unwrap();
+        assert!(anns.iter().all(|a| matches!(a, Annotation::Note(_))) && !anns.is_empty());
+        let src = dir.join("notes-source.pdf").to_string_lossy().into_owned();
+        let saved = dir.join("notes-saved.pdf").to_string_lossy().into_owned();
+        let flat = dir.join("notes-flat.pdf").to_string_lossy().into_owned();
         save_annotated_pdf_plain(src, saved.clone(), anns.clone(), 0, vec![]).unwrap();
         flatten_pdf_plain(saved, flat, anns, 0, vec![]).unwrap();
     }

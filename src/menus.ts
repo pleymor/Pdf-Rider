@@ -35,6 +35,8 @@ export type ToolbarEvent =
   | { type: "page-next" }
   | { type: "page-goto"; page: number }
   | { type: "tool-change"; tool: ToolKind }
+  /** The Note tool, pressed from the keyboard: a note in view on the current page. */
+  | { type: "note-place" }
   | { type: "style-change"; style: ActiveToolState }
   | { type: "layer-change"; dir: "front" | "back" }
   | { type: "annotate-done" }
