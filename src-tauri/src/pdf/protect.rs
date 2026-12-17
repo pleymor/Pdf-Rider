@@ -535,6 +535,36 @@ mod tests {
     }
 
     #[test]
+    fn a_note_saved_into_a_protected_file_keeps_its_protection() {
+        use crate::pdf::models::{Annotation, NoteAnnotation, RgbColor};
+        let dir = TempDir::new("note");
+        let (name, user) = ("user-aes-256", "rider-aes256 é");
+        let plain = dir.path("plain.pdf");
+        unlock(&fixture(name), user, &plain).unwrap();
+        let out = dir.path("saved.pdf");
+        let lock = Lock { source: fixture(name).to_string_lossy().into_owned(), password: user.into() };
+        let ann = Annotation::Note(NoteAnnotation {
+            page: 1, x: 72.0, y: 700.0, width: 20.0, height: 20.0,
+            color: RgbColor { r: 242, g: 194, b: 0 }, contents: "Vérifier — 確認".into(), open: false, source: None,
+        });
+        with_lock(&out, Some(&lock), |dest| {
+            crate::commands::pdf::save_annotated_pdf_plain(
+                plain.to_string_lossy().into_owned(), dest.to_string_lossy().into_owned(), vec![ann], 0, vec![])
+        }).unwrap();
+
+        assert!(needs_password(&out), "still needs its password");
+        let doc = Document::load_with_password(&out, user).unwrap();
+        let page = doc.get_dictionary(*doc.get_pages().get(&1).unwrap()).unwrap();
+        let annot = page.get(b"Annots").unwrap().as_array().unwrap()[0].as_reference().unwrap();
+        let d = doc.get_dictionary(annot).unwrap();
+        assert_eq!(d.get(b"Subtype").unwrap().as_name().unwrap(), b"Text");
+        let contents = crate::pdf::writer::pdf_text_to_string(d.get(b"Contents").unwrap().as_str().unwrap());
+        assert_eq!(contents.as_deref(), Some("Vérifier — 確認"), "its comment reads back decrypted");
+        let meta = crate::pdf::writer::load_meta(&doc);
+        assert!(matches!(&meta.annotations[..], [Annotation::Note(_)]), "editable again with the password");
+    }
+
+    #[test]
     fn saving_over_the_protected_file_itself_works() {
         let dir = TempDir::new("over");
         let file = dir.path("doc.pdf");

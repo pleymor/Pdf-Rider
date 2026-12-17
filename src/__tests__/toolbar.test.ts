@@ -279,6 +279,23 @@ describe("context bar", () => {
     expect($(".color-group").style.display).toBe("none");
   });
 
+  it("offers a Note tool, explained in its tooltip", () => {
+    bar.setAnnotationMode(true);
+    const tool = button("Note");
+    expect(tool.title).toMatch(/comment/i);
+    // With the mouse: the tool, to click on the page with.
+    tool.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(tool.getAttribute("aria-pressed")).toBe("true");
+    expect(events.at(-1)).toEqual({ type: "tool-change", tool: "note" });
+  });
+
+  it("pins a note on the page right away when the Note tool is pressed from the keyboard", () => {
+    bar.setAnnotationMode(true);
+    // Enter or Space on a button: a click without a pointer (detail 0).
+    button("Note").click();
+    expect(events.slice(-2)).toEqual([{ type: "tool-change", tool: "note" }, { type: "note-place" }]);
+  });
+
   it("sets the pen's width apart from the line width of shapes", () => {
     bar.setAnnotationMode(true);
     bar.showInkStyles({ color: { r: 0, g: 0, b: 0 }, inkWidth: 2 }, "ink");

@@ -59,6 +59,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 - Text annotations (bold, italic, underline, size, colour, alignment), rectangles and circles, still editable when the file is reopened
 - Highlight, underline or strike through the page's own text, across several lines; saved as standard PDF annotations, so other PDF readers show them too
 - Draw freehand on a page with the mouse, a pen (its pressure sets the line's thickness) or a finger, and erase stroke by stroke; saved as standard PDF ink annotations, so other PDF readers show them too
+- Sticky-note comments: pin a comment to a spot on the page, shown as a small icon that opens on a click; saved as standard PDF notes, so other PDF readers show them too, and not printed; notes made in other readers are shown and kept
 - Signature drawn with a calligraphy pen on a large pad, or from an image; drawn signatures are placed as vectors, sharp at any size, and can be kept for next time
 - Flatten annotations: a copy where annotations and filled fields can no longer be edited
 - Fill forms: text fields, checkboxes, radio buttons; values are saved in the PDF

@@ -59,6 +59,7 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 - Annotations texte (gras, italique, souligné, taille, couleur, alignement), rectangles et cercles, toujours modifiables à la réouverture du fichier
 - Surligner, souligner ou barrer le texte même de la page, sur plusieurs lignes ; enregistré comme annotations PDF standard, que les autres lecteurs PDF affichent aussi
 - Dessiner à main levée sur une page à la souris, au stylet (sa pression règle l'épaisseur du trait) ou au doigt, et gommer trait par trait ; enregistré comme annotations PDF standard (encre), que les autres lecteurs PDF affichent aussi
+- Notes autocollantes : épingler un commentaire à un endroit de la page, affiché en petite icône qui s'ouvre d'un clic ; enregistrées comme notes PDF standard, que les autres lecteurs PDF affichent aussi, et non imprimées ; les notes faites dans d'autres lecteurs sont affichées et conservées
 - Signature dessinée à la plume calligraphique sur un grand pavé, ou depuis une image ; une signature dessinée est posée en vectoriel, nette à toute taille, et peut être gardée pour la prochaine fois
 - Incruster les annotations : une copie où annotations et champs remplis ne sont plus modifiables
 - Remplissage des formulaires : champs texte, cases à cocher, boutons radio ; les valeurs sont enregistrées dans le PDF

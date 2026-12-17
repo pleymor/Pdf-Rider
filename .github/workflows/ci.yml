@@ -120,6 +120,10 @@ jobs:
       - name: Draw freehand on pages
         run: npm run e2e:ink
 
+      # On screen only: the saved-file stage needs the Rust writer (e2e/notes.sh)
+      - name: Sticky-note comments
+        run: npm run e2e:notes
+
       - name: Minimum window size
         run: npm run e2e:small-window
 

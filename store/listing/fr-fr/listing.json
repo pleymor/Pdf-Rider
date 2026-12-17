@@ -12,6 +12,8 @@
     "",
     "Dessiner : dessinez à main levée sur la page à la souris, au stylet ou au doigt, pour entourer une figure, ajouter une flèche ou noter quelque chose dans la marge. La pression du stylet règle l'épaisseur du trait, et la gomme efface les traits qu'elle touche. Les dessins sont enregistrés comme annotations PDF standard (encre), que les autres lecteurs PDF affichent aussi, et restent modifiables.",
     "",
+    "Notes : épinglez un commentaire à un endroit de la page, comme une note autocollante. Il s'affiche en petite icône qui s'ouvre d'un clic et ne masque pas la page le reste du temps ; les notes se déplacent, se modifient et se suppriment. Elles sont enregistrées comme notes PDF standard, que les autres lecteurs PDF affichent aussi, et ne sont pas imprimées. Les notes faites dans d'autres lecteurs sont affichées et conservées.",
+    "",
     "Signer : dessinez votre signature avec une plume calligraphique sur un grand pavé redimensionnable, ou choisissez un fichier image. Gardez-la pour la prochaine fois, puis placez-la sur la page : une signature dessinée est posée en vectoriel, nette à toute taille, et garde ses proportions.",
     "",
     "Formulaires : champs texte, cases à cocher et boutons radio, avec Tab pour passer d'un champ à l'autre. Les valeurs sont enregistrées dans le PDF.",

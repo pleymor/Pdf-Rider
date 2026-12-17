@@ -12,6 +12,8 @@
     "",
     "Çizim: Sayfaya fare, kalem veya parmakla serbest çizin; bir şekli daire içine alın, ok ekleyin ya da kenar boşluğuna not yazın. Kalemin baskısı çizginin kalınlığını belirler, silgi de dokunduğu çizgileri siler. Çizimler, diğer PDF okuyucularının da gösterdiği standart PDF mürekkep notları olarak kaydedilir ve düzenlenebilir kalır.",
     "",
+    "Notlar: sayfadaki bir noktaya yapışkan not gibi bir yorum iliştirin. Tıklayınca açılan küçük bir simge olarak görünür, geri kalan zamanda sayfayı kapatmaz; notlar taşınabilir, düzenlenebilir ve silinebilir. Diğer PDF okuyucuların da gösterdiği standart PDF notları olarak kaydedilir ve yazdırılmaz. Başka okuyucularda eklenen notlar gösterilir ve korunur.",
+    "",
     "İmza: imzanızı büyük ve boyutu ayarlanabilir bir alanda hat kalemiyle çizin ya da bir resim dosyası seçin. Bir dahaki sefere saklayın, sonra sayfaya yerleştirin: çizilen imza vektör olarak eklenir, her boyutta net kalır ve oranlarını korur.",
     "",
     "Formlar: metin alanları, onay kutuları ve seçenek düğmeleri; alanlar arasında Tab ile geçiş. Değerler PDF’nin içine kaydedilir.",

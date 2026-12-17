@@ -634,8 +634,8 @@ pub fn write_annotations_for_page(
                 }
             },
             // Saved as PDF annotations, not drawn into the page (see
-            // `pdf::markup`, `pdf::ink`).
-            Annotation::Markup(_) | Annotation::Ink(_) => {}
+            // `pdf::markup`, `pdf::ink`, `pdf::note`).
+            Annotation::Markup(_) | Annotation::Ink(_) | Annotation::Note(_) => {}
         }
     }
 

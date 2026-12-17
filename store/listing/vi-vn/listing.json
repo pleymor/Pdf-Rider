@@ -12,6 +12,8 @@
     "",
     "Vẽ: vẽ tự do trên trang bằng chuột, bút hoặc ngón tay để khoanh một hình, thêm mũi tên hay ghi chú ở lề. Lực nhấn của bút quyết định độ dày nét, còn cục tẩy xóa các nét nó chạm vào. Hình vẽ được lưu dưới dạng chú thích mực PDF tiêu chuẩn, các trình đọc PDF khác cũng hiển thị, và vẫn chỉnh sửa được.",
     "",
+    "Ghi chú: ghim một bình luận vào một chỗ trên trang, như giấy nhớ. Bình luận hiện thành một biểu tượng nhỏ, mở ra khi bấm và không che trang vào lúc khác; ghi chú có thể di chuyển, sửa và xóa. Ghi chú được lưu dưới dạng ghi chú PDF chuẩn, các trình đọc PDF khác cũng hiển thị, và không được in. Ghi chú tạo trong trình đọc khác được hiển thị và giữ lại.",
+    "",
     "Ký: vẽ chữ ký bằng bút thư pháp trên một bảng ký lớn, đổi được kích thước, hoặc chọn một tệp hình ảnh. Lưu lại cho lần sau rồi đặt lên trang: chữ ký vẽ tay được chèn dưới dạng vector, sắc nét ở mọi kích thước và giữ nguyên tỷ lệ.",
     "",
     "Biểu mẫu: trường văn bản, hộp kiểm và nút chọn, nhấn Tab để chuyển giữa các trường. Giá trị được lưu thẳng vào PDF.",

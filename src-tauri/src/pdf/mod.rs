@@ -3,6 +3,7 @@ pub mod flatten;
 pub mod ink;
 pub mod load;
 pub mod markup;
+pub mod note;
 pub mod merge;
 pub mod models;
 pub mod ocr_text;

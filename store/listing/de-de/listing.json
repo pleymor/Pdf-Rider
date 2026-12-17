@@ -12,6 +12,8 @@
     "",
     "Zeichnen: Zeichnen Sie freihand auf der Seite, mit der Maus, einem Stift oder dem Finger, um eine Abbildung einzukreisen, einen Pfeil hinzuzufügen oder eine Notiz an den Rand zu schreiben. Der Druck des Stifts bestimmt die Strichstärke, und der Radierer entfernt die Striche, die er berührt. Zeichnungen werden als Standard-PDF-Freihandanmerkungen gespeichert, die auch andere PDF-Reader anzeigen, und bleiben bearbeitbar.",
     "",
+    "Notizen: Heften Sie einen Kommentar an eine Stelle der Seite, wie einen Haftzettel. Er erscheint als kleines Symbol, das sich per Klick öffnet und sonst nicht stört; Notizen lassen sich verschieben, bearbeiten und löschen. Sie werden als Standard-PDF-Notizen gespeichert, die auch andere PDF-Reader anzeigen, und nicht gedruckt. Notizen aus anderen Readern werden angezeigt und beibehalten.",
+    "",
     "Signieren: Zeichnen Sie Ihre Unterschrift mit einer Kalligrafiefeder auf einem großen Feld, dessen Größe Sie anpassen können, oder wählen Sie eine Bilddatei. Speichern Sie sie für das nächste Mal und platzieren Sie sie auf der Seite: Eine gezeichnete Unterschrift wird als Vektorgrafik eingefügt, bleibt in jeder Größe scharf und behält ihre Proportionen.",
     "",
     "Formulare: Textfelder, Kontrollkästchen und Optionsfelder, mit Tab springen Sie von Feld zu Feld. Die Werte werden im PDF gespeichert.",

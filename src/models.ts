@@ -136,13 +136,37 @@ export interface InkAnnotation extends BaseAnnotation {
   pressures?: number[][];
 }
 
+/**
+ * A sticky note: a comment pinned to a spot on the page, shown as a small
+ * icon that opens to show it. Saved as a standard PDF /Text annotation, so
+ * other readers show it; not printed.
+ */
+export interface NoteAnnotation extends BaseAnnotation {
+  kind: "note";
+  /** x, y, width, height: the icon's box (its /Rect), in PDF user space. */
+  width: number;
+  height: number;
+  color: RgbColor;
+  /** The comment. */
+  contents: string;
+  /** Shown open on the page (PDF /Open). */
+  open: boolean;
+  /**
+   * A note another reader made: its object in the file, [number,
+   * generation]. It is changed in place on save (its author, date and
+   * replies stay), and taken off the page when deleted here.
+   */
+  ref?: [number, number];
+}
+
 export type Annotation =
   | RectAnnotation
   | CircleAnnotation
   | TextAnnotation
   | SignatureAnnotation
   | MarkupAnnotation
-  | InkAnnotation;
+  | InkAnnotation
+  | NoteAnnotation;
 
 // ── Form fields ───────────────────────────────────────────────────────────────
 
@@ -158,7 +182,7 @@ export interface FormFieldValue {
 /** The Draw tool: its pen, or its eraser. */
 export type InkTool = "ink" | "eraser";
 
-export type ToolKind = "select" | "rect" | "circle" | "text" | "signature" | MarkupStyle | InkTool;
+export type ToolKind = "select" | "rect" | "circle" | "text" | "signature" | "note" | MarkupStyle | InkTool;
 
 export interface ActiveToolState {
   tool: ToolKind;

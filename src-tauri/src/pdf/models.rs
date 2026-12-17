@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 pub struct RgbColor {
     pub r: u8,
     pub g: u8,
@@ -167,6 +167,31 @@ pub struct InkAnnotation {
     pub pressures: Option<Vec<Vec<f64>>>,
 }
 
+/// A sticky note: a comment pinned to a spot on the page, shown as an icon
+/// that opens to show it. Saved as a standard PDF /Text annotation, so other
+/// readers show it; not printed (see `pdf::note`).
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteAnnotation {
+    pub page: u32,
+    /// x, y, width, height: the icon's box (/Rect), in PDF user space.
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub color: RgbColor,
+    /// The comment (/Contents).
+    #[serde(default)]
+    pub contents: String,
+    /// Shown open (/Open).
+    #[serde(default)]
+    pub open: bool,
+    /// A note another reader made: its object in the file, [number,
+    /// generation]. Changed in place on save, taken off when deleted.
+    #[serde(default, rename = "ref", skip_serializing_if = "Option::is_none")]
+    pub source: Option<[u32; 2]>,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Annotation {
@@ -176,6 +201,7 @@ pub enum Annotation {
     Signature(SignatureAnnotation),
     Markup(MarkupAnnotation),
     Ink(InkAnnotation),
+    Note(NoteAnnotation),
 }
 
 impl Annotation {
@@ -187,6 +213,7 @@ impl Annotation {
             Annotation::Signature(a) => a.page,
             Annotation::Markup(a) => a.page,
             Annotation::Ink(a) => a.page,
+            Annotation::Note(a) => a.page,
         }
     }
 
@@ -198,6 +225,7 @@ impl Annotation {
             Annotation::Signature(a) => a.page = p,
             Annotation::Markup(a) => a.page = p,
             Annotation::Ink(a) => a.page = p,
+            Annotation::Note(a) => a.page = p,
         }
     }
 }
