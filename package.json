@@ -30,6 +30,7 @@
     "e2e:convert": "node e2e/convert.e2e.mjs",
     "e2e:convert-app": "node e2e/convert-app.e2e.mjs",
     "e2e:reorder": "node e2e/reorder.e2e.mjs",
+    "e2e:insert": "node e2e/insert.e2e.mjs",
     "e2e:formats-app": "node e2e/formats-app.e2e.mjs",
     "e2e:perf": "node e2e/perf/regression.e2e.mjs"
   },

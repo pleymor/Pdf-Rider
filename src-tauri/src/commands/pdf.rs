@@ -903,6 +903,16 @@ pub async fn merge_pdfs(input_paths: Vec<String>, output_path: String, lock: Opt
         .map_err(|e| e.to_string())?
 }
 
+/// Manage pages with pages inserted (from other files, or blank): writes
+/// `pages`, in that order, to `output_path` (see pdf/insert.rs). Returns the
+/// page count. Runs off the main thread: the files may be large.
+#[tauri::command]
+pub async fn assemble_pages(input_path: String, output_path: String, pages: Vec<crate::pdf::insert::PagePlacement>, sources: Vec<String>) -> Result<u32, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::pdf::insert::assemble(&input_path, &sources, &pages, &output_path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
