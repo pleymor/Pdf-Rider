@@ -1,6 +1,8 @@
 import {
   checkPdfAssociation,
   registerPdfHandler,
+  openWithState,
+  setOpenWith,
   unregisterPdfHandler,
   registerPrintVerb,
   openDefaultAppsSettings,
@@ -117,6 +119,7 @@ export class SettingsModal {
     document.getElementById("app")?.classList.add("page-open");
     this.backdrop.querySelector<HTMLInputElement>("input[name='settings-theme']:checked")?.focus();
     void this.refreshDefaultBtn();
+    void this.refreshOpenWith();
     void this.refreshOcrLanguages();
   }
 
@@ -218,6 +221,20 @@ export class SettingsModal {
     }
   }
 
+  /** Images and comics in "Open with": shown only where the app writes it (not the Store package). */
+  private async refreshOpenWith(): Promise<void> {
+    const row = document.getElementById("settings-openwith-row");
+    const box = document.getElementById("settings-openwith") as HTMLInputElement | null;
+    if (!row || !box) return;
+    try {
+      const state = await openWithState();
+      row.hidden = state === null;
+      box.checked = state === true;
+    } catch {
+      row.hidden = true; // browser preview
+    }
+  }
+
   private bind(): void {
     document.getElementById("settings-close-btn")!
       .addEventListener("click", () => this.close());
@@ -250,6 +267,15 @@ export class SettingsModal {
     // Default app button
     const defaultBtn = document.getElementById("settings-default-btn") as HTMLButtonElement;
     defaultBtn?.addEventListener("click", () => void this.handleDefaultBtn());
+
+    // Images and comics in "Open with" (never their default app)
+    const openWith = document.getElementById("settings-openwith") as HTMLInputElement | null;
+    openWith?.addEventListener("change", () => {
+      openWith.disabled = true;
+      void setOpenWith(openWith.checked)
+        .catch(() => { /* left as it was: shown below */ })
+        .finally(() => { openWith.disabled = false; void this.refreshOpenWith(); });
+    });
   }
 
   private async handleDefaultBtn(): Promise<void> {

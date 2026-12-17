@@ -30,6 +30,8 @@
     "",
     "Kennwörter: Ein kennwortgeschütztes PDF fragt in der App nach seinem Kennwort und öffnet sich dann wie jedes andere; was Sie daraus speichern, behält das Kennwort. Datei › Kennwort entfernen speichert eine Kopie ohne Kennwort, Datei › Mit Kennwort schützen eine mit AES-256 verschlüsselte Kopie. Das Kennwort wird nie gespeichert.",
     "",
+    "Bilder und Comics: JPEG-, PNG-, GIF-, BMP-, WebP- und TIFF-Bilder sowie CBZ-Comics öffnen sich wie ein PDF in einem Tab, eine Seite pro Bild in Leserichtung, zum Lesen, Zoomen, Nebeneinander-Anzeigen, Präsentieren oder Drucken. Sie öffnen sich schreibgeschützt: Speichern Sie eines als PDF, um es zu kommentieren oder zu unterschreiben. EPUB-, MOBI- und CBR-Dateien öffnen sich noch nicht.",
+    "",
     "Drucken: Die Vorschau zeigt jedes Blatt so, wie es aus dem Drucker kommt, mit den echten Rändern des Druckers, Blatt für Blatt (Blatt 1 von 5). Anmerkungen, Unterschriften und ausgefüllte Formularfelder werden mitgedruckt. Jedes Blatt übernimmt automatisch die Ausrichtung seiner Seite; An Seite anpassen oder Tatsächliche Größe. Im Datei-Explorer ein oder mehrere PDFs auswählen, Rechtsklick, Drucken (wenn PDF Rider die Standard-App für PDFs ist).",
     "",
     "Vorführen: Zeigen Sie das PDF als Vollbild-Diashow, ab der ersten oder der aktuellen Seite, auf schwarzem oder weißem Hintergrund, von Hand oder automatisch weitergeschaltet.",

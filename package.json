@@ -26,6 +26,7 @@
     "e2e:ocr-app": "node e2e/ocr-app.e2e.mjs",
     "e2e:clean-app": "node e2e/clean-app.e2e.mjs",
     "e2e:password-app": "node e2e/password-app.e2e.mjs",
+    "e2e:formats-app": "node e2e/formats-app.e2e.mjs",
     "e2e:perf": "node e2e/perf/regression.e2e.mjs"
   },
   "dependencies": {

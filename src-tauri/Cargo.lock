@@ -3006,6 +3006,7 @@ dependencies = [
  "ab_glyph",
  "base64 0.22.1",
  "fax",
+ "flate2",
  "getrandom 0.3.4",
  "image",
  "lopdf",

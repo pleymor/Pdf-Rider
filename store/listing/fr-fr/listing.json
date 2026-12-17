@@ -30,6 +30,8 @@
     "",
     "Mots de passe : un PDF protégé demande son mot de passe dans l’application, puis s’ouvre comme les autres ; ce que vous en enregistrez garde le mot de passe. Fichier › Supprimer le mot de passe enregistre une copie sans, et Fichier › Protéger par mot de passe enregistre une copie chiffrée en AES-256. Le mot de passe n’est jamais conservé.",
     "",
+    "Images et BD : les images JPEG, PNG, GIF, BMP, WebP et TIFF et les BD CBZ s'ouvrent dans un onglet comme un PDF, une page par image dans l'ordre de lecture, pour les lire, zoomer, les afficher côte à côte, les présenter ou les imprimer. Elles s'ouvrent en lecture seule : enregistrez-en une en PDF pour l'annoter ou la signer. Les fichiers EPUB, MOBI et CBR ne s'ouvrent pas encore.",
+    "",
     "Imprimer : l'aperçu montre chaque feuille telle qu'elle sortira, avec les vraies marges de l'imprimante, une feuille à la fois (Feuille 1 sur 5). Annotations, signatures et champs remplis s'impriment aussi. Chaque feuille prend automatiquement l'orientation de sa page ; Ajuster à la page ou Taille réelle. Depuis l'Explorateur de fichiers, sélectionnez un ou plusieurs PDF, clic droit, Imprimer (quand PDF Rider est l'application PDF par défaut).",
     "",
     "Présenter : affichez le PDF en diaporama plein écran, depuis la première page ou la page actuelle, sur fond noir ou blanc, avec avance manuelle ou automatique.",

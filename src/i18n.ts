@@ -6,11 +6,12 @@ import { ABOUT_EN, ABOUT_TRANSLATIONS, type AboutStrings } from "./i18n-about";
 import { RATING_EN, RATING_TRANSLATIONS, type RatingStrings } from "./i18n-rating";
 import { PASSWORD_EN, PASSWORD_TRANSLATIONS, type PasswordStrings } from "./i18n-password";
 import { MARKUP_EN, MARKUP_TRANSLATIONS, type MarkupStrings } from "./i18n-markup";
+import { FORMATS_EN, FORMATS_TRANSLATIONS, type FormatStrings } from "./i18n-formats";
 import { INK_EN, INK_TRANSLATIONS, type InkStrings } from "./i18n-ink";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-export interface Translations extends Partial<RiderStrings>, Partial<TabStrings>, Partial<OcrStrings>, Partial<CleanStrings>, Partial<AboutStrings>, Partial<RatingStrings>, Partial<PasswordStrings>, Partial<MarkupStrings>, Partial<InkStrings> {
+export interface Translations extends Partial<RiderStrings>, Partial<TabStrings>, Partial<OcrStrings>, Partial<CleanStrings>, Partial<AboutStrings>, Partial<RatingStrings>, Partial<PasswordStrings>, Partial<FormatStrings>, Partial<MarkupStrings>, Partial<InkStrings> {
   /** BCP-47 code of the language (set by getTranslations). */
   lang?: string;
   // Toolbar button labels
@@ -227,6 +228,7 @@ const EN: Translations = {
   ...ABOUT_EN,
   ...RATING_EN,
   ...PASSWORD_EN,
+  ...FORMATS_EN,
   ...MARKUP_EN,
   ...INK_EN,
   btnOpen:           "Open",
@@ -2572,7 +2574,7 @@ export function getTranslations(lang: string): Translations {
   if (!t || t === EN) return EN;
   // Fill optional keys that the chosen language hasn't translated with the
   // English originals so UI elements never come up blank.
-  return { ...EN, ...t, ...RIDER_TRANSLATIONS[lang], ...TABS_TRANSLATIONS[lang], ...OCR_TRANSLATIONS[lang], ...CLEAN_TRANSLATIONS[lang], ...ABOUT_TRANSLATIONS[lang], ...RATING_TRANSLATIONS[lang], ...PASSWORD_TRANSLATIONS[lang], ...MARKUP_TRANSLATIONS[lang], ...INK_TRANSLATIONS[lang], lang } as Translations;
+  return { ...EN, ...t, ...RIDER_TRANSLATIONS[lang], ...TABS_TRANSLATIONS[lang], ...OCR_TRANSLATIONS[lang], ...CLEAN_TRANSLATIONS[lang], ...ABOUT_TRANSLATIONS[lang], ...RATING_TRANSLATIONS[lang], ...PASSWORD_TRANSLATIONS[lang], ...FORMATS_TRANSLATIONS[lang], ...MARKUP_TRANSLATIONS[lang], ...INK_TRANSLATIONS[lang], lang } as Translations;
 }
 
 /**
