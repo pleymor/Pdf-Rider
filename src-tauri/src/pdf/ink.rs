@@ -9,7 +9,7 @@
 
 use lopdf::{dictionary, Document, Object, ObjectId, Stream};
 
-use super::models::InkAnnotation;
+use super::models::{InkAnnotation, InkNib};
 
 /// Width factor at no pressure; full pressure adds `PRESSURE_SPAN` (same
 /// values in src/ink.ts). Medium pressure (0.5) keeps the chosen width.
@@ -19,6 +19,19 @@ pub const PRESSURE_SPAN: f64 = 1.2;
 /// Line width at pressure `p` (0–1) for a pen of width `base`.
 pub fn pressure_width(base: f64, p: f64) -> f64 {
     base * (PRESSURE_MIN + PRESSURE_SPAN * p.clamp(0.0, 1.0))
+}
+
+/// The calligraphy nib's angle, as the signature's (NIB_ANGLE_DEG in
+/// src/signature-ink.ts): up and to the right.
+pub const NIB_ANGLE_DEG: f64 = 30.0;
+/// The nib's hairline, as a share of its width (HAIRLINE_WIDTH / NIB_WIDTH
+/// in src/signature-ink.ts), so a stroke along its edge stays visible.
+pub const NIB_HAIRLINE: f64 = 1.4 / 4.6;
+
+/// Half of a calligraphy nib `width` wide, as a vector in PDF user space (y up).
+pub fn nib_half(width: f64) -> (f64, f64) {
+    let a = NIB_ANGLE_DEG.to_radians();
+    (a.cos() * width / 2.0, a.sin() * width / 2.0)
 }
 
 /// The pressures of stroke `i`, when the pen gave them (as many as its points).
@@ -31,6 +44,9 @@ fn pressures_of(ann: &InkAnnotation, i: usize) -> Option<&[f64]> {
 /// per stroke, or one line per segment where the pen's pressure sets its
 /// width (as src/annotation-draw.ts draws it on screen).
 pub fn ink_ops(ann: &InkAnnotation) -> String {
+    if ann.nib == Some(InkNib::Calligraphy) {
+        return calligraphy_ops(ann);
+    }
     let c = &ann.color;
     let mut ops = format!("q\n{:.4} {:.4} {:.4} RG\n1 J\n1 j\n", c.r_f(), c.g_f(), c.b_f());
     for (i, s) in ann.strokes.iter().enumerate() {
@@ -62,6 +78,67 @@ pub fn ink_ops(ann: &InkAnnotation) -> String {
             }
         }
     }
+    ops.push_str("Q\n");
+    ops
+}
+
+/// The drawing of `ann` with the calligraphy nib (as src/annotation-draw.ts
+/// draws it): the area the nib sweeps between consecutive points, one shape
+/// per segment, all turning the same way and filled together (nonzero), so
+/// a stroke back over itself leaves no hole; then a hairline down the
+/// middle. A tap is the nib's short slanted mark. Pressure widens the nib.
+fn calligraphy_ops(ann: &InkAnnotation) -> String {
+    let c = &ann.color;
+    let (r, g, b) = (c.r_f(), c.g_f(), c.b_f());
+    let mut ops = format!("q\n{r:.4} {g:.4} {b:.4} rg\n{r:.4} {g:.4} {b:.4} RG\n1 J\n1 j\n");
+    let hairline = ann.stroke_width * NIB_HAIRLINE;
+    let mut lines = String::new();
+    let mut shapes = String::new();
+    for (i, s) in ann.strokes.iter().enumerate() {
+        let n = s.len() / 2;
+        if n == 0 {
+            continue;
+        }
+        let pt = |k: usize| (s[2 * k], s[2 * k + 1]);
+        let p = pressures_of(ann, i);
+        let width = |k: usize| match p {
+            Some(p) if n > 1 => pressure_width(ann.stroke_width, (p[k] + p[k + 1]) / 2.0),
+            Some(p) => pressure_width(ann.stroke_width, p[0]),
+            None => ann.stroke_width,
+        };
+        if n == 1 {
+            let (x, y) = pt(0);
+            let (hx, hy) = nib_half(width(0));
+            lines.push_str(&format!("{:.4} w\n{:.4} {:.4} m {:.4} {:.4} l S\n", hairline * 1.5, x - hx, y - hy, x + hx, y + hy));
+            continue;
+        }
+        for k in 0..n - 1 {
+            let ((x0, y0), (x1, y1)) = (pt(k), pt(k + 1));
+            let (hx, hy) = nib_half(width(k));
+            let mut q = [(x0 + hx, y0 + hy), (x1 + hx, y1 + hy), (x1 - hx, y1 - hy), (x0 - hx, y0 - hy)];
+            let area: f64 = (0..4).map(|j| q[j].0 * q[(j + 1) % 4].1 - q[(j + 1) % 4].0 * q[j].1).sum();
+            if area < 0.0 {
+                q.reverse();
+            }
+            shapes.push_str(&format!(
+                "{:.4} {:.4} m {:.4} {:.4} l {:.4} {:.4} l {:.4} {:.4} l h\n",
+                q[0].0, q[0].1, q[1].0, q[1].1, q[2].0, q[2].1, q[3].0, q[3].1
+            ));
+        }
+        lines.push_str(&format!("{hairline:.4} w\n"));
+        let (x0, y0) = pt(0);
+        lines.push_str(&format!("{x0:.4} {y0:.4} m"));
+        for k in 1..n {
+            let (x, y) = pt(k);
+            lines.push_str(&format!(" {x:.4} {y:.4} l"));
+        }
+        lines.push_str(" S\n");
+    }
+    if !shapes.is_empty() {
+        ops.push_str(&shapes);
+        ops.push_str("f\n");
+    }
+    ops.push_str(&lines);
     ops.push_str("Q\n");
     ops
 }
@@ -154,6 +231,7 @@ mod tests {
             color: RgbColor { r: 30, g: 58, b: 138 }, stroke_width: 2.0,
             strokes: vec![vec![100.0, 700.0, 150.0, 700.0, 200.0, 700.0], vec![50.0, 650.0]],
             pressures,
+            nib: None,
         }
     }
 
@@ -229,6 +307,43 @@ mod tests {
     }
 
     #[test]
+    fn the_calligraphy_nib_fills_what_it_sweeps_and_adds_the_hairline() {
+        let mut ann = drawing(None);
+        ann.nib = Some(InkNib::Calligraphy);
+        let ops = ink_ops(&ann);
+        // Filled in the colour, the swept shapes together (nonzero).
+        assert!(ops.contains("0.1176 0.2275 0.5412 rg"), "{ops}");
+        // The nib at 30°, up and to the right (PDF y up), half of 2 pt.
+        let (hx, hy) = nib_half(2.0);
+        assert!((hx - 30f64.to_radians().cos()).abs() < 1e-9 && (hy - 30f64.to_radians().sin()).abs() < 1e-9);
+        let corner = format!("{:.4} {:.4}", 100.0 + hx, 700.0 + hy);
+        assert!(ops.contains(&corner), "the first segment's swept shape has the nib's corner: {ops}");
+        assert_eq!(ops.matches(" h\n").count(), 2, "one shape per segment: {ops}");
+        assert_eq!(ops.matches("\nf\n").count(), 1, "filled once: {ops}");
+        // The hairline down the middle, and a tap is the nib's short slanted mark.
+        let hairline = 2.0 * NIB_HAIRLINE;
+        assert!(ops.contains(&format!("{hairline:.4} w\n100.0000 700.0000 m 150.0000 700.0000 l 200.0000 700.0000 l S")), "{ops}");
+        assert!(ops.contains(&format!("{:.4} w\n{:.4} {:.4} m {:.4} {:.4} l S", hairline * 1.5, 50.0 - hx, 650.0 - hy, 50.0 + hx, 650.0 + hy)), "{ops}");
+    }
+
+    #[test]
+    fn swept_shapes_all_turn_the_same_way_so_a_stroke_back_over_itself_leaves_no_hole() {
+        let mut ann = drawing(None);
+        ann.nib = Some(InkNib::Calligraphy);
+        ann.strokes = vec![vec![100.0, 700.0, 150.0, 700.0, 100.0, 700.0]];
+        let ops = ink_ops(&ann);
+        let areas: Vec<f64> = ops
+            .split(" h\n")
+            .filter_map(|q| {
+                let nums: Vec<f64> = q.rsplit('\n').next()?.split_whitespace().filter_map(|t| t.parse().ok()).collect();
+                (nums.len() == 8).then(|| (0..4).map(|j| nums[2 * j] * nums[(2 * j + 3) % 8] - nums[(2 * j + 2) % 8] * nums[2 * j + 1]).sum())
+            })
+            .collect();
+        assert_eq!(areas.len(), 2, "{ops}");
+        assert!(areas.iter().all(|a| *a > 0.0) || areas.iter().all(|a| *a < 0.0), "{areas:?}");
+    }
+
+    #[test]
     fn burning_draws_into_the_page() {
         let (mut doc, page_id) = one_page();
         let ann = drawing(None);
@@ -254,5 +369,11 @@ mod tests {
         let mouse: crate::pdf::models::Annotation = serde_json::from_str(
             r#"{"kind":"ink","page":1,"x":0,"y":0,"width":0,"height":0,"color":{"r":0,"g":0,"b":0},"strokeWidth":2,"strokes":[[1,2]]}"#).unwrap();
         assert!(serde_json::to_value(&mouse).unwrap().get("pressures").is_none(), "no pressure, no key");
+        assert!(serde_json::to_value(&mouse).unwrap().get("nib").is_none(), "the round tip, no key");
+        let nib: crate::pdf::models::Annotation = serde_json::from_str(
+            r#"{"kind":"ink","page":1,"x":0,"y":0,"width":0,"height":0,"color":{"r":0,"g":0,"b":0},"strokeWidth":2,"strokes":[[1,2]],"nib":"calligraphy"}"#).unwrap();
+        let crate::pdf::models::Annotation::Ink(n) = &nib else { panic!("ink") };
+        assert_eq!(n.nib, Some(InkNib::Calligraphy));
+        assert_eq!(serde_json::to_value(&nib).unwrap()["nib"], "calligraphy");
     }
 }

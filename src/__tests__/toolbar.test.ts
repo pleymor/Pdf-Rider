@@ -272,7 +272,7 @@ describe("context bar", () => {
     expect(tool.getAttribute("aria-pressed")).toBe("true");
     expect(events.at(-1)).toEqual({ type: "tool-change", tool: "ink" });
     // main.ts shows the tool's controls on tool-change.
-    bar.showInkStyles({ color: { r: 0, g: 0, b: 0 }, inkWidth: 2 }, "ink");
+    bar.showInkStyles({ color: { r: 0, g: 0, b: 0 }, inkWidth: 2, inkNib: "round" }, "ink");
     const eraser = button("Eraser");
     expect(eraser.getAttribute("aria-pressed")).toBe("false");
     expect($(".color-group").style.display).toBe("flex");
@@ -284,7 +284,7 @@ describe("context bar", () => {
     expect(tool.getAttribute("aria-pressed")).toBe("true");
     expect(eraser.getAttribute("aria-pressed")).toBe("true");
     // The eraser has no colour nor width.
-    bar.showInkStyles({ color: { r: 0, g: 0, b: 0 }, inkWidth: 2 }, "eraser");
+    bar.showInkStyles({ color: { r: 0, g: 0, b: 0 }, inkWidth: 2, inkNib: "round" }, "eraser");
     expect($(".color-group").style.display).toBe("none");
     expect(width.closest<HTMLElement>(".ctx-group")!.style.display).toBe("none");
     // Pressed again: back to the pen.
@@ -292,7 +292,7 @@ describe("context bar", () => {
     expect(events.at(-1)).toEqual({ type: "tool-change", tool: "ink" });
     expect(eraser.getAttribute("aria-pressed")).toBe("false");
     // A selected drawing: its colour and width only.
-    bar.showInkStyles({ color: { r: 0, g: 0, b: 0 }, inkWidth: 4 }, null);
+    bar.showInkStyles({ color: { r: 0, g: 0, b: 0 }, inkWidth: 4, inkNib: "round" }, null);
     expect(button("Eraser")).toBeUndefined();
     expect($(".color-group").style.display).toBe("flex");
     expect(width.value).toBe("4");
@@ -319,13 +319,31 @@ describe("context bar", () => {
 
   it("sets the pen's width apart from the line width of shapes", () => {
     bar.setAnnotationMode(true);
-    bar.showInkStyles({ color: { r: 0, g: 0, b: 0 }, inkWidth: 2 }, "ink");
+    bar.showInkStyles({ color: { r: 0, g: 0, b: 0 }, inkWidth: 2, inkNib: "round" }, "ink");
     const width = $<HTMLInputElement>("input[data-ink-width]");
     width.value = "5";
     width.dispatchEvent(new Event("change"));
     const last = events.at(-1)!;
     expect(last.type === "style-change" && last.style.inkWidth).toBe(5);
     expect(last.type === "style-change" && last.style.strokeWidth).toBe(1.5);
+  });
+
+  it("switches the pen between a round tip and a calligraphy nib, for the pen and for a selected drawing", () => {
+    bar.setAnnotationMode(true);
+    bar.showInkStyles({ color: { r: 0, g: 0, b: 0 }, inkWidth: 2, inkNib: "round" }, "ink");
+    const nib = $<HTMLButtonElement>("button[data-ink-nib]");
+    expect(nib.getAttribute("aria-label")).toBe("Calligraphy nib");
+    expect(nib.getAttribute("aria-pressed")).toBe("false");
+    nib.click();
+    const last = events.at(-1)!;
+    expect(last.type === "style-change" && last.style.inkNib).toBe("calligraphy");
+    expect(nib.getAttribute("aria-pressed")).toBe("true");
+    // A selected drawing shows its own nib.
+    bar.showInkStyles({ color: { r: 0, g: 0, b: 0 }, inkWidth: 2, inkNib: "round" }, null);
+    expect(nib.getAttribute("aria-pressed")).toBe("false");
+    // Erasing: no nib to choose.
+    bar.showInkStyles({ color: { r: 0, g: 0, b: 0 }, inkWidth: 2, inkNib: "round" }, "eraser");
+    expect(nib.closest<HTMLElement>(".ctx-group")!.style.display).toBe("none");
   });
 
   it("names every icon-only control for screen readers", () => {

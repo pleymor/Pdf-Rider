@@ -134,6 +134,8 @@ export interface InkAnnotation extends BaseAnnotation {
    * when no stroke had any (mouse, finger). A stroke without is 0.5 all along.
    */
   pressures?: number[][];
+  /** The pen's tip: absent for the round one. */
+  nib?: "calligraphy";
 }
 
 /**
@@ -215,6 +217,9 @@ export interface FormFieldValue {
 /** The Draw tool: its pen, or its eraser. */
 export type InkTool = "ink" | "eraser";
 
+/** The Draw tool's pen tip: round, or the signature's calligraphy nib. */
+export type InkNib = "round" | "calligraphy";
+
 export type ToolKind = "select" | "rect" | "circle" | "text" | "signature" | "note" | MarkupStyle | InkTool | "editText";
 
 export interface ActiveToolState {
@@ -230,6 +235,8 @@ export interface ActiveToolState {
   markupColors: Record<MarkupStyle, RgbColor>;
   /** Line width of the Draw tool's pen, in points (shapes keep theirs). */
   inkWidth: number;
+  /** Tip of the Draw tool's pen. */
+  inkNib: InkNib;
 }
 
 export function defaultToolState(): ActiveToolState {
@@ -248,6 +255,7 @@ export function defaultToolState(): ActiveToolState {
       strikeout: { r: 0xb3, g: 0x13, b: 0x3d }, // crimson preset
     },
     inkWidth: 2,
+    inkNib: "round",
   };
 }
 

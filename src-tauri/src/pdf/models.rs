@@ -165,6 +165,18 @@ pub struct InkAnnotation {
     /// when the device gave none (mouse, finger).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pressures: Option<Vec<Vec<f64>>>,
+    /// The pen's tip: absent for the round one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nib: Option<InkNib>,
+}
+
+/// A drawing's pen tip other than the round one.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum InkNib {
+    /// The signature's broad nib (see src/signature-ink.ts): thick across
+    /// its edge, a hairline along it.
+    Calligraphy,
 }
 
 /// A sticky note: a comment pinned to a spot on the page, shown as an icon

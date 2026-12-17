@@ -155,6 +155,17 @@ async function thickness(page, [x, y], colour, r = 14) {
   return rows;
 }
 
+/** Columns of a horizontal strip through (x, y) ± r that pass `colour`: a vertical line's thickness there. */
+async function thicknessAcross(page, [x, y], colour, r = 14) {
+  const img = await around(page, [x, y], r);
+  let cols = 0;
+  for (let col = 0; col < img.width; col++) {
+    const k = (r * img.width + col) * 4;
+    if (colour(img.data[k], img.data[k + 1], img.data[k + 2])) cols++;
+  }
+  return cols;
+}
+
 const near = (a, b, tol) => Math.abs(a[0] - b[0]) <= tol && Math.abs(a[1] - b[1]) <= tol;
 const pt = (s, i) => [s[2 * i], s[2 * i + 1]];
 const last = (s) => [s[s.length - 2], s[s.length - 1]];
@@ -361,6 +372,43 @@ async function draw() {
     check(!!widened && line.height > 1 && Math.abs(widened.height - line.height) < 0.5 && Math.abs(widened.y - line.y) < 0.5,
       `…without bending or moving it (height ${line.height.toFixed(1)} → ${widened?.height.toFixed(1)} pt, y ${line.y.toFixed(1)} → ${widened?.y.toFixed(1)})`);
   }
+
+  // ── 10. What is drawn while drawing is what is kept; the calligraphy nib ─
+  await goTo(page, 1);
+  const c1 = await pageBox(page, 1);
+  // Nothing selected (a click on an empty spot), so the styles go to the pen.
+  await page.evaluate(() => window.harness.setTool("select"));
+  await page.mouse.click(c1.left + 700, c1.top + 900);
+  check(await page.evaluate(() => window.harness.selected) === null, "a click on an empty spot deselects");
+  await page.evaluate(() => { window.harness.setTool("ink"); window.harness.setStyle(0x1e, 0x3a, 0x8a, 2, "round"); });
+  const wave = Array.from({ length: 9 }, (_, i) => [c1.left + 520 + i * 25, c1.top + 660 + (i % 2 ? -18 : 18)]);
+  await page.mouse.move(...wave[0]);
+  await page.mouse.down();
+  for (const q of wave.slice(1)) await page.mouse.move(...q, { steps: 8 });
+  await page.waitForTimeout(80);
+  const box = { x: Math.round(c1.left + 505), y: Math.round(c1.top + 630), width: 240, height: 60 };
+  const during = await decode(page, await page.screenshot({ clip: box, animations: "disabled" }));
+  await page.mouse.up();
+  await page.waitForTimeout(120);
+  const after = await decode(page, await page.screenshot({ clip: box, animations: "disabled" }));
+  let inked = 0, changed = 0;
+  for (let i = 0; i < during.data.length; i += 4) {
+    const a = isBlue(during.data[i], during.data[i + 1], during.data[i + 2]), b = isBlue(after.data[i], after.data[i + 1], after.data[i + 2]);
+    if (a || b) inked++;
+    if (a !== b) changed++;
+  }
+  check(inked > 200 && changed / inked < 0.01, `the line drawn while the mouse is down is the one kept when it lifts (${changed} of ${inked} inked pixels change)`);
+
+  await page.evaluate(() => window.harness.setStyle(0x1e, 0x3a, 0x8a, 10, "calligraphy"));
+  await drag(page, [[c1.left + 520, c1.top + 560], [c1.left + 700, c1.top + 560]]);
+  await drag(page, [[c1.left + 750, c1.top + 420], [c1.left + 750, c1.top + 560]]);
+  const nibbed = (await anns(page)).filter((a) => a.nib === "calligraphy");
+  check(nibbed.length === 1 && nibbed[0].nib === "calligraphy" && nibbed[0].strokes.length === 2,
+    `with the calligraphy nib, the strokes make one drawing that keeps its nib (${nibbed.map((a) => `${a.nib ?? "round"}×${a.strokes.length}`).join(", ")})`);
+  const flat = await thickness(page, [c1.left + 610, c1.top + 560], isBlue, 20);
+  const upright = await thicknessAcross(page, [c1.left + 750, c1.top + 490], isBlue, 20);
+  check(upright >= flat + 3, `the nib draws thin along its slant and thick across it (across: ${flat} px, down: ${upright} px)`);
+  await page.evaluate(() => window.harness.setStyle(0x1e, 0x3a, 0x8a, 2, "round"));
 
   // For the Rust writer (stage saved): the document and its drawings.
   if (out) {

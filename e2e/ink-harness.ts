@@ -5,7 +5,7 @@
 import { PdfViewer } from "../src/pdf-viewer";
 import { AnnotationStore } from "../src/annotation-store";
 import { AnnotationHistory } from "../src/annotation-history";
-import { defaultToolState, type Annotation, type ToolKind } from "../src/models";
+import { defaultToolState, type Annotation, type InkNib, type ToolKind } from "../src/models";
 
 function buildPdf(): Uint8Array<ArrayBuffer> {
   const objs: string[] = [];
@@ -62,10 +62,10 @@ function setTool(tool: ToolKind): void {
 }
 
 /** As main.ts on style-change: the pen's colour and width, or the selected drawing's. */
-function setStyle(r: number, g: number, b: number, inkWidth: number): void {
-  Object.assign(toolState, { color: { r, g, b }, inkWidth });
+function setStyle(r: number, g: number, b: number, inkWidth: number, inkNib: InkNib = toolState.inkNib): void {
+  Object.assign(toolState, { color: { r, g, b }, inkWidth, inkNib });
   for (const pv of viewer.pageViews) pv.overlay.setStyle(toolState);
-  if (selected?.kind === "ink") viewer.pageViews[selected.page - 1].overlay.applyInkAnnotationStyle(selected, toolState.color, inkWidth);
+  if (selected?.kind === "ink") viewer.pageViews[selected.page - 1].overlay.applyInkAnnotationStyle(selected, toolState.color, inkWidth, inkNib);
 }
 
 /** As main.ts (undo, syncAllPageOverlays). */

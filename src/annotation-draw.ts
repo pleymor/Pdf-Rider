@@ -5,7 +5,7 @@
 import { rgbToCss, type Annotation, type TextEditAnnotation } from "./models";
 import { drawSignatureVector } from "./signature-ink";
 import { markupLine, STRIKE_AT, UNDERLINE_AT } from "./text-markup";
-import { pressureWidth } from "./ink";
+import { nibHalf, NIB_HAIRLINE, pressureWidth } from "./ink";
 import { editFontFamily } from "./text-edit";
 
 /** Where the page is on the canvas. */
@@ -143,6 +143,65 @@ export function drawAnnotation(ctx: CanvasRenderingContext2D, ann: Annotation, g
         ctx.lineTo(...geo.toCanvas(...to));
         ctx.stroke();
       }
+    }
+    ctx.restore();
+
+  } else if (ann.kind === "ink" && ann.nib === "calligraphy") {
+    // As src-tauri/src/pdf/ink.rs saves it: the area the nib sweeps between
+    // consecutive points, one shape per segment, all turning the same way and
+    // filled together (no seams, no hole where a stroke turns back over
+    // itself), then a hairline down the middle; a tap is the nib's short
+    // slanted mark. As the signature's nib (src/signature-ink.ts).
+    const css = rgbToCss(ann.color);
+    ctx.save();
+    ctx.fillStyle = css;
+    ctx.strokeStyle = css;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const hairline = ann.strokeWidth * NIB_HAIRLINE * scale;
+    // The nib in canvas pixels, at a PDF point (turns with the page).
+    const nibAt = (x: number, y: number, w: number): [number, number] => {
+      const [hx, hy] = nibHalf(w);
+      const [ax, ay] = geo.toCanvas(x, y), [bx, by] = geo.toCanvas(x + hx, y + hy);
+      return [bx - ax, by - ay];
+    };
+    const paths: [number, number][][] = [];
+    const taps: { at: [number, number]; nib: [number, number] }[] = [];
+    ctx.beginPath();
+    ann.strokes.forEach((s, i) => {
+      const n = s.length >> 1;
+      if (!n) return;
+      const pr = ann.pressures?.[i]?.length === n ? ann.pressures[i] : null;
+      const width = (k: number) => pr ? pressureWidth(ann.strokeWidth, n > 1 ? (pr[k] + pr[k + 1]) / 2 : pr[0]) : ann.strokeWidth;
+      const pts = Array.from({ length: n }, (_, k) => geo.toCanvas(s[2 * k], s[2 * k + 1]));
+      if (n === 1) { taps.push({ at: pts[0], nib: nibAt(s[0], s[1], width(0)) }); return; }
+      for (let k = 0; k + 1 < n; k++) {
+        const [hx, hy] = nibAt(s[2 * k], s[2 * k + 1], width(k));
+        const [[x0, y0], [x1, y1]] = [pts[k], pts[k + 1]];
+        const q: [number, number][] = [[x0 + hx, y0 + hy], [x1 + hx, y1 + hy], [x1 - hx, y1 - hy], [x0 - hx, y0 - hy]];
+        let area = 0;
+        for (let j = 0; j < 4; j++) { const p = q[j], r = q[(j + 1) % 4]; area += p[0] * r[1] - r[0] * p[1]; }
+        if (area < 0) q.reverse();
+        ctx.moveTo(...q[0]);
+        for (let j = 1; j < 4; j++) ctx.lineTo(...q[j]);
+        ctx.closePath();
+      }
+      paths.push(pts);
+    });
+    if (paths.length) ctx.fill("nonzero");
+    for (const { at: [x, y], nib: [hx, hy] } of taps) {
+      ctx.lineWidth = hairline * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x - hx, y - hy);
+      ctx.lineTo(x + hx, y + hy);
+      ctx.stroke();
+    }
+    for (const pts of paths) {
+      ctx.lineWidth = hairline;
+      ctx.beginPath();
+      ctx.moveTo(...pts[0]);
+      for (const p of pts.slice(1)) ctx.lineTo(...p);
+      ctx.stroke();
     }
     ctx.restore();
 
