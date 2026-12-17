@@ -143,3 +143,6 @@ jobs:
 
       - name: Create PDF from images, export pages as images
         run: npm run e2e:convert
+
+      - name: Edit text
+        run: npm run e2e:text-edit

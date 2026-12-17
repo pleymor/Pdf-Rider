@@ -5,7 +5,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { openPdf, takePdfWorker } from "./pdf-worker";
 import { CanvasOverlay } from "./canvas-overlay";
 import { AnnotationStore } from "./annotation-store";
-import { defaultToolState, type ActiveToolState, CSS_UNITS } from "./models";
+import { defaultToolState, type ActiveToolState, type RgbColor, CSS_UNITS } from "./models";
 import { openUrl } from "./tauri-bridge";
 import { drawAnnotations } from "./annotation-draw";
 import { formStorageEntries, type WidgetData } from "./print-form-values";
@@ -92,6 +92,8 @@ export class PdfPageView {
    * reader is looking at stays where it is on screen.
    */
   keepInPlace: (resize: () => void) => void = (resize) => resize();
+  /** Called once the page and its annotations are drawn (Edit text builds its layer then). */
+  onRendered: (() => void) | null = null;
 
   constructor(pageNum: number, toolState: ActiveToolState) {
     this.pageNum = pageNum;
@@ -136,6 +138,27 @@ export class PdfPageView {
   }
 
   get viewport(): PageViewport | null { return this._viewport; }
+
+  /**
+   * The page's colour around a box (CSS pixels of the page as drawn): the
+   * lightest of a few pixels just outside it, so text inside does not count.
+   * White when the page is not drawn.
+   */
+  colorAround(left: number, top: number, right: number, bottom: number): RgbColor {
+    const ctx = this.canvas.width > 0 ? this.canvas.getContext("2d", { willReadFrequently: true }) : null;
+    if (!ctx) return { r: 255, g: 255, b: 255 };
+    const k = this.canvas.width / (parseFloat(this.canvas.style.width) || this.canvas.width);
+    const my = (top + bottom) / 2;
+    const points: [number, number][] = [[left - 3, my], [right + 3, my], [left, top - 3], [right, bottom + 3], [left - 3, top - 3]];
+    let best: RgbColor | null = null;
+    for (const [x, y] of points) {
+      const px = Math.round(x * k), py = Math.round(y * k);
+      if (px < 0 || py < 0 || px >= this.canvas.width || py >= this.canvas.height) continue;
+      const [r, g, b] = ctx.getImageData(px, py, 1, 1).data;
+      if (!best || r + g + b > best.r + best.g + best.b) best = { r, g, b };
+    }
+    return best ?? { r: 255, g: 255, b: 255 };
+  }
   /** Unrotated size of the page in points, known once it has been rendered. */
   pageSize: { width: number; height: number } | null = null;
 
@@ -228,6 +251,7 @@ export class PdfPageView {
           store.getForPage(this.pageNum),
           viewport
         );
+        this.onRendered?.();
         whenIdle(() => {
           if (!stillWanted()) return;
           void this.buildLayers(page, viewport, formValues, onFormChange, stillWanted)

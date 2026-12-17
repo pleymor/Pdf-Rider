@@ -34,6 +34,9 @@ image = { version = "0.25", features = ["png", "jpeg", "gif", "bmp", "webp", "ti
 flate2 = "1"
 # Multi-page TIFFs read page by page (pdf/images.rs). Already in the build through image.
 tiff = "0.11"
+# Edit text (pdf/system_font.rs): reads installed fonts to embed a subset when the
+# document's font lacks a character. MIT/Apache-2.0; already built for lopdf.
+ttf-parser = "0.25"
 fax = "0.2"
 base64 = "0.22"
 winreg = "0.52"
