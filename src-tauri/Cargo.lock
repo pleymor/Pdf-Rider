@@ -3018,6 +3018,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-single-instance",
+ "ttf-parser",
  "winapi",
  "windows",
  "windows-future",

@@ -3,10 +3,11 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  CertSignDialog, SignaturesBar, pdfDate, parsePdfDate, signatureStatus, signatureText, appearanceDate,
+  CertSignDialog, SignaturesBar, signEdits, pdfDate, parsePdfDate, signatureStatus, signatureText, appearanceDate,
   type CertSignDeps,
 } from "../cert-sign";
 import type { CertificateInfo, SignatureCheck } from "../tauri-bridge";
+import type { Annotation } from "../models";
 import { getTranslations } from "../i18n";
 import { Sheet } from "../sheet";
 
@@ -281,5 +282,18 @@ describe("CertSignDialog", () => {
     $<HTMLButtonElement>("#certsign-cancel-btn").click();
     expect(await answer).toBeNull();
     expect(document.activeElement).toBe($("#opener"));
+  });
+});
+
+describe("signEdits", () => {
+  it("sends edits of the page's text apart from the annotations, as Save does", () => {
+    const rect = { kind: "rect", page: 1, x: 0, y: 0, width: 10, height: 10, color: { r: 0, g: 0, b: 0 }, strokeWidth: 1 } as unknown as Annotation;
+    const edit = { kind: "textEdit", page: 1, run: 7, original: "Hello World", content: "Hello Lord" } as unknown as Annotation;
+    expect(signEdits([rect, edit], 90, [{ name: "n", value: "v" }])).toEqual({
+      annotations: [rect],
+      rotationDelta: 90,
+      formFields: [{ name: "n", value: "v" }],
+      textEdits: [{ page: 1, run: 7, original: "Hello World", content: "Hello Lord" }],
+    });
   });
 });

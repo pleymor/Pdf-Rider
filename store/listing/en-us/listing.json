@@ -10,6 +10,8 @@
     "",
     "Annotate: text (bold, italic, underline, size, colour, alignment), rectangles and circles, right on the page. Highlight, underline or strike through the page's own text: the marks are saved as standard PDF annotations, which other PDF readers show too. Annotations stay editable when you reopen the file. File › Flatten annotations… saves a copy in which annotations and filled form fields can no longer be edited.",
     "",
+    "Edit text: pick Edit in the left bar, then click a line of the page's own text (or reach it with Tab) and type over it. The line keeps its font, size and colour when the font has the characters; otherwise it is written in the same font installed on your computer, or the closest one, and the app says so. The old text is taken out of the page. Changes can be undone until you save, and the first save goes to a copy, \"name - edited.pdf\".",
+    "",
     "Sign: draw your signature with a calligraphy pen on a large, resizable pad, or pick an image file. Keep it for next time, then place it on the page: a drawn signature goes on as vectors, sharp at any size, and keeps its proportions. File › Sign with a certificate… adds a digital signature with your own certificate, from Windows (smart cards included) or a .pfx file, visible or not, in a new file; the private key never leaves Windows. A signed PDF shows who signed it and whether it has changed since.",
     "",
     "Forms: text fields, checkboxes and radio buttons, with Tab to move between fields. Values are saved into the PDF.",
@@ -38,7 +40,7 @@
     "",
     "Multilingual: the interface speaks English, French and 18 more languages. The Language setting in Settings switches it at once, no restart needed.",
     "",
-    "Good to know: PDF Rider runs on Windows only. It adds text, shapes, signatures and form values to a PDF, but does not edit the text already in it. A drawn signature is not a qualified electronic signature (eIDAS). Recognized text outside the Western European alphabets (Cyrillic, Arabic, Asian scripts, letters such as Turkish ğ or Vietnamese ư) can be selected and copied, but is not yet kept when saving. The source code is on GitHub, under the MIT license."
+    "Good to know: PDF Rider runs on Windows only. It edits the text already in a PDF one line at a time (paragraphs do not reflow, images cannot be edited), and editing a digitally signed PDF invalidates its signature. A drawn signature is not a qualified electronic signature (eIDAS). Recognized text outside the Western European alphabets (Cyrillic, Arabic, Asian scripts, letters such as Turkish ğ or Vietnamese ư) can be selected and copied, but is not yet kept when saving. The source code is on GitHub, under the MIT license."
   ],
   "features": [
     "Crisp reading at any zoom, fit to width or height, rotation",

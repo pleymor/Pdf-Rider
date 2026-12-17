@@ -42,7 +42,7 @@ Scanned documents get special care. A scanned PDF opens with an offer to recogni
 
 The app has no account, no ads and no telemetry, and makes no network requests of its own. It speaks 20 languages, follows Windows' light or dark mode, works entirely from the keyboard and supports screen readers and high contrast. The source code is on GitHub under the MIT license.
 
-What it is not: PDF Rider runs on Windows only, it does not edit the text already in a PDF (what you add is an annotation), and it signs with a certificate but does not make qualified electronic signatures under eIDAS by itself. The limits are listed below.
+What it is not: PDF Rider runs on Windows only, it edits the text already in a PDF one line at a time only (no reflow of paragraphs, no editing of images), and it signs with a certificate but does not make qualified electronic signatures under eIDAS by itself. The limits are listed below.
 
 ---
 
@@ -61,6 +61,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 - Signature drawn with a calligraphy pen on a large pad, or from an image; drawn signatures are placed as vectors, sharp at any size, and can be kept for next time
 - Sign with a certificate: from Windows (smart cards included) or a .pfx file, with a visible box or invisibly, in a new file (PAdES, the private key never leaves Windows, no timestamp server); a signed PDF shows who signed it and whether it changed since
 - Flatten annotations: a copy where annotations and filled fields can no longer be edited
+- Edit text: a line of the page's own text is edited in place, in its font, size and colour when the font has the characters (otherwise the same font installed on the computer, or the closest one, embedded, and the app says so); the old text is taken out of the page, and the first save goes to a copy, "name - edited.pdf"
 - Fill forms: text fields, checkboxes, radio buttons; values are saved in the PDF
 
 **Scans**
@@ -87,7 +88,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 ## Limits
 
 - **Windows only.** Windows 10 and 11, 64-bit (x64). No macOS, Linux, mobile or web version.
-- **No editing of existing text or images.** PDF Rider adds text, shapes, signatures and form values; it does not change what is already in the PDF.
+- **Existing text: one line at a time; images: not at all.** Edit text changes a line in place: a longer line does not push the rest of the paragraph, lines set at an angle cannot be edited, characters outside Western European scripts can only be written when the document's font already has them, and editing a digitally signed PDF invalidates its signature (the app warns). On a scan, only the invisible OCR text can be edited.
 - **Signatures are not eIDAS-qualified by themselves.** A drawn signature is a drawing or an image placed on the page. *Sign with a certificate* makes a digital signature (PAdES B-B) with your own certificate; it is a qualified electronic signature under the EU eIDAS regulation only when the certificate and the card holding it are qualified ones. It adds no timestamp (no timestamp server is called), so the signing time is the PC's clock.
 - **OCR outside Western European scripts is not saved yet.** Recognized text in other scripts (Cyrillic, Arabic, Asian and Indic scripts, letters such as Turkish ğ or Vietnamese ư) can be selected and copied after recognition, but is not yet kept when the file is saved. Recognition only offers the OCR languages installed in Windows, and a page scanned sideways must be rotated first.
 - **Few formats besides PDF.** Images and CBZ comics open; EPUB, MOBI, CBR, DjVu, XPS and CHM do not.

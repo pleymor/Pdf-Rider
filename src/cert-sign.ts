@@ -12,7 +12,18 @@
 import type { Translations } from "./i18n";
 import { fill } from "./i18n";
 import { Sheet } from "./sheet";
-import type { CertificateInfo, CertSource, SignatureCheck } from "./tauri-bridge";
+import type { CertificateInfo, CertSignRequest, CertSource, SignatureCheck } from "./tauri-bridge";
+import type { Annotation, FormFieldValue } from "./models";
+import { splitTextEdits } from "./text-edit";
+
+/**
+ * The unsaved changes saved into the signed copy: edits of the page text
+ * (#66) apart from the stored annotations, as Save sends them.
+ */
+export function signEdits(annotations: Annotation[], rotationDelta: number, formFields: FormFieldValue[]): NonNullable<CertSignRequest["edits"]> {
+  const split = splitTextEdits(annotations);
+  return { annotations: split.annotations, rotationDelta, formFields, textEdits: split.textEdits };
+}
 
 // ── Dates ─────────────────────────────────────────────────────────────────────
 

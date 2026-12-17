@@ -11,6 +11,7 @@ use serde::Deserialize;
 use crate::commands::pdf::save_annotated_pdf;
 use crate::pdf::certsign::{find_signatures, sign_pdf, CmsSigner, SignOptions};
 use crate::pdf::models::{Annotation, SignatureAnnotation};
+use crate::pdf::text_edit::TextEdit;
 use crate::pdf::writer::FormFieldValue;
 use crate::pdf::protect::{write_replacing, Lock, UNLOCKED_PREFIX};
 
@@ -34,6 +35,9 @@ pub struct Edits {
     pub annotations: Vec<Annotation>,
     pub rotation_delta: i64,
     pub form_fields: Vec<FormFieldValue>,
+    /// Unsaved edits of the page text (#66), saved with the rest before signing.
+    #[serde(default)]
+    pub text_edits: Vec<TextEdit>,
 }
 
 /// What signing needs besides the certificate.
@@ -159,6 +163,7 @@ pub(crate) fn sign_file(req: &SignRequest, signer_name: &str, signer: &mut dyn C
                 e.rotation_delta,
                 e.form_fields.clone(),
                 req.lock.clone(),
+                Some(e.text_edits.clone()),
             );
             if let Err(err) = saved {
                 let _ = std::fs::remove_file(&stage);
@@ -251,7 +256,7 @@ mod tests {
             "bold": false, "italic": false, "underline": false, "alignment": "left"
         }))
         .unwrap();
-        let edits = Edits { annotations: vec![text], rotation_delta: 0, form_fields: vec![] };
+        let edits = Edits { annotations: vec![text], rotation_delta: 0, form_fields: vec![], text_edits: vec![] };
         let req = request(&dir, &src, Some(edits), None);
         sign_file(&req, "Ada", &mut FakeSigner::new()).unwrap();
         let out = std::fs::read(&req.output_path).unwrap();
@@ -265,6 +270,26 @@ mod tests {
             .filter(|n| n.starts_with(&format!("{UNLOCKED_PREFIX}certsign-{}-", std::process::id())))
             .collect();
         assert!(left.is_empty(), "no staging file left: {left:?}");
+    }
+
+    #[test]
+    fn unsaved_text_edits_are_saved_then_signed() {
+        let _turn = STAGING.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = TempDir::new("text-edits");
+        let src = dir.path("doc.pdf");
+        let base = sample_pdf(1, false, false);
+        std::fs::write(&src, &base).unwrap();
+        let doc = lopdf::Document::load_mem(&base).unwrap();
+        let runs = crate::pdf::text_edit::page_text(&doc, 1, &Default::default()).unwrap().runs;
+        let run = runs.iter().find(|r| r.text.contains("PAGE 1")).expect("the page's line");
+        let edit = TextEdit { page: 1, run: run.id, original: run.text.clone(), content: "PAGE ONE".into() };
+        let edits = Edits { annotations: vec![], rotation_delta: 0, form_fields: vec![], text_edits: vec![edit] };
+        let req = request(&dir, &src, Some(edits), None);
+        sign_file(&req, "Ada", &mut FakeSigner::new()).unwrap();
+        let out = std::fs::read(&req.output_path).unwrap();
+        let text = lopdf::Document::load_mem(&out).unwrap().extract_text(&[1]).unwrap();
+        assert!(text.contains("PAGE ONE") && !text.contains("PAGE 1"), "the edited line is in the signed copy: {text:?}");
+        assert!(find_signatures(&out, None).unwrap()[0].covers_whole_file);
     }
 
     #[test]
@@ -283,7 +308,7 @@ mod tests {
         // With changes, saved from its unlocked copy: still protected, signed
         let unlocked = dir.path("unlocked.pdf");
         crate::pdf::protect::unlock(Path::new(&src), "rider-aes128", Path::new(&unlocked)).unwrap();
-        let mut req = request(&dir, &src, Some(Edits { annotations: vec![], rotation_delta: 90, form_fields: vec![] }), Some(lock));
+        let mut req = request(&dir, &src, Some(Edits { annotations: vec![], rotation_delta: 90, form_fields: vec![], text_edits: vec![] }), Some(lock));
         req.display_path = unlocked;
         sign_file(&req, "Ada", &mut FakeSigner::new()).unwrap();
         let out = std::fs::read(&req.output_path).unwrap();

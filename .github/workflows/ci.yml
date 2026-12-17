@@ -143,3 +143,6 @@ jobs:
 
       - name: Sign with a certificate (sheet, signatures bar, signature box)
         run: npm run e2e:certsign
+
+      - name: Edit text
+        run: npm run e2e:text-edit

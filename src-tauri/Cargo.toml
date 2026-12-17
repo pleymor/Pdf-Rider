@@ -35,6 +35,9 @@ sha2 = "0.10"
 image = { version = "0.25", features = ["png", "jpeg", "gif", "bmp", "webp", "tiff"] }
 # Comic archives (formats/zip.rs): already built for lopdf.
 flate2 = "1"
+# Edit text (pdf/system_font.rs): reads installed fonts to embed a subset when the
+# document's font lacks a character. MIT/Apache-2.0; already built for lopdf.
+ttf-parser = "0.25"
 fax = "0.2"
 base64 = "0.22"
 winreg = "0.52"

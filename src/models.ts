@@ -115,12 +115,45 @@ export interface MarkupAnnotation extends BaseAnnotation {
   quads: Quad[];
 }
 
+/**
+ * An edit of the text already on the page (#66), not saved yet: one run of
+ * the page's content (see src-tauri/src/pdf/text_edit.rs) and its new text.
+ * Until saved, the old line is covered and the new text drawn over it; on
+ * save the page content itself is rewritten. Never stored as an annotation.
+ * (x, y, width, height): the box covering the old line, in PDF user space.
+ */
+export interface TextEditAnnotation extends BaseAnnotation {
+  kind: "textEdit";
+  width: number;
+  height: number;
+  /** The run (its id on the page) and its text when it was edited. */
+  run: number;
+  original: string;
+  content: string;
+  /** Where its baseline is, and its font size, in PDF user space. */
+  baseline: number;
+  size: number;
+  color: RgbColor;
+  /** The page colour around the line (sampled), to cover the old text. */
+  background: RgbColor;
+  family: "sans" | "serif" | "mono";
+  /** The installed font the line is written in when the document's lacks a character (drawn in until saved). */
+  similar?: string;
+  bold: boolean;
+  italic: boolean;
+  /** Written in a similar standard font: the document's lacks a character. */
+  fallback: boolean;
+  /** Invisible text (an OCR layer): only the searchable text changes. */
+  invisible: boolean;
+}
+
 export type Annotation =
   | RectAnnotation
   | CircleAnnotation
   | TextAnnotation
   | SignatureAnnotation
-  | MarkupAnnotation;
+  | MarkupAnnotation
+  | TextEditAnnotation;
 
 // ── Form fields ───────────────────────────────────────────────────────────────
 
@@ -133,7 +166,7 @@ export interface FormFieldValue {
 
 // ── Tool state ────────────────────────────────────────────────────────────────
 
-export type ToolKind = "select" | "rect" | "circle" | "text" | "signature" | MarkupStyle;
+export type ToolKind = "select" | "rect" | "circle" | "text" | "signature" | MarkupStyle | "editText";
 
 export interface ActiveToolState {
   tool: ToolKind;
