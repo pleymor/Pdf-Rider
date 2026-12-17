@@ -1024,6 +1024,58 @@ body.print-mode .menus, body.print-mode .rail, body.print-mode .ctxbar { display
   .note-icon:focus-visible, .note-popup-btn:focus-visible { outline-color: Highlight; }
   .note-popup:focus-within { outline: 2px solid Highlight; }
 }
+/* Edit text (#66): one button over each line of the page's text, above the
+   annotations; a line turns into a field in place. On the white page in both
+   themes, like the selection outline. */
+.text-edit-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.text-edit-layer .text-run {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 1px dashed rgba(179, 19, 61, 0.35);
+  border-radius: 2px;
+  background: transparent;
+  cursor: text;
+  pointer-events: auto;
+}
+.text-edit-layer .text-run:hover {
+  border-color: #b3133d;
+  background: rgba(179, 19, 61, 0.06);
+}
+.text-edit-layer .text-run:focus-visible {
+  outline: 2px solid #b3133d;
+  outline-offset: 1px;
+}
+.text-edit-layer .text-run.edited {
+  border-style: solid;
+}
+.text-edit-layer .text-run.invisible-text {
+  border-color: rgba(30, 24, 35, 0.35);
+}
+.text-edit-layer .text-run-input {
+  position: absolute;
+  /* As wide as its text, never narrower than the line it replaces (min-width). */
+  field-sizing: content;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 2px;
+  border: none;
+  outline: 2px solid #b3133d;
+  background: #fff;
+  color: #1e1823;
+  line-height: 1;
+  pointer-events: auto;
+}
+@media (forced-colors: active) {
+  .text-edit-layer .text-run { border-color: CanvasText; }
+  .text-edit-layer .text-run:focus-visible,
+  .text-edit-layer .text-run-input { outline-color: Highlight; }
+}
 
 
 /* ── Welcome ────────────────────────────────────────────────────────────── */

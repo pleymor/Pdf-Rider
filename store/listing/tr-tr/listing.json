@@ -14,6 +14,8 @@
     "",
     "Notlar: sayfadaki bir noktaya yapışkan not gibi bir yorum iliştirin. Tıklayınca açılan küçük bir simge olarak görünür, geri kalan zamanda sayfayı kapatmaz; notlar taşınabilir, düzenlenebilir ve silinebilir. Diğer PDF okuyucuların da gösterdiği standart PDF notları olarak kaydedilir ve yazdırılmaz. Başka okuyucularda eklenen notlar gösterilir ve korunur.",
     "",
+    "Metni düzenle: Sol çubukta Düzenle’yi seçin, sayfanın kendi metninden bir satıra tıklayın (ya da Tab ile ona gelin) ve üzerine yazın. Yazı tipi karakterleri içeriyorsa satır yazı tipini, boyutunu ve rengini korur; içermiyorsa bilgisayarda yüklü aynı yazı tipiyle ya da en yakınıyla yazılır ve uygulama bunu bildirir. Eski metin sayfadan çıkarılır. Değişiklikler kaydedene kadar geri alınabilir ve ilk kayıt bir kopyaya yapılır: “ad - düzenlendi.pdf”.",
+    "",
     "İmza: imzanızı büyük ve boyutu ayarlanabilir bir alanda hat kalemiyle çizin ya da bir resim dosyası seçin. Bir dahaki sefere saklayın, sonra sayfaya yerleştirin: çizilen imza vektör olarak eklenir, her boyutta net kalır ve oranlarını korur.",
     "",
     "Formlar: metin alanları, onay kutuları ve seçenek düğmeleri; alanlar arasında Tab ile geçiş. Değerler PDF’nin içine kaydedilir.",
@@ -42,7 +44,7 @@
     "",
     "Çok dilli: arayüz Türkçe, İngilizce ve Fransızca dahil 20 dil konuşuyor. Ayarlar’daki Dil seçeneği arayüzü anında değiştirir, yeniden başlatmaya gerek yok.",
     "",
-    "Bilmekte yarar var: PDF Rider yalnızca Windows’ta çalışır. PDF’ye metin, şekil, imza ve form değerleri ekler, ancak PDF’de zaten bulunan metni düzenlemez. Çizilen imza nitelikli elektronik imza (eIDAS) değildir. Batı Avrupa alfabeleri dışında tanınan metin (ş, ğ, ı gibi Türkçe harfler dahil) seçilip kopyalanabilir, ancak kaydederken henüz dosyada tutulmaz. Kaynak kodu MIT lisansıyla GitHub’da."
+    "Bilmekte yarar var: PDF Rider yalnızca Windows’ta çalışır. PDF’de zaten bulunan metni satır satır düzenler (paragraflar yeniden akmaz, görseller düzenlenemez); dijital olarak imzalanmış bir PDF’yi düzenlemek imzasını geçersiz kılar. Çizilen imza nitelikli elektronik imza (eIDAS) değildir. Batı Avrupa alfabeleri dışında tanınan metin (ş, ğ, ı gibi Türkçe harfler dahil) seçilip kopyalanabilir, ancak kaydederken henüz dosyada tutulmaz. Kaynak kodu MIT lisansıyla GitHub’da."
   ],
   "features": [
     "Her yakınlaştırmada net okuma, genişliğe veya yüksekliğe sığdırma, döndürme",

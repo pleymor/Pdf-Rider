@@ -24,6 +24,7 @@
     "e2e:tabs-app": "node e2e/tabs-app.e2e.mjs",
     "e2e:ocr": "node e2e/ocr.e2e.mjs",
     "e2e:clean": "node e2e/clean.e2e.mjs",
+    "e2e:text-edit": "node e2e/text-edit.e2e.mjs",
     "e2e:ocr-app": "node e2e/ocr-app.e2e.mjs",
     "e2e:clean-app": "node e2e/clean-app.e2e.mjs",
     "e2e:password-app": "node e2e/password-app.e2e.mjs",

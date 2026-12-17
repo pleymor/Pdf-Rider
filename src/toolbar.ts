@@ -31,7 +31,7 @@ import {
   ICON_PAGE_UP, ICON_PAGE_DOWN, ICON_ZOOM_OUT, ICON_ZOOM_IN, ICON_EDITOR_FREE_TEXT,
   ICON_RECT, ICON_CIRCLE, ICON_ALIGN_LEFT, ICON_ALIGN_CENTER, ICON_ALIGN_RIGHT,
   ICON_FIT_WIDTH, ICON_FIT_HEIGHT, ICON_ROTATE_CW,
-  ICON_C_UNDO, ICON_C_REDO, ICON_C_SAVE, ICON_C_POINTER, ICON_C_BOLD, ICON_C_ITALIC,
+  ICON_C_UNDO, ICON_C_REDO, ICON_C_SAVE, ICON_C_POINTER, ICON_C_EDIT_TEXT, ICON_C_BOLD, ICON_C_ITALIC,
   ICON_C_UNDERLINE, ICON_C_HIGHLIGHT, ICON_C_MARK_UNDERLINE, ICON_C_STRIKEOUT, ICON_C_DRAW, ICON_C_ERASER, ICON_C_NOTE, ICON_C_LAYER_UP, ICON_C_LAYER_DOWN, ICON_C_CHECK, ICON_C_STROKE_WIDTH, ICON_C_MORE,
 } from "./icons";
 
@@ -68,6 +68,10 @@ export class Toolbar {
   private readSection!: HTMLElement;
   private annotateSection!: HTMLElement;
   private isAnnotationMode = false;
+  /** In the Edit section (#66): annotate mode with Edit text as its only tool. */
+  private isEditMode = false;
+  private toolsGroup!: HTMLElement;
+  private editGroup!: HTMLElement;
   private pageInput!: HTMLInputElement;
   private pageTotal!: HTMLSpanElement;
   private pageNavSection!: HTMLElement;
@@ -225,6 +229,7 @@ export class Toolbar {
   }
 
   get annotationMode(): boolean { return this.isAnnotationMode; }
+  get editMode(): boolean { return this.isAnnotationMode && this.isEditMode; }
 
   getStyle(): ActiveToolState {
     return { ...this.state };
@@ -337,19 +342,35 @@ export class Toolbar {
     if (changed) this.fitBar();
   }
 
-  /** Enters or leaves annotate mode (the rail's Read and Annotate tools, Done). */
-  setAnnotationMode(on: boolean): void {
-    if (on === this.isAnnotationMode) return;
+  /**
+   * Enters or leaves annotate mode (the rail's Read and Annotate tools, Done),
+   * or, with `edit`, the Edit section: the same mode (undo, Done, Save) with
+   * Edit text as its only tool, the annotation tools hidden.
+   */
+  setAnnotationMode(on: boolean, edit = false): void {
+    edit = on && edit;
+    if (on === this.isAnnotationMode && edit === this.isEditMode) return;
     this.isAnnotationMode = on;
-    this.contextEl.dataset["mode"] = on ? "annotate" : "read";
+    this.isEditMode = edit;
+    this.contextEl.dataset["mode"] = !on ? "read" : edit ? "edit" : "annotate";
     this.readSection.style.display = on ? "none" : "flex";
     this.annotateSection.style.display = on ? "flex" : "none";
+    this.toolsGroup.style.display = edit ? "none" : "";
+    this.editGroup.style.display = edit ? "" : "none";
     if (!on) {
       this.clearActiveTool();
       this.hideTextStyles();
       this.hideShapeStyles();
       this.hideMarkupStyles();
       this.hideInkStyles();
+    } else if (edit) {
+      this.hideTextStyles();
+      this.hideShapeStyles();
+      this.hideMarkupStyles();
+      this.hideInkStyles();
+      this.setActiveTool("editText");
+    } else if (this.state.tool === "editText") {
+      this.setActiveTool("select");
     } else {
       this.markTool(this.state.tool);
     }
@@ -784,6 +805,7 @@ export class Toolbar {
   private buildAnnotateSection(s: HTMLElement): void {
     // Tools: Select, Rectangle, Ellipse, Text
     const tools = this.group("seg tools");
+    this.toolsGroup = tools;
     tools.setAttribute("role", "group");
     const defs: [ToolKind, string, string, keyof Translations, (keyof Translations)?][] = [
       ["select",    ICON_C_POINTER,        "Select",         "annSelect"],
@@ -816,7 +838,18 @@ export class Toolbar {
       this.toolBtns[kind] = b;
       tools.append(b);
     }
-    s.append(tools, this.sep());
+    // Edit text (#66) changes the page's own text rather than adding to it:
+    // the only tool of the Edit section, where the annotation tools are hidden.
+    this.editGroup = this.group("seg edit-tools");
+    this.editGroup.setAttribute("role", "group");
+    this.editGroup.style.display = "none";
+    const editText = this.textBtn("seg-btn", ICON_C_EDIT_TEXT, "Edit text", "ttEditText");
+    editText.dataset["tool"] = "editText";
+    editText.setAttribute("aria-pressed", "false");
+    editText.addEventListener("click", () => this.setActiveTool("editText"));
+    this.toolBtns["editText"] = editText;
+    this.editGroup.append(editText);
+    s.append(tools, this.editGroup, this.sep());
     // The narrowest bar has no room left for one more tool (see fitBar).
     this.collapse(s, this.toolBtns["note"]!, 9);
 

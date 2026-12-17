@@ -64,8 +64,8 @@ test('the press kit quotes no price or subscription amount', () => {
 
 test('the press kit states the limits in both languages', () => {
   const limits = {
-    'README.md': [/Windows only/, /does not edit the text already in a PDF/, /eIDAS/, /Western European scripts is not saved yet/],
-    'README.fr.md': [/uniquement sous Windows/, /ne modifie pas le texte déjà présent/, /eIDAS/, /alphabets d'Europe occidentale n'est pas encore enregistré/],
+    'README.md': [/Windows only/, /edits the text already in a PDF one line at a time only/, /invalidates its signature/, /eIDAS/, /Western European scripts is not saved yet/],
+    'README.fr.md': [/uniquement sous Windows/, /ne modifie le texte déjà présent dans un PDF que ligne par ligne/, /invalide sa signature/, /eIDAS/, /alphabets d'Europe occidentale n'est pas encore enregistré/],
   };
   for (const kit of KITS) {
     const md = read(kit);

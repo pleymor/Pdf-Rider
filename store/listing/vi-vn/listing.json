@@ -14,6 +14,8 @@
     "",
     "Ghi chú: ghim một bình luận vào một chỗ trên trang, như giấy nhớ. Bình luận hiện thành một biểu tượng nhỏ, mở ra khi bấm và không che trang vào lúc khác; ghi chú có thể di chuyển, sửa và xóa. Ghi chú được lưu dưới dạng ghi chú PDF chuẩn, các trình đọc PDF khác cũng hiển thị, và không được in. Ghi chú tạo trong trình đọc khác được hiển thị và giữ lại.",
     "",
+    "Sửa văn bản: chọn Sửa ở thanh bên trái, rồi nhấp vào một dòng văn bản của trang (hoặc đến đó bằng Tab) và gõ đè lên. Dòng giữ nguyên phông, cỡ chữ và màu khi phông có đủ ký tự; nếu không, dòng được viết bằng chính phông đó đã cài trên máy, hoặc phông gần nhất, và ứng dụng sẽ báo. Văn bản cũ được gỡ khỏi trang. Có thể hoàn tác thay đổi cho đến khi lưu, và lần lưu đầu tiên ghi vào một bản sao, \"tên - đã sửa.pdf\".",
+    "",
     "Ký: vẽ chữ ký bằng bút thư pháp trên một bảng ký lớn, đổi được kích thước, hoặc chọn một tệp hình ảnh. Lưu lại cho lần sau rồi đặt lên trang: chữ ký vẽ tay được chèn dưới dạng vector, sắc nét ở mọi kích thước và giữ nguyên tỷ lệ.",
     "",
     "Biểu mẫu: trường văn bản, hộp kiểm và nút chọn, nhấn Tab để chuyển giữa các trường. Giá trị được lưu thẳng vào PDF.",
@@ -42,7 +44,7 @@
     "",
     "Đa ngôn ngữ: giao diện có 20 ngôn ngữ, trong đó có tiếng Việt, tiếng Anh và tiếng Pháp. Mục Ngôn ngữ trong Cài đặt đổi ngôn ngữ ngay lập tức, không cần khởi động lại.",
     "",
-    "Cần biết: PDF Rider chỉ chạy trên Windows. Ứng dụng thêm văn bản, hình, chữ ký và giá trị biểu mẫu vào PDF, nhưng không sửa văn bản vốn có trong tệp. Chữ ký vẽ tay không phải là chữ ký điện tử đủ điều kiện (eIDAS). Văn bản nhận dạng được ngoài bảng chữ cái Tây Âu (trong đó có nhiều chữ cái tiếng Việt như ă, đ, ơ, ư) có thể chọn và sao chép, nhưng khi lưu thì chưa được giữ lại trong tệp. Mã nguồn có trên GitHub theo giấy phép MIT."
+    "Cần biết: PDF Rider chỉ chạy trên Windows. Ứng dụng sửa văn bản vốn có trong PDF từng dòng một (đoạn văn không tự dàn lại, không sửa được hình ảnh), và sửa một PDF có chữ ký số sẽ làm chữ ký đó mất hiệu lực. Chữ ký vẽ tay không phải là chữ ký điện tử đủ điều kiện (eIDAS). Văn bản nhận dạng được ngoài bảng chữ cái Tây Âu (trong đó có nhiều chữ cái tiếng Việt như ă, đ, ơ, ư) có thể chọn và sao chép, nhưng khi lưu thì chưa được giữ lại trong tệp. Mã nguồn có trên GitHub theo giấy phép MIT."
   ],
   "features": [
     "Đọc sắc nét ở mọi mức thu phóng, vừa chiều rộng hoặc chiều cao, xoay trang",
