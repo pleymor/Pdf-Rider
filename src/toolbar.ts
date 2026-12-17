@@ -12,6 +12,7 @@ import {
   hexToRgb,
   rgbToHex,
   type ActiveToolState,
+  type InkTool,
   type MarkupStyle,
   type RgbColor,
   type TextAlignmentValue,
@@ -22,13 +23,15 @@ import type { Translations } from "./i18n";
 import { MENUS, type ToolbarEvent } from "./menus";
 import { RIDER_EN } from "./i18n-rider";
 import { MARKUP_EN } from "./i18n-markup";
+import { INK_EN } from "./i18n-ink";
 import { isMarkupTool } from "./text-markup";
+import { isInkTool } from "./ink";
 import {
   ICON_PAGE_UP, ICON_PAGE_DOWN, ICON_ZOOM_OUT, ICON_ZOOM_IN, ICON_EDITOR_FREE_TEXT,
   ICON_RECT, ICON_CIRCLE, ICON_ALIGN_LEFT, ICON_ALIGN_CENTER, ICON_ALIGN_RIGHT,
   ICON_FIT_WIDTH, ICON_FIT_HEIGHT, ICON_ROTATE_CW,
   ICON_C_UNDO, ICON_C_REDO, ICON_C_SAVE, ICON_C_POINTER, ICON_C_EDIT_TEXT, ICON_C_BOLD, ICON_C_ITALIC,
-  ICON_C_UNDERLINE, ICON_C_HIGHLIGHT, ICON_C_MARK_UNDERLINE, ICON_C_STRIKEOUT, ICON_C_LAYER_UP, ICON_C_LAYER_DOWN, ICON_C_CHECK, ICON_C_STROKE_WIDTH, ICON_C_MORE,
+  ICON_C_UNDERLINE, ICON_C_HIGHLIGHT, ICON_C_MARK_UNDERLINE, ICON_C_STRIKEOUT, ICON_C_DRAW, ICON_C_ERASER, ICON_C_NIB, ICON_C_LAYER_UP, ICON_C_LAYER_DOWN, ICON_C_CHECK, ICON_C_STROKE_WIDTH, ICON_C_MORE,
 } from "./icons";
 
 export type { ToolbarEvent } from "./menus";
@@ -103,6 +106,15 @@ export class Toolbar {
   private shapeVisible = false;
   /** The text markup whose colour the colour controls show and set (tool or selected mark). */
   private markupStyle: MarkupStyle | null = null;
+  private inkStyleSection!: HTMLElement;
+  private inkModeGroup!: HTMLElement;
+  /** Switches the Draw tool to its eraser, and back to its pen. */
+  private eraserBtn!: HTMLButtonElement;
+  private inkWidthGroup!: HTMLElement;
+  private inkWidthInput!: HTMLInputElement;
+  private nibBtn!: HTMLButtonElement;
+  /** What the Draw tool's controls are shown for: its pen, its eraser, a selected drawing (null), or nothing. */
+  private inkShown: InkTool | null | undefined = undefined;
 
   // Narrow windows: what does not fit in the bar goes, step by step, into the
   // "More" (…) panel, or loses its label (see fitBar). Each section (read,
@@ -285,6 +297,35 @@ export class Toolbar {
     if (changed) this.fitBar();
   }
 
+  /**
+   * Controls of the Draw tool: the eraser, and the pen's colour and width
+   * (`mode` "ink"); the eraser only ("eraser"); or the colour and width of a
+   * selected drawing (null).
+   */
+  showInkStyles(state: Pick<ActiveToolState, "color" | "inkWidth" | "inkNib">, mode: InkTool | null): void {
+    this.state.color = { ...state.color };
+    this.state.inkWidth = state.inkWidth;
+    this.state.inkNib = state.inkNib;
+    this.inkWidthInput.value = String(state.inkWidth);
+    this.setPressed(this.nibBtn, state.inkNib === "calligraphy");
+    const changed = this.inkShown !== mode;
+    this.inkShown = mode;
+    this.inkStyleSection.style.display = "flex";
+    this.inkModeGroup.style.display = mode === null ? "none" : "flex";
+    this.inkWidthGroup.style.display = mode === "eraser" ? "none" : "flex";
+    this.setPressed(this.eraserBtn, mode === "eraser");
+    this.refreshColor();
+    if (changed) this.fitBar();
+  }
+
+  hideInkStyles(): void {
+    const changed = this.inkShown !== undefined;
+    this.inkShown = undefined;
+    this.inkStyleSection.style.display = "none";
+    this.refreshColor();
+    if (changed) this.fitBar();
+  }
+
   hideMarkupStyles(): void {
     const changed = this.markupStyle !== null;
     this.markupStyle = null;
@@ -323,10 +364,12 @@ export class Toolbar {
       this.hideTextStyles();
       this.hideShapeStyles();
       this.hideMarkupStyles();
+      this.hideInkStyles();
     } else if (edit) {
       this.hideTextStyles();
       this.hideShapeStyles();
       this.hideMarkupStyles();
+      this.hideInkStyles();
       this.setActiveTool("editText");
     } else if (this.state.tool === "editText") {
       this.setActiveTool("select");
@@ -774,11 +817,14 @@ export class Toolbar {
       // Text markup: select text on the page with the tool (or before).
       // Underline and strike through are its styles (see buildMarkupStyleSection).
       ["highlight", ICON_C_HIGHLIGHT,      "Highlight",      "annHighlight",     "annHighlightHint"],
+      // Freehand: pen and eraser (see buildInkStyleSection).
+      ["ink",       ICON_C_DRAW,           "Draw",           "annDraw",          "annDrawHint"],
     ];
+    const hints: Record<string, string> = { ...MARKUP_EN, ...INK_EN };
     for (const [kind, icon, label, key, hint] of defs) {
       const b = this.textBtn("seg-btn", icon, label, key);
       if (hint) {
-        b.title = MARKUP_EN[hint as keyof typeof MARKUP_EN] ?? label;
+        b.title = hints[hint] ?? label;
         this.reg(b, undefined, hint);
       }
       b.dataset["tool"] = kind;
@@ -830,6 +876,7 @@ export class Toolbar {
     this.buildTextStyleSection(s);
     this.buildShapeStyleSection(s);
     this.buildMarkupStyleSection(s);
+    this.buildInkStyleSection(s);
     this.buildMore(s);
     s.append(this.spacer());
 
@@ -1008,7 +1055,8 @@ export class Toolbar {
   }
 
   private refreshColor(): void {
-    const visible = this.textVisible || this.shapeVisible || this.markupStyle !== null;
+    const visible = this.textVisible || this.shapeVisible || this.markupStyle !== null
+      || (this.inkShown !== undefined && this.inkShown !== "eraser");
     this.colorGroup.style.display = visible ? "flex" : "none";
     const shown = this.markupStyle ? this.state.markupColors[this.markupStyle] : this.state.color;
     const hex = rgbToHex(shown).toLowerCase();
@@ -1146,6 +1194,55 @@ export class Toolbar {
     this.collapse(this.annotateSection, this.markupStyleSection, 4);
   }
 
+  /**
+   * The Draw tool's eraser (pressed: erasing; pressed again: the pen back;
+   * the Draw tool itself is the pen), the pen's width and its nib.
+   */
+  private buildInkStyleSection(container: HTMLElement): void {
+    this.inkStyleSection = this.group("ctx-group");
+    this.inkStyleSection.style.display = "none";
+    this.inkModeGroup = this.group("ctx-group");
+    this.eraserBtn = this.iconBtn(ICON_C_ERASER, INK_EN.annEraser, "annEraser");
+    this.eraserBtn.dataset["ink"] = "eraser";
+    this.setPressed(this.eraserBtn, false);
+    this.eraserBtn.addEventListener("click", () => this.setActiveTool(this.state.tool === "eraser" ? "ink" : "eraser"));
+    this.inkModeGroup.append(this.eraserBtn);
+
+    this.inkWidthInput = document.createElement("input");
+    this.inkWidthInput.type = "number";
+    this.inkWidthInput.className = "field-input size-input";
+    this.inkWidthInput.dataset["inkWidth"] = "";
+    this.inkWidthInput.title = INK_EN.annPenWidth;
+    this.inkWidthInput.setAttribute("aria-label", INK_EN.annPenWidth);
+    this.reg(this.inkWidthInput, undefined, "annPenWidth");
+    this.inkWidthInput.value = String(this.state.inkWidth);
+    this.inkWidthInput.min = "0.5";
+    this.inkWidthInput.max = "20";
+    this.inkWidthInput.step = "0.5";
+    this.inkWidthInput.addEventListener("change", () => {
+      const w = parseFloat(this.inkWidthInput.value);
+      if (!isNaN(w) && w > 0) { this.state.inkWidth = w; this.emitStyleChange(); }
+    });
+    // The signature's calligraphy nib instead of the round tip.
+    this.nibBtn = this.iconBtn(ICON_C_NIB, INK_EN.annNibCalligraphy, "annNibCalligraphy");
+    this.nibBtn.dataset["inkNib"] = "";
+    this.setPressed(this.nibBtn, this.state.inkNib === "calligraphy");
+    this.nibBtn.addEventListener("click", () => {
+      this.state.inkNib = this.state.inkNib === "calligraphy" ? "round" : "calligraphy";
+      this.setPressed(this.nibBtn, this.state.inkNib === "calligraphy");
+      this.emitStyleChange();
+    });
+    // The nib before the width, where the shapes show a width icon: the pen
+    // and its width (the bar has no room for both at 1280 px).
+    this.inkWidthGroup = this.group("ctx-group");
+    this.inkWidthGroup.append(this.nibBtn, this.inkWidthInput);
+
+    this.inkStyleSection.append(this.inkModeGroup, this.inkWidthGroup);
+    container.append(this.inkStyleSection);
+    this.collapse(this.annotateSection, this.inkModeGroup, 4);
+    this.collapse(this.annotateSection, this.inkWidthGroup, 5);
+  }
+
   // ── Shared logic ────────────────────────────────────────────────────────────
 
   private commitZoomInput(): void {
@@ -1165,10 +1262,11 @@ export class Toolbar {
 
   private markTool(tool: ToolKind): void {
     for (const [kind, btn] of Object.entries(this.toolBtns) as [ToolKind, HTMLButtonElement][]) {
-      // The Highlight tool is in hand whatever its style.
-      this.setPressed(btn, kind === tool || (kind === "highlight" && isMarkupTool(tool)));
+      // The Highlight tool is in hand whatever its style, the Draw tool with its pen or its eraser.
+      this.setPressed(btn, kind === tool || (kind === "highlight" && isMarkupTool(tool)) || (kind === "ink" && isInkTool(tool)));
     }
     for (const b of this.markupBtns) this.setPressed(b, b.dataset["markup"] === tool);
+    if (this.eraserBtn) this.setPressed(this.eraserBtn, tool === "eraser");
   }
 
   private setActiveTool(tool: ToolKind): void {

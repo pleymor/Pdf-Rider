@@ -142,7 +142,13 @@ pub fn add_markup_annotation(doc: &mut Document, page_id: ObjectId, ann: &Markup
         "AP" => dictionary! { "N" => Object::Reference(ap_id) },
     };
     let annot_id = doc.add_object(Object::Dictionary(annot));
+    append_annot(doc, page_id, annot_id)?;
+    Ok(annot_id)
+}
 
+/// Puts the annotation `annot_id` at the end of the page's /Annots (inline
+/// in `doc`, or none).
+pub fn append_annot(doc: &mut Document, page_id: ObjectId, annot_id: ObjectId) -> Result<(), String> {
     let page = doc
         .get_object_mut(page_id)
         .and_then(Object::as_dict_mut)
@@ -154,7 +160,7 @@ pub fn add_markup_annotation(doc: &mut Document, page_id: ObjectId, ann: &Markup
     };
     annots.push(Object::Reference(annot_id));
     page.set("Annots", Object::Array(annots));
-    Ok(annot_id)
+    Ok(())
 }
 
 /// Takes the annotations `ids` off the page's /Annots (inline in `doc`, or

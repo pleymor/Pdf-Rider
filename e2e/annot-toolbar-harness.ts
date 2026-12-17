@@ -45,7 +45,7 @@ toolbar.setAnnotationMode(true);
 toolbar.setDirty(true);
 toolbar.setHistoryState(true, false);
 
-type State = "select" | "shape" | "text" | "markup";
+type State = "select" | "shape" | "text" | "markup" | "ink";
 
 /** Shows the controls the app shows for a tool (main.ts: tool-change, selection). */
 function setState(state: State): void {
@@ -53,9 +53,11 @@ function setState(state: State): void {
   toolbar.hideTextStyles();
   toolbar.hideShapeStyles();
   toolbar.hideMarkupStyles();
+  toolbar.hideInkStyles();
   if (state === "shape") toolbar.showShapeStyles(s);
   if (state === "text") toolbar.showTextStyles(s);
   if (state === "markup") toolbar.showMarkupStyles("highlight", s.markupColors.highlight);
+  if (state === "ink") toolbar.showInkStyles(s, "ink");
 }
 
 function setLang(lang: string): void {
