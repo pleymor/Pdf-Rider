@@ -380,7 +380,7 @@ fn pdf_string(b: &[u8]) -> String {
 /// Make the page's /Resources (and its /Font and /XObject) direct
 /// dictionaries on the page, copying inherited or referenced ones, so that
 /// resources can be added without touching other pages.
-fn inline_resources(doc: &mut Document, page_id: ObjectId) -> Result<(), String> {
+pub(crate) fn inline_resources(doc: &mut Document, page_id: ObjectId) -> Result<(), String> {
     let res = inherited_resources(doc, page_id).unwrap_or_default();
     let mut res = res;
     for key in [b"Font".as_slice(), b"XObject".as_slice()] {

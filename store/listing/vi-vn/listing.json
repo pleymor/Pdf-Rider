@@ -36,6 +36,8 @@
     "",
     "Hình ảnh và truyện tranh: ảnh JPEG, PNG, GIF, BMP, WebP và TIFF cùng truyện tranh CBZ mở trong một thẻ như PDF, mỗi ảnh một trang theo thứ tự đọc, để đọc, thu phóng, xem song song, trình chiếu hoặc in. Chúng mở ở chế độ chỉ đọc: lưu thành PDF để chú thích hoặc ký. Tệp EPUB, MOBI và CBR chưa mở được.",
     "",
+    "Bôi đen: đánh dấu nội dung cần xóa (kéo một khung, chọn văn bản, hoặc tìm một từ và đánh dấu mọi chỗ xuất hiện), xem lại danh sách dấu, rồi Áp dụng bôi đen… lưu một tệp mới không còn văn bản, hình ảnh và nét vẽ dưới các dấu, thay bằng ô đen, và không còn văn bản đó trong thuộc tính tài liệu. Phần còn lại của trang vẫn là văn bản; trang chỉ có thể bôi đen dưới dạng ảnh sẽ được báo trước khi lưu. Dùng được với PDF có mật khẩu, và tệp vẫn được bảo vệ.",
+    "",
     "In: bản xem trước hiển thị từng tờ đúng như khi in ra, với lề thực của máy in, lần lượt từng tờ (Tờ 1 / 5). Chú thích, chữ ký và các trường biểu mẫu đã điền cũng được in ra. Mỗi tờ tự động theo hướng của trang tương ứng; chọn Vừa trang hoặc Kích thước thực. Trong File Explorer, chọn một hoặc nhiều PDF, nhấp chuột phải, chọn In (khi PDF Rider là ứng dụng PDF mặc định).",
     "",
     "Trình chiếu: hiển thị PDF dưới dạng trình chiếu toàn màn hình, từ trang đầu hoặc trang hiện tại, trên nền đen hoặc trắng, chuyển trang thủ công hoặc tự động.",

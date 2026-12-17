@@ -36,6 +36,8 @@
     "",
     "Images et BD : les images JPEG, PNG, GIF, BMP, WebP et TIFF et les BD CBZ s'ouvrent dans un onglet comme un PDF, une page par image dans l'ordre de lecture, pour les lire, zoomer, les afficher côte à côte, les présenter ou les imprimer. Elles s'ouvrent en lecture seule : enregistrez-en une en PDF pour l'annoter ou la signer. Les fichiers EPUB, MOBI et CBR ne s'ouvrent pas encore.",
     "",
+    "Caviarder : marquez ce qui doit disparaître (tracez un cadre, sélectionnez du texte, ou recherchez un mot pour en marquer toutes les occurrences), vérifiez la liste des marques, puis Appliquer le caviardage… enregistre un nouveau fichier sans le texte, les images et les dessins sous les marques, remplacés par des cadres noirs, et sans ce texte dans les propriétés du document. Le reste de la page reste du texte ; une page qui ne peut être caviardée qu'en image est signalée avant tout enregistrement. Fonctionne avec les PDF protégés par mot de passe, qui le restent.",
+    "",
     "Imprimer : l'aperçu montre chaque feuille telle qu'elle sortira, avec les vraies marges de l'imprimante, une feuille à la fois (Feuille 1 sur 5). Annotations, signatures et champs remplis s'impriment aussi. Chaque feuille prend automatiquement l'orientation de sa page ; Ajuster à la page ou Taille réelle. Depuis l'Explorateur de fichiers, sélectionnez un ou plusieurs PDF, clic droit, Imprimer (quand PDF Rider est l'application PDF par défaut).",
     "",
     "Présenter : affichez le PDF en diaporama plein écran, depuis la première page ou la page actuelle, sur fond noir ou blanc, avec avance manuelle ou automatique.",
