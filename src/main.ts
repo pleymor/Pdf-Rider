@@ -17,6 +17,7 @@ import { CompressModal, compressedCopyPath } from "./compress-modal";
 import { OcrBar, ocrBarState } from "./ocr-bar";
 import { ScanSheet } from "./scan-sheet";
 import { CleanSheet } from "./clean-sheet";
+import { RedactTool } from "./redact-tool";
 import {
   scannedPages, renderRgb, rgbToDataUrl, cleanDocument, cleanedCopyPath, samePath, PREVIEW_DPI,
 } from "./cleanup";
@@ -183,6 +184,17 @@ const rail               = new ToolRail(document.getElementById("rail")!);
 const ocrBar             = new OcrBar(document.getElementById("ocr-bar")!);
 const scanSheet          = new ScanSheet();
 const cleanSheet         = new CleanSheet();
+const redactTool         = new RedactTool({
+  tr: () => tr(),
+  current: () => cur,
+  pickCopyTarget: (tab, suffix) => pickCopyTarget(tab as DocTab, suffix),
+  confirm: async (text, title) => {
+    try { return await ask(text, { title, kind: "warning" }); } catch { return window.confirm(text); } // browser preview
+  },
+  toast: (text, error, lead) => showToast(text, error, lead ? { lead } : {}),
+  saved: (template, out) => savedToast(template, out),
+  leaveAnnotate: () => { if (toolbar.annotationMode) setAnnotationMode(false); },
+});
 
 const panesEl = document.getElementById("panes")!;
 const tabStrip = new TabStrip(document.getElementById("tabstrip")!, {
@@ -303,6 +315,7 @@ function refreshChrome(): void {
     toolbar.updateZoom(v.scale);
   }
   refreshOcrBar();
+  redactTool.follow(cur);
 }
 
 /**
@@ -546,6 +559,7 @@ async function discardTab(tab: DocTab, release = true): Promise<void> {
   tab.closed = true;
   tab.ocr?.ctrl.abort();
   tab.cleaning?.abort();
+  redactTool.forget(tab.id);
   model.remove(tab.id);
   docs.delete(tab.id);
   if (release) void releaseFile(tab.id).catch(() => {});
@@ -761,6 +775,7 @@ function wirePageOverlay(pv: PdfPageView, tab: DocTab): void {
   sigModal.applyTranslations(t);
   applyTranslationsToDOM(t);
   ocrBar.applyTranslations(t);
+  redactTool.setTranslations(t);
   fitHeadline();
 }
 settingsModal.onChange(s => {
@@ -780,6 +795,7 @@ settingsModal.onChange(s => {
   sigModal.applyTranslations(t);
   applyTranslationsToDOM(t);
   ocrBar.applyTranslations(t);
+  redactTool.setTranslations(t);
   fitHeadline();
 });
 
@@ -2171,6 +2187,10 @@ toolbar.on(async (e) => {
       await flattenFile();
       break;
 
+    case "redact":
+      redactTool.open();
+      break;
+
     case "add-password":
       await addPassword(cur);
       break;
@@ -2464,6 +2484,7 @@ const SHEET_TOOLS: Record<string, RailTool> = {
   "split-modal": "split",
   "compress-modal": "compress",
   "scan-modal": "scan",
+  "redact-modal": "redact",
   "print-modal": "print",
   "slideshow-modal": "present",
 };
@@ -2535,6 +2556,7 @@ rail.onSelect((tool: RailTool) => {
     case "merge": openMergeModal(); break;
     case "compress": if (cur.filePath) compressModal.open(); break;
     case "scan": void openScanSheet(); break;
+    case "redact": redactTool.open(); break;
     case "print": openPrint(); break;
     case "present": openSlideshowModal("first"); break;
     case "settings": void openSettings(); break;

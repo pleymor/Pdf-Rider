@@ -117,6 +117,43 @@ export async function listPageText(filePath: string, page: number): Promise<Page
   return invoke<PageText>("list_page_text", { filePath, page });
 }
 
+// ── Redact (src-tauri/src/commands/redact.rs) ───────────────────────────────
+
+/** An area to redact, in the page's default user space (PDF points, before /Rotate). */
+export interface RedactArea { page: number; x: number; y: number; width: number; height: number }
+
+/** A page to save as a picture: the JPEG (base64) of the page, marks blacked out, over `bbox` (user space). */
+export interface RedactRaster { page: number; jpeg: string; width: number; height: number; bbox: [number, number, number, number] }
+
+/** What a redaction removed. */
+export interface RedactReport { pages: number; glyphs: number; images: number; paths: number; annotations: number; rasterized: number }
+
+/** The pages whose marks cannot be cut out of their content: they need saving as pictures. */
+export async function redactionPlan(inputPath: string, marks: RedactArea[]): Promise<{ page: number; reason: string }[]> {
+  return invoke("redaction_plan", { inputPath, marks });
+}
+
+/**
+ * Writes a copy of the PDF at `inputPath` (not changed) to `outputPath`
+ * without what lies under `marks`: text, images, drawings, annotations, and
+ * `terms` in its metadata. Fails with "REDACT_NEEDS_IMAGE:<page>" when a page
+ * needs a picture it was not given, "REDACT_UNSAFE" when the copy did not
+ * pass its check (nothing is written then).
+ */
+export async function applyRedactions(
+  inputPath: string,
+  outputPath: string,
+  marks: RedactArea[],
+  annotations: Annotation[],
+  rotationDelta: number,
+  formFields: FormFieldValue[],
+  rasterPages: RedactRaster[],
+  terms: string[],
+  lock: Lock | null = null,
+): Promise<RedactReport> {
+  return invoke("apply_redactions", { inputPath, outputPath, marks, annotations, rotationDelta, formFields, rasterPages, terms, ...lockArg(lock) });
+}
+
 /** Creates a copy of the PDF with annotation content streams emptied (display use).
  *  CCAnnot metadata is preserved. Returns true if streams were found and cleared. */
 export async function stripAnnotationStreams(
