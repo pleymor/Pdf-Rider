@@ -10,6 +10,8 @@
     "",
     "Anmerkung: Text (fett, kursiv, unterstrichen, Größe, Farbe, Ausrichtung), Rechtecke und Kreise, direkt auf der Seite. Heben Sie den Text der Seite selbst farbig hervor, unterstreichen oder streichen Sie ihn durch: Die Markierungen werden als Standard-PDF-Anmerkungen gespeichert, die auch andere PDF-Reader anzeigen. Anmerkungen bleiben bearbeitbar, wenn Sie die Datei wieder öffnen. Datei › Anmerkungen einbetten… speichert eine Kopie, in der Anmerkungen und ausgefüllte Formularfelder nicht mehr bearbeitet werden können.",
     "",
+    "Text bearbeiten: Wählen Sie im Modus Anmerkung „Text bearbeiten“, klicken Sie auf eine Zeile des Seitentextes (oder erreichen Sie sie mit der Tab-Taste) und überschreiben Sie sie. Die Zeile behält Schriftart, Größe und Farbe, wenn die Schriftart die Zeichen enthält; sonst wird eine ähnliche Standardschrift verwendet, und die App weist darauf hin. Der alte Text wird aus der Seite entfernt. Änderungen lassen sich bis zum Speichern rückgängig machen, und das erste Speichern legt eine Kopie an, „Name - bearbeitet.pdf“.",
+    "",
     "Signieren: Zeichnen Sie Ihre Unterschrift mit einer Kalligrafiefeder auf einem großen Feld, dessen Größe Sie anpassen können, oder wählen Sie eine Bilddatei. Speichern Sie sie für das nächste Mal und platzieren Sie sie auf der Seite: Eine gezeichnete Unterschrift wird als Vektorgrafik eingefügt, bleibt in jeder Größe scharf und behält ihre Proportionen.",
     "",
     "Formulare: Textfelder, Kontrollkästchen und Optionsfelder, mit Tab springen Sie von Feld zu Feld. Die Werte werden im PDF gespeichert.",
@@ -38,7 +40,7 @@
     "",
     "Mehrsprachig: Die Oberfläche spricht 20 Sprachen, darunter Deutsch, Englisch und Französisch. Die Einstellung Sprache unter Einstellungen wechselt sie sofort, ganz ohne Neustart.",
     "",
-    "Gut zu wissen: PDF Rider läuft nur unter Windows. Es fügt einem PDF Text, Formen, Unterschriften und Formularwerte hinzu, bearbeitet aber nicht den Text, der bereits darin steht. Eine gezeichnete Unterschrift ist keine qualifizierte elektronische Signatur (eIDAS). Erkannter Text außerhalb der westeuropäischen Alphabete (Kyrillisch, Arabisch, asiatische Schriften, Buchstaben wie das türkische ğ oder das vietnamesische ư) lässt sich markieren und kopieren, wird beim Speichern aber noch nicht übernommen. Der Quellcode liegt unter MIT-Lizenz auf GitHub."
+    "Gut zu wissen: PDF Rider läuft nur unter Windows. Den Text, der bereits in einem PDF steht, bearbeitet es Zeile für Zeile (Absätze werden nicht neu umbrochen, Bilder lassen sich nicht bearbeiten), und das Bearbeiten eines digital signierten PDFs macht dessen Signatur ungültig. Eine gezeichnete Unterschrift ist keine qualifizierte elektronische Signatur (eIDAS). Erkannter Text außerhalb der westeuropäischen Alphabete (Kyrillisch, Arabisch, asiatische Schriften, Buchstaben wie das türkische ğ oder das vietnamesische ư) lässt sich markieren und kopieren, wird beim Speichern aber noch nicht übernommen. Der Quellcode liegt unter MIT-Lizenz auf GitHub."
   ],
   "features": [
     "Scharfes Lesen in jeder Zoomstufe, an Breite oder Höhe anpassen, Drehen",

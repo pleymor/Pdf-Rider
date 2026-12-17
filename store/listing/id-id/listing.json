@@ -10,6 +10,8 @@
     "",
     "Anotasi: teks (tebal, miring, garis bawah, ukuran, warna, perataan), persegi panjang, dan lingkaran, langsung di halaman. Sorot, beri garis bawah, atau coret teks halaman itu sendiri: tandanya disimpan sebagai anotasi PDF standar yang juga ditampilkan pembaca PDF lain. Anotasi tetap bisa diedit saat berkas dibuka kembali. Berkas › Ratakan anotasi… menyimpan salinan yang anotasi dan isian formulirnya tidak bisa diedit lagi.",
     "",
+    "Edit teks: di mode Anotasi, pilih Edit teks, lalu klik satu baris teks halaman (atau capai dengan Tab) dan ketik di atasnya. Baris itu mempertahankan font, ukuran, dan warnanya jika font memiliki karakternya; jika tidak, dipakai font standar yang mirip dan aplikasi memberi tahu. Teks lama dihapus dari halaman. Perubahan bisa dibatalkan sampai Anda menyimpan, dan penyimpanan pertama masuk ke salinan, \"nama - diedit.pdf\".",
+    "",
     "Tanda tangan: gambar tanda tangan Anda dengan pena kaligrafi di bidang yang besar dan bisa diubah ukurannya, atau pilih berkas gambar. Simpan untuk lain kali, lalu letakkan di halaman: tanda tangan yang digambar dipasang sebagai vektor, tetap tajam di ukuran berapa pun, dan proporsinya terjaga.",
     "",
     "Formulir: kolom teks, kotak centang, dan tombol radio, dengan Tab untuk berpindah antarkolom. Isiannya disimpan di dalam PDF.",
@@ -38,7 +40,7 @@
     "",
     "Multibahasa: antarmukanya tersedia dalam 20 bahasa, termasuk Bahasa Indonesia, Inggris, dan Prancis. Opsi Bahasa di Pengaturan langsung menggantinya, tanpa perlu memulai ulang.",
     "",
-    "Perlu diketahui: PDF Rider hanya berjalan di Windows. Aplikasi ini menambahkan teks, bentuk, tanda tangan, dan isian formulir ke PDF, tetapi tidak menyunting teks yang sudah ada di dalamnya. Tanda tangan yang digambar bukan tanda tangan elektronik berkualifikasi (eIDAS). Teks hasil pengenalan di luar alfabet Eropa Barat (Sirilik, Arab, aksara Asia, huruf seperti ğ Turki atau ư Vietnam) dapat dipilih dan disalin, tetapi belum ikut tersimpan di berkas. Kode sumbernya ada di GitHub dengan lisensi MIT."
+    "Perlu diketahui: PDF Rider hanya berjalan di Windows. Aplikasi ini menyunting teks yang sudah ada di PDF baris demi baris (paragraf tidak disusun ulang, gambar tidak bisa disunting), dan menyunting PDF bertanda tangan digital membuat tanda tangannya tidak sah. Tanda tangan yang digambar bukan tanda tangan elektronik berkualifikasi (eIDAS). Teks hasil pengenalan di luar alfabet Eropa Barat (Sirilik, Arab, aksara Asia, huruf seperti ğ Turki atau ư Vietnam) dapat dipilih dan disalin, tetapi belum ikut tersimpan di berkas. Kode sumbernya ada di GitHub dengan lisensi MIT."
   ],
   "features": [
     "Baca dengan tajam di zoom berapa pun, sesuaikan lebar atau tinggi, rotasi",

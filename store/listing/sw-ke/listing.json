@@ -10,6 +10,8 @@
     "",
     "Maelezo: maandishi (herufi nzito, italiki, mstari chini, ukubwa, rangi, mpangilio), mistatili na miduara, moja kwa moja kwenye ukurasa. Angazia, pigia mstari au kata mstari maandishi ya ukurasa yenyewe: alama huhifadhiwa kama maelezo ya kawaida ya PDF, ambayo visomaji vingine vya PDF huonyesha pia. Maelezo yanaendelea kuharirika unapofungua faili tena. Faili › Bandika maelezo kabisa… huhifadhi nakala ambayo maelezo na sehemu za fomu zilizojazwa haziwezi kuhaririwa tena.",
     "",
+    "Hariri maandishi: katika hali ya Maelezo, chagua Hariri maandishi, kisha bofya mstari wa maandishi ya ukurasa (au uufikie kwa Tab) na uandike juu yake. Mstari unabaki na fonti, ukubwa na rangi yake ikiwa fonti ina herufi hizo; vinginevyo fonti ya kawaida inayofanana inatumika, na programu inakuambia. Maandishi ya zamani yanaondolewa kwenye ukurasa. Mabadiliko yanaweza kutenduliwa hadi uhifadhi, na uhifadhi wa kwanza unaenda kwenye nakala, \"jina - imehaririwa.pdf\".",
+    "",
     "Saini: chora saini yako kwa kalamu ya kaligrafia kwenye eneo kubwa linaloweza kubadilishwa ukubwa, au chagua faili ya picha. Ihifadhi kwa ajili ya wakati ujao, kisha iweke kwenye ukurasa: saini iliyochorwa huwekwa kama vekta, inabaki safi kwa ukubwa wowote, na hudumisha uwiano wake.",
     "",
     "Fomu: sehemu za maandishi, visanduku vya kuteua na vitufe vya redio, ukitumia Tab kuhama kutoka sehemu moja hadi nyingine. Thamani huhifadhiwa ndani ya PDF.",
@@ -38,7 +40,7 @@
     "",
     "Lugha nyingi: kiolesura kinapatikana kwa lugha 20, zikiwemo Kiswahili, Kiingereza na Kifaransa. Chaguo la Lugha katika Mipangilio hukibadilisha papo hapo, bila kuwasha upya.",
     "",
-    "Ni vyema kujua: PDF Rider inafanya kazi kwenye Windows pekee. Inaongeza maandishi, maumbo, sahihi na majibu ya fomu kwenye PDF, lakini haihariri maandishi yaliyomo tayari. Sahihi iliyochorwa si sahihi ya kielektroniki iliyoidhinishwa (eIDAS). Maandishi yaliyotambuliwa nje ya alfabeti za Ulaya Magharibi (Kisiriliki, Kiarabu, hati za Asia, herufi kama ğ ya Kituruki au ư ya Kivietinamu) yanaweza kuchaguliwa na kunakiliwa, lakini bado hayahifadhiwi kwenye faili. Msimbo chanzo uko GitHub chini ya leseni ya MIT."
+    "Ni vyema kujua: PDF Rider inafanya kazi kwenye Windows pekee. Inahariri maandishi yaliyomo tayari kwenye PDF mstari mmoja baada ya mwingine (aya hazipangwi upya, picha haziwezi kuhaririwa), na kuhariri PDF iliyotiwa sahihi ya kidijitali kunabatilisha sahihi hiyo. Sahihi iliyochorwa si sahihi ya kielektroniki iliyoidhinishwa (eIDAS). Maandishi yaliyotambuliwa nje ya alfabeti za Ulaya Magharibi (Kisiriliki, Kiarabu, hati za Asia, herufi kama ğ ya Kituruki au ư ya Kivietinamu) yanaweza kuchaguliwa na kunakiliwa, lakini bado hayahifadhiwi kwenye faili. Msimbo chanzo uko GitHub chini ya leseni ya MIT."
   ],
   "features": [
     "Usomaji safi kwa ukuzaji wowote, oanisha upana au urefu, zungusha",

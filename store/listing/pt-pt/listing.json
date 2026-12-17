@@ -10,6 +10,8 @@
     "",
     "Anotar: texto (negrito, itálico, sublinhado, tamanho, cor, alinhamento), retângulos e círculos, diretamente na página. Realce, sublinhe ou risque o próprio texto da página: as marcas são guardadas como anotações PDF normais, que os outros leitores de PDF também mostram. As anotações continuam editáveis quando volta a abrir o ficheiro. Ficheiro › Achatar anotações… guarda uma cópia em que as anotações e os campos de formulário preenchidos já não podem ser editados.",
     "",
+    "Editar texto: no modo Anotar, escolha Editar texto, clique numa linha do texto da página (ou chegue a ela com Tab) e escreva por cima. A linha mantém o tipo de letra, o tamanho e a cor quando o tipo de letra tem os caracteres; caso contrário, é usado um tipo de letra padrão semelhante e a aplicação avisa. O texto antigo é retirado da página. As alterações podem ser anuladas até guardar, e a primeira gravação vai para uma cópia, «nome - editado.pdf».",
+    "",
     "Assinar: desenhe a sua assinatura com uma caneta caligráfica num painel grande e redimensionável, ou escolha um ficheiro de imagem. Guarde-a para a próxima vez e coloque-a na página: uma assinatura desenhada é inserida em formato vetorial, nítida em qualquer tamanho, e mantém as proporções.",
     "",
     "Formulários: campos de texto, caixas de verificação e botões de opção, com Tab para passar de um campo para o outro. Os valores são guardados no PDF.",
@@ -38,7 +40,7 @@
     "",
     "Multilingue: a interface fala 20 idiomas, incluindo português, inglês e francês. A opção Idioma nas Definições muda-a de imediato, sem reiniciar.",
     "",
-    "Bom saber: o PDF Rider só funciona no Windows. Acrescenta texto, formas, assinaturas e valores de formulário a um PDF, mas não edita o texto que já lá está. Uma assinatura desenhada não é uma assinatura eletrónica qualificada (eIDAS). O texto reconhecido fora dos alfabetos da Europa Ocidental (cirílico, árabe, escritas asiáticas, letras como o ğ turco ou o ư vietnamita) pode ser selecionado e copiado, mas ainda não é guardado no ficheiro. O código-fonte está no GitHub, com licença MIT."
+    "Bom saber: o PDF Rider só funciona no Windows. Edita o texto que já está num PDF linha a linha (os parágrafos não se reajustam e as imagens não podem ser editadas), e editar um PDF assinado digitalmente invalida a sua assinatura. Uma assinatura desenhada não é uma assinatura eletrónica qualificada (eIDAS). O texto reconhecido fora dos alfabetos da Europa Ocidental (cirílico, árabe, escritas asiáticas, letras como o ğ turco ou o ư vietnamita) pode ser selecionado e copiado, mas ainda não é guardado no ficheiro. O código-fonte está no GitHub, com licença MIT."
   ],
   "features": [
     "Leitura nítida em qualquer zoom, ajuste à largura ou à altura, rotação",
