@@ -1142,7 +1142,7 @@ async function saveFile(forceDialog: boolean, tab: DocTab = cur): Promise<boolea
   let target: string;
   // An image or a comic is saved as a PDF beside it, never over it.
   // Edited text (#66) goes to a copy first: the original is kept unless chosen.
-  const textEdited = hasTextEdits(tab.store.getAll());
+  const textEdited = hasTextEdits(tab.store.getAll()) || tab.textEditsUnsaved;
   const keepOriginal = !forceDialog && !tab.converted && textEdited
     && !(tab.editedCopy && samePath(tab.editedCopy, tab.outputPath ?? tab.filePath));
   if (forceDialog || tab.converted || keepOriginal) {
@@ -1179,6 +1179,7 @@ async function saveFile(forceDialog: boolean, tab: DocTab = cur): Promise<boolea
     // The page content changed: show the saved file itself (its edits are in it now).
     if (textEdited) {
       tab.editedCopy = target;
+      tab.textEditsUnsaved = false;
       await reopenSaved(tab, target);
     }
     const t = tr();
@@ -1583,6 +1584,7 @@ async function recognizeText(tab: DocTab): Promise<void> {
     const rotation = tab.viewer.rotation;
     let source = tab.loadPath;
     if (tab.store.getAll().length > 0 || rotation !== 0 || fv.length > 0) {
+      if (hasTextEdits(tab.store.getAll())) tab.textEditsUnsaved = true;
       await saveAnnotatedPdf(tab.loadPath, workPath, tab.store.getAll(), rotation, fv);
       source = workPath;
     }
@@ -1812,6 +1814,7 @@ pageManagerModal.onConfirm(async (operations) => {
     // source file in that case. modifyPages uses incremental updates and is safe.
     const hasMutations = store.getAll().length > 0 || viewer.rotation !== 0 || fv.length > 0;
     if (hasMutations) {
+      if (hasTextEdits(store.getAll())) tab.textEditsUnsaved = true;
       await saveAnnotatedPdf(displayFilePath ?? originalPath, tmpPath, store.getAll(), viewer.rotation, fv);
       await modifyPages(tmpPath, tmpPath, operations);
     } else {

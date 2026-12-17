@@ -69,6 +69,7 @@ const EDITED = [["Invoice 2026-01-31", 72, 760], ["Total: 120.00 EUR", 72, 720]]
 const FILES = new Map([
   [`${DIR}invoice.pdf`, textPdf([INVOICE, []])],
   [`${DIR}signed.pdf`, textPdf([INVOICE])],
+  [`${DIR}letter.pdf`, textPdf([INVOICE, []])],
   [`${DIR}invoice - edited.pdf`, textPdf([EDITED, []])],
 ]);
 /** What list_page_text answers, by file and page. */
@@ -80,6 +81,7 @@ const pageText = (lines, signed = false) => ({
 const TEXT = {
   [`${DIR}invoice.pdf`]: { 1: pageText(INVOICE), 2: { signed: false, fonts: [], runs: [] } },
   [`${DIR}signed.pdf`]: { 1: pageText(INVOICE, true) },
+  [`${DIR}letter.pdf`]: { 1: pageText(INVOICE), 2: { signed: false, fonts: [], runs: [] } },
   [`${DIR}invoice - edited.pdf`]: { 1: pageText(EDITED), 2: { signed: false, fonts: [], runs: [] } },
 };
 
@@ -152,6 +154,8 @@ try {
   if (process.env.DEBUG) page.on("console", (m) => console.log("console:", m.type(), m.text()));
   await page.route("**/__pdf/**", (r) => {
     const p = decodeURIComponent(new URL(r.request().url()).pathname.slice("/__pdf/".length));
+    // The working copy Manage pages writes (pages moved, the edit in it)
+    if (p.split("\\").pop().includes("pages-")) return r.fulfill({ body: textPdf([[], EDITED]), contentType: "application/pdf" });
     const body = FILES.get(p);
     return body ? r.fulfill({ body, contentType: "application/pdf" }) : r.fulfill({ status: 404 });
   });
@@ -301,7 +305,31 @@ try {
   check(s.dialogs.length === 1 && s.saved[1]?.outputPath === `${DIR}invoice - edited.pdf`, `saving the copy again writes over the copy, no dialog (${s.saved[1]?.outputPath})`);
   await shot(page, "text-edit-saved.png");
 
-  // 8. A signed document: the user is told editing breaks the signature
+  // 8. Edited text carried into a working copy (Manage pages › Apply) still
+  //    saves to a copy first: the original is not written over.
+  await open(`${DIR}letter.pdf`);
+  await page.waitForSelector(`${shown} .page-wrapper[data-page="1"] button.text-run`, { timeout: 5000 });
+  await page.locator(`${shown} .page-wrapper[data-page="1"] button.text-run`).first().click();
+  await field.waitFor({ timeout: 3000 });
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("Invoice 2026-01-31");
+  await page.keyboard.press("Enter");
+  await page.click('.rail-tool[data-tool="pages"]');
+  await page.waitForFunction(() => document.querySelectorAll(".page-thumbnail-card").length === 2, null, { timeout: 15000 });
+  await page.locator(".page-thumbnail-card", { has: page.locator(".page-number", { hasText: /^2$/ }) }).locator(".page-thumbnail-canvas-wrapper").click();
+  await page.keyboard.press("Control+ArrowLeft");
+  await page.waitForTimeout(300);
+  await page.click(".pm-footer .btn.brand");
+  await page.waitForFunction(() => /Pages updated/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => {});
+  const before = (await e2e()).dialogs.length;
+  await page.locator(shown).first().focus();
+  await page.keyboard.press("Control+s");
+  await page.waitForTimeout(800);
+  s = await e2e();
+  check(s.dialogs.length === before + 1 && s.dialogs.at(-1).currentPath === `${DIR}letter - edited.pdf` && s.saved.at(-1)?.outputPath === `${DIR}letter - edited.pdf`,
+    `after Manage pages, Save still offers a copy (${s.dialogs.at(-1)?.currentPath} → ${s.saved.at(-1)?.outputPath})`);
+
+  // 9. A signed document: the user is told editing breaks the signature
   await open(`${DIR}signed.pdf`);
   await page.waitForTimeout(800);
   check(/digitally signed|signé numériquement/.test(await toast()), `a signed document is flagged (${await toast()})`);
