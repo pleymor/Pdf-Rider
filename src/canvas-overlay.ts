@@ -8,6 +8,7 @@ import {
   type Annotation,
   type CircleAnnotation,
   type InkAnnotation,
+  type InkNib,
   type MarkupAnnotation,
   type MarkupStyle,
   type RectAnnotation,
@@ -21,7 +22,11 @@ import { lockedResize } from "./locked-resize";
 import { type SignatureVector } from "./signature-ink";
 import { drawAnnotation, loadSignatureImage, normRotation, relativeRotation, textFont, wrapLines, type AnnotationGeometry } from "./annotation-draw";
 import { boxesOnPage, lineBoxes, markupBounds, quadFromBox, quadsHit, type Box } from "./text-markup";
-import { addPoint, eraseStrokes, finishPressures, inkBounds, isInkTool, joinPressures, mapStrokes, pressureWidth, strokesNear } from "./ink";
+import { addPoint, eraseStrokes, finishPressures, inkBounds, isInkTool, joinPressures, mapStrokes, smoothInk, strokesNear } from "./ink";
+import { MIN_POINT_GAP } from "./signature-ink";
+
+/** Points of a kept stroke, about this far apart (canvas px) along its curve: the same while it is drawn. */
+const INK_STEP = 1;
 
 /** Selection outline and handles: the C crimson (drawn on the white page in both themes). */
 const SELECTION_COLOR = "#b3133d";
@@ -58,7 +63,6 @@ const ERASER_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><circle cx="9" cy="9" r="${ERASER_R}" fill="white" fill-opacity=".5" stroke="black"/></svg>`,
 )}") 9 9, crosshair`;
 /** A pen keeps a point only this far (px) from the last one. */
-const INK_MIN_STEP = 0.75;
 
 export class CanvasOverlay {
   private canvas: HTMLCanvasElement;
@@ -103,6 +107,7 @@ export class CanvasOverlay {
 
   // ── Draw tool (pen, eraser) ─────────────────────────────────────────────────
   /** The stroke being drawn: its pointer, points (PDF space) and pressures. */
+  /** The stroke being drawn: its points in canvas pixels (smoothed as the signature pad does), its pressures. */
   private inkStroke: { pointerId: number; points: number[]; pressures: number[]; pen: boolean } | null = null;
   /**
    * The drawing the next stroke joins: strokes made on one page with the pen
@@ -221,10 +226,11 @@ export class CanvasOverlay {
   }
 
   /** Recolour a drawing, or change its line width, and redraw. */
-  applyInkAnnotationStyle(ann: InkAnnotation, color: RgbColor, strokeWidth: number): void {
+  applyInkAnnotationStyle(ann: InkAnnotation, color: RgbColor, strokeWidth: number, nib: InkNib = ann.nib ?? "round"): void {
     this.emitBeforeModify();
     ann.color = { ...color };
     ann.strokeWidth = strokeWidth;
+    if (nib === "calligraphy") ann.nib = nib; else delete ann.nib;
     this.redrawCommitted();
     this.emitMoved(ann);
   }
@@ -268,9 +274,9 @@ export class CanvasOverlay {
   }
 
   setStyle(style: ActiveToolState): void {
-    // Another colour or width: the next stroke starts a new drawing.
+    // Another colour, width or nib: the next stroke starts a new drawing.
     const c = this.style.color, n = style.color;
-    if (c.r !== n.r || c.g !== n.g || c.b !== n.b || this.style.inkWidth !== style.inkWidth) CanvasOverlay.inkGroup = null;
+    if (c.r !== n.r || c.g !== n.g || c.b !== n.b || this.style.inkWidth !== style.inkWidth || this.style.inkNib !== style.inkNib) CanvasOverlay.inkGroup = null;
     this.style = { ...style };
     this.activeTool = style.tool;
     this.applyPointerEvents(style.tool);
@@ -912,7 +918,7 @@ export class CanvasOverlay {
       return;
     }
     this.inkStroke = { pointerId: e.pointerId, points: [], pressures: [], pen: e.pointerType === "pen" };
-    this.addInkPoint(e, rect);
+    if (this.addInkPoint(e, rect)) this.drawInkStroke();
   };
 
   private onPointerMove = (e: PointerEvent): void => {
@@ -921,10 +927,12 @@ export class CanvasOverlay {
     const rect = this.canvas.getBoundingClientRect();
     // Every point the pointer reported since the last frame.
     const all = e.getCoalescedEvents?.() ?? [];
+    let added = false;
     for (const ev of all.length ? all : [e]) {
       if (this.erasing) this.eraseAt(...this.canvasPoint(ev, rect));
-      else this.addInkPoint(ev, rect);
+      else added = this.addInkPoint(ev, rect) || added;
     }
+    if (added) this.drawInkStroke();
   };
 
   private onPointerUp = (e: PointerEvent): void => {
@@ -941,38 +949,50 @@ export class CanvasOverlay {
     }
   };
 
-  /** Adds the pointer's point to the stroke being drawn, and draws the new piece. */
-  private addInkPoint(e: PointerEvent, rect: DOMRect): void {
+  /** Adds the pointer's point to the stroke being drawn. Returns whether it was added. */
+  private addInkPoint(e: PointerEvent, rect: DOMRect): boolean {
     const st = this.inkStroke;
-    if (!st) return;
+    if (!st) return false;
     const [cx, cy] = this.canvasPoint(e, rect);
-    const [x, y] = this.toPdf(cx, cy);
     // A pen on the page reports more than 0; 0 is no reading.
     const p = st.pen && e.pressure > 0 ? e.pressure : 0.5;
-    const n = st.points.length;
-    if (!addPoint(st.points, st.pressures, x, y, p, INK_MIN_STEP / this.scale)) return;
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.strokeStyle = rgbToCss(this.style.color);
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.lineWidth = pressureWidth(this.style.inkWidth, n ? (st.pressures.at(-2)! + p) / 2 : p) * this.scale;
-    // From the last point (a first point: a dot).
-    const from: [number, number] = n ? this.toCanvas(st.points[n - 2], st.points[n - 1]) : [cx, cy];
-    ctx.beginPath();
-    ctx.moveTo(...from);
-    ctx.lineTo(cx, cy);
-    ctx.stroke();
-    ctx.restore();
+    return addPoint(st.points, st.pressures, cx, cy, p, MIN_POINT_GAP);
+  }
+
+  /** The stroke being drawn, `step` px apart along its curve: in PDF space, with its pressures (null without a pen). */
+  private inkCurve(step: number): { stroke: number[]; pressures: number[] | null } {
+    const st = this.inkStroke!;
+    const curve = smoothInk(st.points, st.pressures, step);
+    const stroke: number[] = [];
+    for (let i = 0; i + 1 < curve.points.length; i += 2) stroke.push(...this.toPdf(curve.points[i], curve.points[i + 1]));
+    return { stroke, pressures: st.pen ? finishPressures(curve.pressures) : null };
+  }
+
+  /** The drawing a stroke drawn now makes, with the pen's style. */
+  private newInk(stroke: number[], pressures: number[] | null): InkAnnotation {
+    return {
+      kind: "ink", page: this.currentPage,
+      ...inkBounds([stroke]),
+      color: { ...this.style.color }, strokeWidth: this.style.inkWidth,
+      strokes: [stroke],
+      ...(pressures ? { pressures: [pressures] } : {}),
+      ...(this.style.inkNib === "calligraphy" ? { nib: "calligraphy" as const } : {}),
+    };
+  }
+
+  /** Draws the stroke being drawn as it will be kept (no jump when the pen lifts). */
+  private drawInkStroke(): void {
+    this.redrawCommitted();
+    const { stroke, pressures } = this.inkCurve(INK_STEP);
+    drawAnnotation(this.ctx, this.newInk(stroke, pressures), this.geometry);
   }
 
   /** The stroke drawn joins the current drawing, or starts one. */
   private commitInkStroke(): void {
     const st = this.inkStroke!;
+    if (!st.points.length) { this.inkStroke = null; this.redrawCommitted(); return; }
+    const { stroke, pressures } = this.inkCurve(INK_STEP);
     this.inkStroke = null;
-    if (!st.points.length) { this.redrawCommitted(); return; }
-    const stroke = st.points;
-    const pressures = st.pen ? finishPressures(st.pressures) : null;
     const group = CanvasOverlay.inkGroup;
     if (group && group.page === this.currentPage && this.committed.includes(group)) {
       this.emitBeforeModify();
@@ -984,13 +1004,7 @@ export class CanvasOverlay {
       this.emitMoved(group);
       return;
     }
-    const ann: InkAnnotation = {
-      kind: "ink", page: this.currentPage,
-      ...inkBounds([stroke]),
-      color: { ...this.style.color }, strokeWidth: this.style.inkWidth,
-      strokes: [stroke],
-      ...(pressures ? { pressures: [pressures] } : {}),
-    };
+    const ann = this.newInk(stroke, pressures);
     this.committed.push(ann);
     CanvasOverlay.inkGroup = ann;
     this.redrawCommitted();

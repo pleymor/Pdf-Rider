@@ -1158,6 +1158,7 @@ h2 { font-size: 18px; }</style>
             color: RgbColor { r: 0, g, b: 200 }, stroke_width: 2.0,
             strokes: vec![vec![100.0, 700.0, 200.0, 650.0]],
             pressures: None,
+            nib: None,
         })
     }
 

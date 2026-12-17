@@ -31,7 +31,7 @@ import {
   ICON_RECT, ICON_CIRCLE, ICON_ALIGN_LEFT, ICON_ALIGN_CENTER, ICON_ALIGN_RIGHT,
   ICON_FIT_WIDTH, ICON_FIT_HEIGHT, ICON_ROTATE_CW,
   ICON_C_UNDO, ICON_C_REDO, ICON_C_SAVE, ICON_C_POINTER, ICON_C_EDIT_TEXT, ICON_C_BOLD, ICON_C_ITALIC,
-  ICON_C_UNDERLINE, ICON_C_HIGHLIGHT, ICON_C_MARK_UNDERLINE, ICON_C_STRIKEOUT, ICON_C_DRAW, ICON_C_ERASER, ICON_C_LAYER_UP, ICON_C_LAYER_DOWN, ICON_C_CHECK, ICON_C_STROKE_WIDTH, ICON_C_MORE,
+  ICON_C_UNDERLINE, ICON_C_HIGHLIGHT, ICON_C_MARK_UNDERLINE, ICON_C_STRIKEOUT, ICON_C_DRAW, ICON_C_ERASER, ICON_C_NIB, ICON_C_LAYER_UP, ICON_C_LAYER_DOWN, ICON_C_CHECK, ICON_C_STROKE_WIDTH, ICON_C_MORE,
 } from "./icons";
 
 export type { ToolbarEvent } from "./menus";
@@ -112,6 +112,7 @@ export class Toolbar {
   private eraserBtn!: HTMLButtonElement;
   private inkWidthGroup!: HTMLElement;
   private inkWidthInput!: HTMLInputElement;
+  private nibBtn!: HTMLButtonElement;
   /** What the Draw tool's controls are shown for: its pen, its eraser, a selected drawing (null), or nothing. */
   private inkShown: InkTool | null | undefined = undefined;
 
@@ -301,10 +302,12 @@ export class Toolbar {
    * (`mode` "ink"); the eraser only ("eraser"); or the colour and width of a
    * selected drawing (null).
    */
-  showInkStyles(state: Pick<ActiveToolState, "color" | "inkWidth">, mode: InkTool | null): void {
+  showInkStyles(state: Pick<ActiveToolState, "color" | "inkWidth" | "inkNib">, mode: InkTool | null): void {
     this.state.color = { ...state.color };
     this.state.inkWidth = state.inkWidth;
+    this.state.inkNib = state.inkNib;
     this.inkWidthInput.value = String(state.inkWidth);
+    this.setPressed(this.nibBtn, state.inkNib === "calligraphy");
     const changed = this.inkShown !== mode;
     this.inkShown = mode;
     this.inkStyleSection.style.display = "flex";
@@ -1193,7 +1196,7 @@ export class Toolbar {
 
   /**
    * The Draw tool's eraser (pressed: erasing; pressed again: the pen back;
-   * the Draw tool itself is the pen), and the pen's width.
+   * the Draw tool itself is the pen), the pen's width and its nib.
    */
   private buildInkStyleSection(container: HTMLElement): void {
     this.inkStyleSection = this.group("ctx-group");
@@ -1205,10 +1208,6 @@ export class Toolbar {
     this.eraserBtn.addEventListener("click", () => this.setActiveTool(this.state.tool === "eraser" ? "ink" : "eraser"));
     this.inkModeGroup.append(this.eraserBtn);
 
-    const icon = document.createElement("span");
-    icon.className = "field-icon";
-    icon.setAttribute("aria-hidden", "true");
-    icon.innerHTML = ICON_C_STROKE_WIDTH;
     this.inkWidthInput = document.createElement("input");
     this.inkWidthInput.type = "number";
     this.inkWidthInput.className = "field-input size-input";
@@ -1224,8 +1223,19 @@ export class Toolbar {
       const w = parseFloat(this.inkWidthInput.value);
       if (!isNaN(w) && w > 0) { this.state.inkWidth = w; this.emitStyleChange(); }
     });
+    // The signature's calligraphy nib instead of the round tip.
+    this.nibBtn = this.iconBtn(ICON_C_NIB, INK_EN.annNibCalligraphy, "annNibCalligraphy");
+    this.nibBtn.dataset["inkNib"] = "";
+    this.setPressed(this.nibBtn, this.state.inkNib === "calligraphy");
+    this.nibBtn.addEventListener("click", () => {
+      this.state.inkNib = this.state.inkNib === "calligraphy" ? "round" : "calligraphy";
+      this.setPressed(this.nibBtn, this.state.inkNib === "calligraphy");
+      this.emitStyleChange();
+    });
+    // The nib before the width, where the shapes show a width icon: the pen
+    // and its width (the bar has no room for both at 1280 px).
     this.inkWidthGroup = this.group("ctx-group");
-    this.inkWidthGroup.append(icon, this.inkWidthInput);
+    this.inkWidthGroup.append(this.nibBtn, this.inkWidthInput);
 
     this.inkStyleSection.append(this.inkModeGroup, this.inkWidthGroup);
     container.append(this.inkStyleSection);

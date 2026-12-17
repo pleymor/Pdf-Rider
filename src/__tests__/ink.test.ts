@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   isInkTool, pressureWidth, inkBounds, addPoint, finishPressures, strokesNear, eraseStrokes, mapStrokes,
-  PRESSURE_MIN, PRESSURE_SPAN,
+  smoothInk, nibHalf, NIB_HAIRLINE, PRESSURE_MIN, PRESSURE_SPAN,
 } from "../ink";
+import { NIB_ANGLE_DEG, HAIRLINE_WIDTH, NIB_WIDTH } from "../signature-ink";
 import { drawAnnotation, type AnnotationGeometry } from "../annotation-draw";
 import { defaultToolState, type InkAnnotation } from "../models";
 
@@ -18,6 +19,7 @@ describe("the Draw tool", () => {
     expect(isInkTool("eraser")).toBe(true);
     expect(["select", "rect", "circle", "text", "signature", "highlight"].some(t => isInkTool(t as never))).toBe(false);
     expect(defaultToolState().inkWidth).toBe(2);
+    expect(defaultToolState().inkNib).toBe("round");
   });
 });
 
@@ -52,6 +54,56 @@ describe("recording a stroke", () => {
   it("bounds every point of every stroke", () => {
     expect(inkBounds([[10, 20, 30, 5], [0, 40]])).toEqual({ x: 0, y: 5, width: 30, height: 35 });
     expect(inkBounds([])).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+  });
+});
+
+describe("smoothing a stroke, as the signature pad does", () => {
+  const pts = (flat: number[]) => Array.from({ length: flat.length / 2 }, (_, i) => [flat[2 * i], flat[2 * i + 1]]);
+
+  it("takes the pixel steps out of a slanted line, ends where it was drawn", () => {
+    // A mouse on whole pixels along y = 0.37 x: steps of up to half a pixel.
+    const raw: number[] = [];
+    for (let x = 0; x <= 80; x++) raw.push(x, Math.round(0.37 * x));
+    const { points } = smoothInk(raw, raw.map(() => 0.5).slice(0, raw.length / 2));
+    const off = (p: number[]) => Math.abs(p[1] - 0.37 * p[0]);
+    expect(Math.max(...pts(raw).map(off))).toBeGreaterThan(0.45);
+    // Away from the ends (which stay exactly where they were drawn).
+    expect(Math.max(...pts(points).filter(p => p[0] > 12 && p[0] < 68).map(off))).toBeLessThan(0.2);
+    expect(points.slice(0, 2)).toEqual([0, 0]);
+    expect(points.slice(-2)).toEqual([80, 30]);
+  });
+
+  it("keeps a sharp corner where it was drawn", () => {
+    const raw: number[] = [];
+    for (let x = 0; x <= 40; x++) raw.push(x, 0);
+    for (let y = 1; y <= 40; y++) raw.push(40, y);
+    const { points } = smoothInk(raw, new Array(raw.length / 2).fill(0.5));
+    expect(pts(points).some(([x, y]) => Math.hypot(x - 40, y) < 0.01)).toBe(true);
+  });
+
+  it("follows a curve through the points, and the pen's pressure along it", () => {
+    const raw = [0, 0, 10, 0, 20, 0, 30, 0];
+    const { points, pressures } = smoothInk(raw, [0, 0.2, 0.6, 1], 1);
+    expect(points.length / 2).toBe(pressures.length);
+    expect(points.length / 2).toBeGreaterThanOrEqual(30);
+    expect(pressures[0]).toBe(0);
+    expect(pressures.at(-1)).toBe(1);
+    expect(pressures.every((p, i) => i === 0 || p >= pressures[i - 1])).toBe(true);
+  });
+
+  it("leaves a tap as it is", () => {
+    expect(smoothInk([5, 6], [0.3])).toEqual({ points: [5, 6], pressures: [0.3] });
+  });
+});
+
+describe("the calligraphy nib", () => {
+  it("is the signature's: held at its angle, its hairline in the same proportion", () => {
+    const a = (NIB_ANGLE_DEG * Math.PI) / 180;
+    const [hx, hy] = nibHalf(4);
+    expect(hx).toBeCloseTo(Math.cos(a) * 2);
+    // PDF space, y up: up and to the right, as on the pad.
+    expect(hy).toBeCloseTo(Math.sin(a) * 2);
+    expect(NIB_HAIRLINE).toBeCloseTo(HAIRLINE_WIDTH / NIB_WIDTH);
   });
 });
 
@@ -99,9 +151,12 @@ function recorder() {
     save: () => calls.push("save"),
     restore: () => calls.push("restore"),
     beginPath: () => calls.push("begin"),
-    moveTo: (x: number, y: number) => calls.push(`move ${x} ${y}`),
-    lineTo: (x: number, y: number) => calls.push(`line ${x} ${y}`),
+    moveTo: (x: number, y: number) => calls.push(`move ${+x.toFixed(4)} ${+y.toFixed(4)}`),
+    lineTo: (x: number, y: number) => calls.push(`line ${+x.toFixed(4)} ${+y.toFixed(4)}`),
     stroke: () => calls.push("stroke"),
+    fill: (rule?: string) => calls.push(`fill ${rule ?? ""}`.trim()),
+    closePath: () => calls.push("close"),
+    set fillStyle(v: string) { calls.push(`fillStyle ${v}`); },
     set strokeStyle(v: string) { calls.push(`strokeStyle ${v}`); },
     set lineWidth(v: number) { calls.push(`lineWidth ${+v.toFixed(4)}`); },
     set lineCap(v: string) { calls.push(`cap ${v}`); },
@@ -128,6 +183,22 @@ describe("drawing ink", () => {
     drawAnnotation(ctx, ink([[100, 700]]), geo);
     expect(calls).toContain("move 200 284");
     expect(calls).toContain("line 200 284");
+  });
+
+  it("with the calligraphy nib, fills what the nib sweeps and adds the hairline", () => {
+    const { ctx, calls } = recorder();
+    drawAnnotation(ctx, { ...ink([[100, 700, 150, 700, 150, 650]]), nib: "calligraphy" }, geo);
+    // One swept shape per segment, filled together (no seams), in the colour.
+    expect(calls).toContain("fillStyle rgb(30,58,138)");
+    expect(calls.filter(c => c === "close")).toHaveLength(2);
+    expect(calls.filter(c => c.startsWith("fill "))).toEqual(["fill nonzero"]);
+    // Across a horizontal move the nib is as tall as its slant: w·sin(30°), here ×2 (scale).
+    const [hx, hy] = nibHalf(2);
+    const r = (v: number) => +v.toFixed(4);
+    expect(calls).toContain(`move ${r(200 + 2 * hx)} ${r(284 - 2 * hy)}`);
+    // The hairline down the middle.
+    expect(calls).toContain(`lineWidth ${r(2 * NIB_HAIRLINE * 2)}`);
+    expect(calls.at(-2)).toBe("stroke");
   });
 
   it("follows the pen's pressure, segment by segment", () => {

@@ -717,7 +717,7 @@ function wirePageOverlay(pv: PdfPageView, tab: DocTab): void {
       editingTextAnn = null;
       editingShapeAnn = null;
       editingMarkupAnn = null;
-      toolbar.showInkStyles({ color: ann.color, inkWidth: ann.strokeWidth }, null);
+      toolbar.showInkStyles({ color: ann.color, inkWidth: ann.strokeWidth, inkNib: ann.nib ?? "round" }, null);
     } else if (isInkTool(toolState.tool)) {
       toolbar.showInkStyles(toolState, toolState.tool);
     } else {
@@ -2197,7 +2197,7 @@ toolbar.on(async (e) => {
         setDirty(true);
       } else if (editingInkAnn) {
         const pv = cur.viewer.pageViews.find(p => p.pageNum === editingInkAnn!.page);
-        pv?.overlay.applyInkAnnotationStyle(editingInkAnn, toolState.color, toolState.inkWidth);
+        pv?.overlay.applyInkAnnotationStyle(editingInkAnn, toolState.color, toolState.inkWidth, toolState.inkNib);
         setDirty(true);
       }
       break;

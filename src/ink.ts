@@ -2,7 +2,13 @@
 // overlay that records them (CanvasOverlay) and the code that draws them
 // (annotation-draw.ts). Saved as standard PDF /Ink annotations by the Rust
 // writer (src-tauri/src/pdf/ink.rs), which draws them as this code does.
+//
+// A stroke is drawn as the signature pad draws (src/signature-ink.ts): every
+// point the pointer reports, smoothed along the path without rounding its
+// corners, then a curve through every point. The calligraphy nib is the
+// signature's nib.
 import type { InkAnnotation, InkTool, ToolKind } from "./models";
+import { catmullRomSegments, HAIRLINE_WIDTH, NIB_ANGLE_DEG, NIB_WIDTH, smoothStroke, type InkPoint } from "./signature-ink";
 
 /**
  * Width factor at no pressure; full pressure adds PRESSURE_SPAN (same values
@@ -111,4 +117,48 @@ export function joinPressures(ann: InkAnnotation, stroke: number[], pressures: n
   if (!pressures && !ann.pressures) return undefined;
   const before = ann.pressures ?? ann.strokes.map(flat);
   return [...before, pressures ?? flat(stroke)];
+}
+
+/**
+ * A stroke as it is drawn and kept: its points (flat x, y…, in pixels of the
+ * screen it was drawn on, so the smoothing is the signature's) smoothed, then
+ * sampled about every `step` px along the curve through them; the pen's
+ * pressure follows along. A tap stays as it is.
+ */
+export function smoothInk(points: readonly number[], pressures: readonly number[], step = 1): { points: number[]; pressures: number[] } {
+  const n = points.length >> 1;
+  if (n < 2) return { points: points.slice(0, 2 * n), pressures: pressures.slice(0, n) };
+  const raw: InkPoint[] = Array.from({ length: n }, (_, i) => [points[2 * i], points[2 * i + 1]]);
+  const segs = catmullRomSegments(smoothStroke(raw));
+  const out: number[] = [], pr: number[] = [];
+  const at = (i: number) => pressures[i] ?? 0.5;
+  segs.forEach((g, i) => {
+    const len = Math.hypot(g.c1[0] - g.p0[0], g.c1[1] - g.p0[1]) + Math.hypot(g.c2[0] - g.c1[0], g.c2[1] - g.c1[1]) + Math.hypot(g.p1[0] - g.c2[0], g.p1[1] - g.c2[1]);
+    const m = Math.max(1, Math.ceil(len / step));
+    for (let k = 0; k < m; k++) {
+      const t = k / m, u = 1 - t;
+      out.push(
+        u * u * u * g.p0[0] + 3 * u * u * t * g.c1[0] + 3 * u * t * t * g.c2[0] + t * t * t * g.p1[0],
+        u * u * u * g.p0[1] + 3 * u * u * t * g.c1[1] + 3 * u * t * t * g.c2[1] + t * t * t * g.p1[1],
+      );
+      pr.push(at(i) + (at(i + 1) - at(i)) * t);
+    }
+  });
+  const last = segs[segs.length - 1].p1;
+  out.push(last[0], last[1]);
+  pr.push(at(n - 1));
+  return { points: out, pressures: pr };
+}
+
+/** The calligraphy nib's hairline, as a share of its width (the signature's proportion). */
+export const NIB_HAIRLINE = HAIRLINE_WIDTH / NIB_WIDTH;
+
+/**
+ * Half of a calligraphy nib `width` wide, as a vector in PDF user space (y
+ * up): held up and to the right at the signature's angle (same values in
+ * src-tauri/src/pdf/ink.rs).
+ */
+export function nibHalf(width: number): [number, number] {
+  const a = (NIB_ANGLE_DEG * Math.PI) / 180;
+  return [Math.cos(a) * width / 2, Math.sin(a) * width / 2];
 }

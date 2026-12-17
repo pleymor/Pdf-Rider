@@ -512,7 +512,7 @@ mod tests {
         let ann = Annotation::Ink(InkAnnotation {
             page: 1, x: 72.0, y: 700.0, width: 200.0, height: 24.0,
             color: RgbColor { r: 30, g: 58, b: 138 }, stroke_width: 2.0,
-            strokes: vec![vec![72.0, 700.0, 272.0, 724.0]], pressures: None,
+            strokes: vec![vec![72.0, 700.0, 272.0, 724.0]], pressures: None, nib: None,
         });
         with_lock(&out, Some(&lock), |dest| {
             crate::commands::pdf::save_annotated_pdf_plain(
