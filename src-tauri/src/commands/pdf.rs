@@ -218,8 +218,39 @@ pub fn save_edited_pdf_plain(
         writer::write_form_fields(&mut inc.new_document, &form_fields)?;
     }
 
-    inc.save(&output_path).map_err(|e| e.to_string())?;
-    Ok(())
+    if text_edits.is_empty() {
+        inc.save(&output_path).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    // An incremental save keeps the original bytes as the file's first
+    // revision, and the replaced content stream as an object nothing refers
+    // to: the old text could still be read from the copy. With text edits the
+    // copy is a complete new file instead, without that history or those
+    // objects (a protected copy is then encrypted from it, see `with_lock`).
+    let out = PathBuf::from(&output_path);
+    let stage = out.with_extension("pdf-rider-edit.tmp");
+    let result = inc.save(&stage).map_err(|e| e.to_string()).and_then(|_| rewrite_complete(&stage, &out));
+    let _ = std::fs::remove_file(&stage);
+    result
+}
+
+/// Rewrites the PDF at `from` into `to` as a complete new file: one revision,
+/// unreferenced objects dropped. Checked like a flattened copy (a full rewrite
+/// with lopdf 0.39 has damaged some Acrobat / iLovePDF files): if a page would
+/// lose its content, nothing is written and the error says TEXT_EDIT_UNSAFE.
+fn rewrite_complete(from: &Path, to: &Path) -> Result<(), String> {
+    let mut doc = load_document(from).map_err(|e| e.to_string())?;
+    let originals = page_contents_to_keep(&doc);
+    let tmp = to.with_extension("pdf-rider-rewrite.tmp");
+    crate::pdf::flatten::save_flattened(&mut doc, &tmp)?;
+    if let Err(e) = verify_pages_kept(&tmp, &originals, "TEXT_EDIT_UNSAFE") {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    std::fs::rename(&tmp, to).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        e.to_string()
+    })
 }
 
 /// Writes a flattened copy of `input_path` to `output_path`: annotations and
@@ -246,7 +277,7 @@ pub fn flatten_pdf_plain(
     let out = std::path::PathBuf::from(&output_path);
     let tmp = out.with_extension("pdf-rider-flatten.tmp");
     crate::pdf::flatten::save_flattened(&mut doc, &tmp)?;
-    if let Err(e) = verify_pages_kept(&tmp, &originals) {
+    if let Err(e) = verify_pages_kept(&tmp, &originals, "FLATTEN_UNSAFE") {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
@@ -279,12 +310,13 @@ fn page_contents_to_keep(doc: &Document) -> Vec<(u32, Vec<Vec<u8>>)> {
         .collect()
 }
 
-/// Every page of the file at `path` must still contain each of its original content streams.
-fn verify_pages_kept(path: &std::path::Path, originals: &[(u32, Vec<Vec<u8>>)]) -> Result<(), String> {
-    let saved = Document::load(path).map_err(|e| format!("FLATTEN_UNSAFE: the flattened copy cannot be read back ({e})"))?;
+/// Every page of the file at `path` must still contain each of its original
+/// content streams; otherwise an error starting with `code`.
+fn verify_pages_kept(path: &std::path::Path, originals: &[(u32, Vec<Vec<u8>>)], code: &str) -> Result<(), String> {
+    let saved = Document::load(path).map_err(|e| format!("{code}: the new copy cannot be read back ({e})"))?;
     let pages = saved.get_pages();
     if pages.len() != originals.len() {
-        return Err(format!("FLATTEN_UNSAFE: the flattened copy has {} pages instead of {}", pages.len(), originals.len()));
+        return Err(format!("{code}: the new copy has {} pages instead of {}", pages.len(), originals.len()));
     }
     for (n, streams) in originals {
         let content = pages.get(n).and_then(|id| saved.get_page_content(*id).ok()).unwrap_or_default();
@@ -293,7 +325,7 @@ fn verify_pages_kept(path: &std::path::Path, originals: &[(u32, Vec<Vec<u8>>)]) 
             let e = original.iter().rposition(|b| !b.is_ascii_whitespace()).map_or(s, |e| e + 1);
             let trimmed = &original[s..e];
             if !trimmed.is_empty() && !content.windows(trimmed.len()).any(|w| w == trimmed) {
-                return Err(format!("FLATTEN_UNSAFE: page {n} would lose its content in the flattened copy"));
+                return Err(format!("{code}: page {n} would lose its content in the new copy"));
             }
         }
     }
@@ -1271,7 +1303,7 @@ h2 { font-size: 18px; }</style>
         let path = std::env::temp_dir().join("pdf-rider-test-flatten-check.pdf");
         doc.save(&path).unwrap();
         let originals = vec![(1u32, vec![b"0 0 1 rg 1 2 3 4 re f MISSING".to_vec()])];
-        let err = verify_pages_kept(&path, &originals).unwrap_err();
+        let err = verify_pages_kept(&path, &originals, "FLATTEN_UNSAFE").unwrap_err();
         assert!(err.starts_with("FLATTEN_UNSAFE"), "{err}");
         let _ = std::fs::remove_file(&path);
     }
@@ -1956,6 +1988,121 @@ mod text_edit_tests {
         list_page_text(path.to_string(), 1).unwrap().runs.into_iter().map(|r| r.text).collect()
     }
 
+    /// Where `needle` can still be read in the file at `path`: in its bytes, or in
+    /// any object (referenced or not, streams inflated) of any of its revisions;
+    /// as it is, or as a hex string (how OCR text is written).
+    fn traces_of(path: &str, needle: &str) -> Vec<String> {
+        let bytes = std::fs::read(path).unwrap();
+        let hex: String = needle.bytes().map(|b| format!("{b:02X}")).collect();
+        let forms = [needle.to_string(), hex.clone(), hex.to_lowercase()];
+        let has = |b: &[u8]| forms.iter().any(|f| b.windows(f.len()).any(|w| w == f.as_bytes()));
+        let mut found = Vec::new();
+        if has(&bytes) {
+            found.push("the file's bytes".to_string());
+        }
+        let ends: Vec<usize> = bytes.windows(5).enumerate().filter(|(_, w)| *w == b"%%EOF").map(|(i, _)| i + 5).collect();
+        for (n, end) in ends.iter().enumerate() {
+            let doc = Document::load_mem(&bytes[..*end]).unwrap();
+            for (id, obj) in &doc.objects {
+                let content = match obj {
+                    Object::Stream(s) => s.decompressed_content().unwrap_or_else(|_| s.content.clone()),
+                    other => format!("{other:?}").into_bytes(),
+                };
+                if has(&content) {
+                    found.push(format!("object {id:?} of revision {} of {}", n + 1, ends.len()));
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn a_saved_text_edit_leaves_no_trace_of_the_old_text() {
+        let input = invoice("trace");
+        let out = tmp("trace-out");
+        let edit = total_edit(&input, "Total: 135.50 EUR");
+        save_edited_pdf_plain(input.clone(), out.clone(), vec![], 0, vec![], vec![edit]).unwrap();
+        assert_eq!(texts(&out), ["Invoice 2025-03-14", "Total: 135.50 EUR"]);
+        assert_eq!(traces_of(&out, "120.00"), Vec::<String>::new(), "the old text is gone from the saved copy");
+
+        // A later save of the copy (an annotation added) brings nothing back.
+        let later = tmp("trace-later");
+        save_edited_pdf_plain(out.clone(), later.clone(), vec![note()], 0, vec![], vec![]).unwrap();
+        assert_eq!(traces_of(&later, "120.00"), Vec::<String>::new());
+        assert_eq!(writer::load_meta(&load_document(&later).unwrap()).annotations.len(), 1);
+
+        // Nor does flattening with the edit.
+        let flat = tmp("trace-flat");
+        let edit = total_edit(&input, "Total: 135.50 EUR");
+        flatten_edited_pdf_plain(input.clone(), flat.clone(), vec![note()], 0, vec![], vec![edit]).unwrap();
+        assert_eq!(traces_of(&flat, "120.00"), Vec::<String>::new());
+        for p in [input, out, later, flat] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    #[test]
+    fn an_edit_of_a_file_with_object_streams_leaves_no_trace_either() {
+        // Acrobat / iLovePDF style: objects in object streams, a cross-reference stream.
+        let mut doc = Document::load(invoice("objstm-src")).unwrap();
+        let input = tmp("objstm");
+        doc.save_modern(&mut std::fs::File::create(&input).unwrap()).unwrap();
+        assert!(std::fs::read(&input).unwrap().windows(6).any(|w| w == b"ObjStm"));
+        let out = tmp("objstm-out");
+        let edit = total_edit(&input, "Total: 135.50 EUR");
+        save_edited_pdf_plain(input.clone(), out.clone(), vec![note()], 0, vec![], vec![edit]).unwrap();
+        assert_eq!(texts(&out), ["Invoice 2025-03-14", "Total: 135.50 EUR"]);
+        assert_eq!(traces_of(&out, "120.00"), Vec::<String>::new());
+        assert_eq!(writer::load_meta(&load_document(&out).unwrap()).annotations.len(), 1);
+        for p in [input, out, tmp("objstm-src")] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    #[test]
+    fn an_edit_of_ocr_text_leaves_no_trace_of_it() {
+        use crate::pdf::ocr_text::{add_text_layers, OcrPageText, OcrWord};
+        let plain = invoice("ocr-src");
+        let mut inc = load_incremental(&plain).unwrap();
+        let word = |text: &str, x: f64| OcrWord { text: text.into(), x0: x, y0: 400.0, x1: x + 60.0, y1: 400.0, x2: x, y2: 412.0 };
+        add_text_layers(&mut inc, &[OcrPageText { page: 1, words: vec![word("Account", 72.0), word("SECRET9", 140.0)] }]).unwrap();
+        let input = tmp("ocr");
+        inc.save(&input).unwrap();
+        let page = list_page_text(input.clone(), 1).unwrap();
+        let run = page.runs.iter().find(|r| r.text.contains("SECRET9")).expect("the OCR words are a run");
+        let edit = TextEdit { page: 1, run: run.id, original: run.text.clone(), content: "Account 0000".into() };
+        let out = tmp("ocr-out");
+        save_edited_pdf_plain(input.clone(), out.clone(), vec![], 0, vec![], vec![edit]).unwrap();
+        assert!(texts(&out).contains(&"Account 0000".to_string()), "{:?}", texts(&out));
+        assert_eq!(traces_of(&out, "SECRET9"), Vec::<String>::new());
+        for p in [plain, input, out] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    /// Reproducer for the leak check: `LEAK_DIR=dir cargo test --lib edit_a_real_sample -- --ignored`
+    /// edits the line holding "SECRETACCOUNT" of `dir/sample.pdf`, then saves the
+    /// copy again: once with an annotation only, once with a second text edit.
+    #[test]
+    #[ignore]
+    fn edit_a_real_sample() {
+        let Ok(dir) = std::env::var("LEAK_DIR") else { return };
+        let dir = std::path::PathBuf::from(dir);
+        let at = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        let edit_of = |path: &str, needle: &str, content: &str| {
+            let page = list_page_text(path.to_string(), 1).unwrap();
+            let run = page.runs.iter().find(|r| r.text.contains(needle)).unwrap_or_else(|| panic!("no run with {needle}: {:?}", page.runs.iter().map(|r| &r.text).collect::<Vec<_>>()));
+            TextEdit { page: 1, run: run.id, original: run.text.clone(), content: content.into() }
+        };
+        let (input, edited) = (at("sample.pdf"), at("sample - edited.pdf"));
+        let e = edit_of(&input, "SECRETACCOUNT", "Account number 0123");
+        save_edited_pdf_plain(input, edited.clone(), vec![], 0, vec![], vec![e]).unwrap();
+        save_edited_pdf_plain(edited.clone(), at("sample - edited - annotated.pdf"), vec![note()], 0, vec![], vec![]).unwrap();
+        let e = edit_of(&edited, "Total", "Total due: 0 EUR");
+        save_edited_pdf_plain(edited.clone(), at("sample - edited twice.pdf"), vec![], 0, vec![], vec![e]).unwrap();
+        println!("{:?}", texts(&edited));
+    }
+
     #[test]
     fn a_text_edit_is_saved_with_the_annotations_and_the_original_is_kept() {
         let input = invoice("save");
@@ -2017,6 +2164,7 @@ mod text_edit_tests {
         let opened = tmp("locked-opened");
         crate::pdf::protect::unlock(Path::new(&out), "secret", Path::new(&opened)).unwrap();
         assert!(texts(&opened).contains(&"Total: 1.00 EUR".to_string()));
+        assert_eq!(traces_of(&opened, "120.00"), Vec::<String>::new(), "the old text is not kept, encrypted, in the protected copy");
         for p in [plain, locked, out, opened] {
             let _ = std::fs::remove_file(p);
         }

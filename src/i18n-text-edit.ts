@@ -14,6 +14,7 @@ export interface TextEditStrings {
   editTextSigned: string;
   editTextNone: string;
   editTextStale: string;
+  editTextUnsafe: string;
   editTextSuffix: string;
 }
 
@@ -29,6 +30,7 @@ export const TEXT_EDIT_EN: TextEditStrings = {
   editTextSigned: "This PDF is digitally signed: editing its text invalidates the signature.",
   editTextNone: "No text on this page can be edited: it is scanned, or its text is rotated or inside an embedded form.",
   editTextStale: "The text could not be changed: the page is no longer as it was when you edited it.",
+  editTextUnsafe: "Your text changes could not be saved to this PDF without risk. Nothing was written; the original is intact.",
   editTextSuffix: "edited",
 };
 
@@ -45,6 +47,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "Ce PDF est signé numériquement : modifier son texte invalide la signature.",
     editTextNone: "Aucun texte de cette page ne peut être modifié : elle est scannée, ou son texte est tourné ou dans un formulaire intégré.",
     editTextStale: "Le texte n'a pas pu être changé : la page n'est plus telle qu'elle était quand vous l'avez modifiée.",
+    editTextUnsafe: "Les modifications du texte n'ont pas pu être enregistrées sans risque dans ce PDF. Rien n'a été écrit ; l'original est intact.",
     editTextSuffix: "modifié",
   },
   es: {
@@ -59,6 +62,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "Este PDF tiene una firma digital: editar su texto invalida la firma.",
     editTextNone: "No se puede editar ningún texto de esta página: está escaneada, o su texto está girado o dentro de un formulario incrustado.",
     editTextStale: "No se pudo cambiar el texto: la página ya no está como cuando la editaste.",
+    editTextUnsafe: "Los cambios del texto no se pudieron guardar de forma segura en este PDF. No se escribió nada; el original está intacto.",
     editTextSuffix: "editado",
   },
   pt: {
@@ -73,6 +77,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "Este PDF tem uma assinatura digital: editar o texto invalida a assinatura.",
     editTextNone: "Nenhum texto desta página pode ser editado: está digitalizada, ou o texto está rodado ou dentro de um formulário incorporado.",
     editTextStale: "Não foi possível mudar o texto: a página já não está como estava quando a editou.",
+    editTextUnsafe: "Não foi possível guardar as alterações do texto neste PDF com segurança. Nada foi escrito; o original está intacto.",
     editTextSuffix: "editado",
   },
   de: {
@@ -87,6 +92,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "Dieses PDF ist digital signiert: Wenn Sie den Text bearbeiten, wird die Signatur ungültig.",
     editTextNone: "Kein Text dieser Seite kann bearbeitet werden: Sie ist gescannt, oder ihr Text ist gedreht oder steckt in einem eingebetteten Formular.",
     editTextStale: "Der Text konnte nicht geändert werden: Die Seite ist nicht mehr so, wie sie beim Bearbeiten war.",
+    editTextUnsafe: "Die Textänderungen konnten nicht sicher in diesem PDF gespeichert werden. Es wurde nichts geschrieben; das Original ist unverändert.",
     editTextSuffix: "bearbeitet",
   },
   ru: {
@@ -101,6 +107,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "Этот PDF подписан цифровой подписью: изменение текста делает подпись недействительной.",
     editTextNone: "На этой странице нет текста, который можно изменить: она отсканирована, или текст повёрнут или находится во встроенной форме.",
     editTextStale: "Не удалось изменить текст: страница уже не такая, какой была при изменении.",
+    editTextUnsafe: "Не удалось безопасно сохранить изменения текста в этом PDF. Ничего не записано; оригинал не изменён.",
     editTextSuffix: "изменено",
   },
   tr: {
@@ -115,6 +122,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "Bu PDF dijital olarak imzalı: metnini düzenlemek imzayı geçersiz kılar.",
     editTextNone: "Bu sayfadaki hiçbir metin düzenlenemez: sayfa taranmış ya da metni döndürülmüş veya gömülü bir formun içinde.",
     editTextStale: "Metin değiştirilemedi: sayfa, düzenlediğiniz andaki hâlinde değil.",
+    editTextUnsafe: "Metin değişiklikleri bu PDF'ye güvenle kaydedilemedi. Hiçbir şey yazılmadı; orijinal olduğu gibi duruyor.",
     editTextSuffix: "düzenlendi",
   },
   id: {
@@ -129,6 +137,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "PDF ini ditandatangani secara digital: mengedit teksnya membuat tanda tangan tidak berlaku.",
     editTextNone: "Tidak ada teks di halaman ini yang bisa diedit: halaman ini hasil pindaian, atau teksnya diputar atau berada di dalam formulir tersemat.",
     editTextStale: "Teks tidak bisa diubah: halaman tidak lagi seperti saat Anda mengeditnya.",
+    editTextUnsafe: "Perubahan teks tidak dapat disimpan dengan aman ke PDF ini. Tidak ada yang ditulis; dokumen asli tetap utuh.",
     editTextSuffix: "diedit",
   },
   sw: {
@@ -143,6 +152,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "PDF hii ina sahihi ya kidijitali: kuhariri maandishi yake kunabatilisha sahihi.",
     editTextNone: "Hakuna maandishi kwenye ukurasa huu yanayoweza kuhaririwa: umeskaniwa, au maandishi yake yamezungushwa au yamo ndani ya fomu iliyopachikwa.",
     editTextStale: "Maandishi hayakuweza kubadilishwa: ukurasa si kama ulivyokuwa ulipouhariri.",
+    editTextUnsafe: "Mabadiliko ya maandishi hayakuweza kuhifadhiwa kwa usalama kwenye PDF hii. Hakuna kilichoandikwa; faili asili iko salama.",
     editTextSuffix: "imehaririwa",
   },
   vi: {
@@ -157,6 +167,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "PDF này có chữ ký số: sửa văn bản sẽ làm chữ ký mất hiệu lực.",
     editTextNone: "Không có văn bản nào trên trang này có thể sửa: trang được quét, hoặc văn bản bị xoay hay nằm trong biểu mẫu nhúng.",
     editTextStale: "Không thể đổi văn bản: trang không còn như lúc bạn sửa.",
+    editTextUnsafe: "Không thể lưu an toàn các thay đổi văn bản vào PDF này. Chưa ghi gì cả; bản gốc vẫn nguyên vẹn.",
     editTextSuffix: "đã sửa",
   },
   ko: {
@@ -171,6 +182,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "이 PDF에는 디지털 서명이 있습니다. 텍스트를 편집하면 서명이 무효가 됩니다.",
     editTextNone: "이 페이지에는 편집할 수 있는 텍스트가 없습니다. 스캔한 페이지이거나, 텍스트가 회전되어 있거나 포함된 양식 안에 있습니다.",
     editTextStale: "텍스트를 바꿀 수 없습니다. 페이지가 편집할 때와 달라졌습니다.",
+    editTextUnsafe: "이 PDF에 텍스트 변경 내용을 안전하게 저장할 수 없습니다. 아무것도 기록되지 않았으며 원본은 그대로입니다.",
     editTextSuffix: "편집됨",
   },
   zh: {
@@ -185,6 +197,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "此 PDF 带有数字签名：编辑其文字会使签名失效。",
     editTextNone: "此页没有可编辑的文字：它是扫描页，或文字经过旋转或位于嵌入的表单中。",
     editTextStale: "无法修改文字：此页已与您编辑时不同。",
+    editTextUnsafe: "无法安全地将文字修改保存到此 PDF。未写入任何内容；原文件保持不变。",
     editTextSuffix: "已编辑",
   },
   ja: {
@@ -199,6 +212,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "この PDF にはデジタル署名があります。テキストを編集すると署名が無効になります。",
     editTextNone: "このページには編集できるテキストがありません。スキャンしたページか、テキストが回転しているか埋め込みフォームの中にあります。",
     editTextStale: "テキストを変更できませんでした。ページが編集したときの状態ではなくなっています。",
+    editTextUnsafe: "このPDFにテキストの変更を安全に保存できませんでした。何も書き込まれておらず、元のファイルはそのままです。",
     editTextSuffix: "編集済み",
   },
   hi: {
@@ -213,6 +227,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "यह PDF डिजिटल रूप से हस्ताक्षरित है: इसका टेक्स्ट बदलने से हस्ताक्षर अमान्य हो जाता है।",
     editTextNone: "इस पृष्ठ का कोई टेक्स्ट नहीं बदला जा सकता: यह स्कैन किया गया है, या इसका टेक्स्ट घुमाया हुआ है या किसी एम्बेडेड फ़ॉर्म के अंदर है।",
     editTextStale: "टेक्स्ट नहीं बदला जा सका: पृष्ठ अब वैसा नहीं है जैसा बदलते समय था।",
+    editTextUnsafe: "टेक्स्ट के बदलाव इस PDF में सुरक्षित रूप से सहेजे नहीं जा सके। कुछ भी नहीं लिखा गया; मूल फ़ाइल सुरक्षित है।",
     editTextSuffix: "बदला गया",
   },
   ar: {
@@ -227,6 +242,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "هذا الملف موقّع رقميًا: تعديل نصه يُبطل التوقيع.",
     editTextNone: "لا يمكن تعديل أي نص في هذه الصفحة: فهي ممسوحة ضوئيًا، أو نصها مُدار أو داخل نموذج مُضمَّن.",
     editTextStale: "تعذّر تغيير النص: لم تعد الصفحة كما كانت عند تعديلها.",
+    editTextUnsafe: "تعذّر حفظ تغييرات النص في ملف PDF هذا بأمان. لم يُكتب أي شيء؛ الأصل سليم.",
     editTextSuffix: "معدَّل",
   },
   bn: {
@@ -241,6 +257,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "এই PDF-এ ডিজিটাল স্বাক্ষর আছে: লেখা সম্পাদনা করলে স্বাক্ষর অবৈধ হয়ে যায়।",
     editTextNone: "এই পৃষ্ঠার কোনো লেখা সম্পাদনা করা যায় না: এটি স্ক্যান করা, অথবা এর লেখা ঘোরানো বা কোনো এমবেড করা ফর্মের ভেতরে।",
     editTextStale: "লেখা বদলানো গেল না: সম্পাদনার সময় পৃষ্ঠাটি যেমন ছিল এখন আর তেমন নেই।",
+    editTextUnsafe: "লেখার পরিবর্তনগুলো এই PDF-এ নিরাপদে সংরক্ষণ করা গেল না। কিছুই লেখা হয়নি; মূল ফাইল অক্ষত আছে।",
     editTextSuffix: "সম্পাদিত",
   },
   ur: {
@@ -255,6 +272,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "یہ PDF ڈیجیٹل طور پر دستخط شدہ ہے: اس کے متن میں ترمیم سے دستخط کالعدم ہو جاتا ہے۔",
     editTextNone: "اس صفحے کا کوئی متن نہیں بدلا جا سکتا: یہ اسکین شدہ ہے، یا اس کا متن گھمایا ہوا ہے یا کسی شامل فارم کے اندر ہے۔",
     editTextStale: "متن نہیں بدلا جا سکا: صفحہ اب ویسا نہیں رہا جیسا ترمیم کے وقت تھا۔",
+    editTextUnsafe: "متن کی تبدیلیاں اس PDF میں محفوظ طریقے سے محفوظ نہیں ہو سکیں۔ کچھ نہیں لکھا گیا؛ اصل فائل جوں کی توں ہے۔",
     editTextSuffix: "ترمیم شدہ",
   },
   mr: {
@@ -269,6 +287,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "या PDF वर डिजिटल स्वाक्षरी आहे: मजकूर संपादित केल्यास स्वाक्षरी अवैध होते.",
     editTextNone: "या पृष्ठावरील कोणताही मजकूर संपादित करता येत नाही: ते स्कॅन केलेले आहे, किंवा त्याचा मजकूर फिरवलेला आहे किंवा एम्बेड केलेल्या फॉर्ममध्ये आहे.",
     editTextStale: "मजकूर बदलता आला नाही: संपादित करताना पृष्ठ जसे होते तसे आता नाही.",
+    editTextUnsafe: "मजकुरातील बदल या PDF मध्ये सुरक्षितपणे जतन करता आले नाहीत. काहीही लिहिले गेले नाही; मूळ फाइल जशीच्या तशी आहे.",
     editTextSuffix: "संपादित",
   },
   te: {
@@ -283,6 +302,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "ఈ PDF డిజిటల్‌గా సంతకం చేయబడింది: దీని వచనాన్ని సవరిస్తే సంతకం చెల్లదు.",
     editTextNone: "ఈ పేజీలోని ఏ వచనాన్నీ సవరించలేము: ఇది స్కాన్ చేసినది, లేదా దీని వచనం తిప్పబడింది లేదా పొందుపరిచిన ఫారమ్‌లో ఉంది.",
     editTextStale: "వచనాన్ని మార్చలేకపోయాము: సవరించినప్పుడు ఉన్నట్లుగా పేజీ ఇప్పుడు లేదు.",
+    editTextUnsafe: "వచన మార్పులను ఈ PDFలో సురక్షితంగా సేవ్ చేయలేకపోయాము. ఏమీ వ్రాయబడలేదు; అసలు ఫైల్ అలాగే ఉంది.",
     editTextSuffix: "సవరించబడింది",
   },
   ta: {
@@ -297,6 +317,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
     editTextSigned: "இந்த PDF டிஜிட்டல் கையொப்பமிடப்பட்டது: அதன் உரையைத் திருத்தினால் கையொப்பம் செல்லாது.",
     editTextNone: "இந்தப் பக்கத்தில் எந்த உரையையும் திருத்த முடியாது: இது ஸ்கேன் செய்யப்பட்டது, அல்லது அதன் உரை சுழற்றப்பட்டுள்ளது அல்லது உட்பொதிந்த படிவத்தில் உள்ளது.",
     editTextStale: "உரையை மாற்ற முடியவில்லை: நீங்கள் திருத்தியபோது இருந்தது போல் பக்கம் இப்போது இல்லை.",
+    editTextUnsafe: "உரை மாற்றங்களை இந்த PDF-இல் பாதுகாப்பாகச் சேமிக்க முடியவில்லை. எதுவும் எழுதப்படவில்லை; அசல் கோப்பு அப்படியே உள்ளது.",
     editTextSuffix: "திருத்தப்பட்டது",
   },
 };

@@ -1018,6 +1018,7 @@ async function reopenSaved(tab: DocTab, saved: string): Promise<void> {
 function textEditError(msg: string): string {
   const t = tr();
   if (msg.includes("TEXT_EDIT_STALE")) return t.editTextStale ?? msg;
+  if (msg.includes("TEXT_EDIT_UNSAFE")) return t.editTextUnsafe ?? msg;
   const refused = /TEXT_EDIT_UNSUPPORTED_CHARS: (.*)$/.exec(msg);
   if (refused) return (t.editTextRefused ?? msg).replace("{chars}", refused[1]);
   return msg;

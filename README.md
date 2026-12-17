@@ -84,6 +84,7 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 ### Edit text
 - **Edit text** (in Annotate mode): each line of the page's text is outlined; click it, or reach it with Tab and press Enter, and type over it in place. Enter keeps the change, Escape gives it up; Undo and Redo work until you save
 - The page itself changes: the old text is taken out of the page's content, not covered, and the rest of the page is left as it was
+- A save with text edits writes a complete new file, so the copy does not keep the original as an earlier version from which the old line could be read back. It is not redaction: the same words elsewhere in the document (other lines, bookmarks, document properties, images, attachments) are left as they are
 - The new text keeps the line's **font, size and colour** when the document's font has the characters. Fonts embedded as a subset only hold the characters the document used: for anything else the line is written in a similar standard font (Helvetica, Times or Courier), and the app says so. Characters that neither can write (outside Western European scripts) are refused and named
 - **One line at a time**: a longer or shorter line does not push the rest of the paragraph; lines set at an angle, text drawn as shapes and pages with inline images cannot be edited
 - **Save keeps the original**: the first save after editing text opens Save As with "name - edited.pdf" (the suffix follows the app's language); the tab then shows that copy. A password-protected document stays protected
