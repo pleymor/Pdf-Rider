@@ -79,6 +79,20 @@ describe("RedactLayer", () => {
     expect(el.querySelector(".redact-box.pending")).toBeNull();
   });
 
+  it("takes no new box while the redactions are being applied", () => {
+    layer.show("area");
+    const el = pages[0].wrapper.querySelector(".redact-layer")!;
+    layer.setLocked(true);
+    expect(el.classList.contains("drawing")).toBe(false);
+    pointer(el, "pointerdown", 110, 60);
+    pointer(el, "pointerup", 210, 110);
+    expect(areas).toHaveLength(0);
+    layer.setLocked(false);
+    pointer(el, "pointerdown", 110, 60);
+    pointer(el, "pointerup", 210, 110);
+    expect(areas).toHaveLength(1);
+  });
+
   it("ignores clicks that draw no box, and lets the pointer through to the text when marking text", () => {
     layer.show("area");
     const el = pages[0].wrapper.querySelector(".redact-layer")!;

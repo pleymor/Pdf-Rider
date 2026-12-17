@@ -158,13 +158,15 @@ fn set_page(doc: &mut Document, page_id: ObjectId, content: Vec<u8>, resources: 
     Ok(())
 }
 
-/// Redacts one page's content. Its report, or why it cannot be done exactly.
-fn redact_page(doc: &mut Document, page_id: ObjectId, marks: &[Rect]) -> Result<Report, Unsupported> {
+/// Redacts one page's content. Its report and the objects replaced (see
+/// `Redactor::replaced`), or why it cannot be done exactly.
+fn redact_page(doc: &mut Document, page_id: ObjectId, marks: &[Rect]) -> Result<(Report, HashSet<ObjectId>), Unsupported> {
     let data = page_content(doc, page_id)?;
     let resources = page_resources(doc, page_id);
     let mut red = Redactor::new(doc, marks.to_vec());
     let done = red.process(&data, resources, Matrix::IDENTITY)?;
     let report = red.report.clone();
+    let replaced = std::mem::take(&mut red.replaced);
     // The page's own content is isolated (whatever state it leaves behind),
     // then the black boxes are drawn in the default user space.
     let mut c = b"q\n".to_vec();
@@ -172,7 +174,69 @@ fn redact_page(doc: &mut Document, page_id: ObjectId, marks: &[Rect]) -> Result<
     c.extend_from_slice(b"\nQ\n");
     c.extend_from_slice(black_boxes(marks).as_bytes());
     set_page(doc, page_id, c, done.resources).map_err(|_| Unsupported("content"))?;
-    Ok(report)
+    Ok((report, replaced))
+}
+
+/// The XObjects and patterns named in `resources`.
+fn named_objects(doc: &Document, resources: &Dictionary) -> Vec<ObjectId> {
+    [b"XObject".as_slice(), b"Pattern"]
+        .iter()
+        .filter_map(|k| resources.get(k).ok().map(|o| deref(doc, o)).and_then(|o| o.as_dict().ok()))
+        .flat_map(|d| d.iter().filter_map(|(_, v)| v.as_reference().ok()))
+        .collect()
+}
+
+/// The XObjects and patterns the document draws: on its pages (in their forms)
+/// and in its annotations' appearances. When a page cannot be read, all that
+/// its resources name counts as drawn.
+fn drawn_objects(doc: &Document) -> HashSet<ObjectId> {
+    let mut copy = doc.clone();
+    let mut drawn = HashSet::new();
+    for (_, page_id) in copy.get_pages() {
+        let resources = page_resources(&copy, page_id);
+        let mut appearances = Vec::new();
+        if let Some(Object::Array(annots)) = copy.get_dictionary(page_id).ok().and_then(|p| p.get(b"Annots").ok()).map(|a| deref(&copy, a).clone()) {
+            for a in annots {
+                let Some(ap) = deref(&copy, &a).as_dict().ok().and_then(|d| d.get(b"AP").ok()).and_then(|ap| deref(&copy, ap).as_dict().ok()) else { continue };
+                for (_, v) in ap.iter() {
+                    match deref(&copy, v) {
+                        Object::Dictionary(states) => appearances.extend(states.iter().filter_map(|(_, s)| s.as_reference().ok())),
+                        _ => appearances.extend(v.as_reference().ok()),
+                    }
+                }
+            }
+        }
+        // Each appearance is drawn as a form would be.
+        let mut xo = Dictionary::new();
+        let mut c = String::new();
+        for (k, id) in appearances.iter().enumerate() {
+            xo.set(format!("Ap{k}"), Object::Reference(*id));
+            c.push_str(&format!("/Ap{k} Do\n"));
+        }
+        let content = page_content(&copy, page_id);
+        let mut red = Redactor::new(&mut copy, Vec::new());
+        red.glyphs = Some(Vec::new());
+        let read = content.map_err(|_| ()).and_then(|data| red.process(&data, resources.clone(), Matrix::IDENTITY).map_err(|_| ()));
+        let aps = red.process(c.as_bytes(), dictionary! { "XObject" => xo }, Matrix::IDENTITY);
+        drawn.extend(red.drawn.drain());
+        if read.is_err() || aps.is_err() {
+            drawn.extend(named_objects(&copy, &resources));
+            drawn.extend(appearances);
+        }
+    }
+    drawn
+}
+
+/// An object that draws nothing, in place of `id` (an XObject or a pattern).
+fn nothing_like(doc: &Document, id: ObjectId) -> Object {
+    let pattern = doc.get_object(id).ok().and_then(|o| o.as_stream().ok()).is_some_and(|s| s.dict.has(b"PatternType"));
+    let zero = || vec![0.into(), 0.into(), 1.into(), 1.into()];
+    let dict = if pattern {
+        dictionary! { "Type" => "Pattern", "PatternType" => 1, "PaintType" => 1, "TilingType" => 1, "BBox" => zero(), "XStep" => 1, "YStep" => 1, "Resources" => Dictionary::new() }
+    } else {
+        dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => zero() }
+    };
+    Object::Stream(Stream::new(dict, Vec::new()))
 }
 
 /// Replaces the page's content with its picture.
@@ -252,6 +316,15 @@ fn remove_annotations(doc: &mut Document, page_id: ObjectId, marks: &[Rect], all
         }
     }
     let count = gone.iter().filter(|g| **g).count();
+    // What else points at them (the structure tree, replies, the field tree)
+    // finds an empty, hidden annotation: their appearances leave the file.
+    for (a, g) in annots.iter().zip(&gone) {
+        if let (Object::Reference(id), true) = (a, *g) {
+            doc.objects.insert(*id, Object::Dictionary(dictionary! {
+                "Type" => "Annot", "Subtype" => "Square", "Rect" => vec![0.into(), 0.into(), 0.into(), 0.into()], "F" => 2,
+            }));
+        }
+    }
     let keep: Vec<Object> = annots.into_iter().zip(&gone).filter(|(_, g)| !**g).map(|(a, _)| a).collect();
     if let Ok(page) = doc.get_object_mut(page_id).and_then(Object::as_dict_mut) {
         if keep.is_empty() { page.remove(b"Annots"); } else { page.set("Annots", Object::Array(keep)); }
@@ -374,35 +447,78 @@ fn text_string(s: &str) -> Object {
     }
 }
 
+/// The keys whose strings are text a reader sees (document information,
+/// outlines, annotations, form fields, structure). Other strings (appearance
+/// settings, names, scripts) are left: cutting words out of them would break
+/// the document.
+const TEXT_KEYS: &[&[u8]] = &[
+    b"Title", b"Subject", b"Author", b"Keywords", b"Creator", b"Producer",
+    b"Contents", b"Subj", b"T", b"TU", b"TM", b"V", b"DV", b"Opt", b"CA", b"RC", b"AC",
+    b"Alt", b"ActualText", b"E", b"Desc", b"UF",
+];
+
+/// The strings of `o` (an array of them, for /Opt) without `terms`. True when
+/// one changed.
+fn scrub_strings(o: &mut Object, terms: &[Vec<char>], depth: usize) -> bool {
+    match o {
+        Object::String(bytes, _) => match crate::pdf::writer::pdf_text_to_string(bytes).and_then(|t| without_terms(&t, terms)) {
+            Some(clean) => {
+                *o = text_string(&clean);
+                true
+            }
+            None => false,
+        },
+        Object::Array(a) if depth < 4 => a.iter_mut().fold(false, |c, v| scrub_strings(v, terms, depth + 1) | c),
+        _ => false,
+    }
+}
+
 fn scrub(o: &mut Object, terms: &[Vec<char>], depth: usize) {
     if depth > 64 {
         return;
     }
-    match o {
-        Object::String(bytes, _) => {
-            if let Some(t) = crate::pdf::writer::pdf_text_to_string(bytes) {
-                if let Some(clean) = without_terms(&t, terms) {
-                    *o = text_string(&clean);
-                }
-            }
+    let d = match o {
+        Object::Array(a) => return a.iter_mut().for_each(|v| scrub(v, terms, depth + 1)),
+        Object::Dictionary(d) => d,
+        Object::Stream(s) => &mut s.dict,
+        _ => return,
+    };
+    let mut rich_changed = false;
+    for (k, v) in d.iter_mut() {
+        if TEXT_KEYS.contains(&k.as_slice()) {
+            let changed = scrub_strings(v, terms, 0);
+            rich_changed |= changed && k == b"RC";
+        } else if matches!(v, Object::Array(_) | Object::Dictionary(_)) {
+            scrub(v, terms, depth + 1);
         }
-        Object::Array(a) => a.iter_mut().for_each(|v| scrub(v, terms, depth + 1)),
-        Object::Dictionary(d) => d.iter_mut().for_each(|(_, v)| scrub(v, terms, depth + 1)),
-        Object::Stream(s) => s.dict.iter_mut().for_each(|(_, v)| scrub(v, terms, depth + 1)),
-        _ => {}
+    }
+    // Rich text repeats /Contents in markup: cut, it may no longer be valid.
+    if rich_changed {
+        d.remove(b"RC");
     }
 }
 
-/// Takes `terms` (the text the marks covered) out of every text string of the
-/// document: its information, outlines, annotations, field values, alternate
-/// texts. Terms under two characters are left (they would cut ordinary words).
-fn scrub_terms(doc: &mut Document, terms: &[String]) {
-    let terms: Vec<Vec<char>> = terms
+/// The terms to cut, spaces squashed and lower-cased; under two characters
+/// they are left (they would cut ordinary words).
+fn term_chars(terms: &[String]) -> Vec<Vec<char>> {
+    terms
         .iter()
         .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "))
         .filter(|t| t.chars().count() >= 2)
         .map(|t| t.chars().map(lower).collect())
-        .collect();
+        .collect()
+}
+
+/// `text` without `terms`, as in the document's other strings.
+pub fn scrub_text(text: &str, terms: &[String]) -> String {
+    without_terms(text, &term_chars(terms)).unwrap_or_else(|| text.to_owned())
+}
+
+/// Takes `terms` (the text the marks covered) out of the document's text
+/// strings (`TEXT_KEYS`): its information, outlines, annotations, field values,
+/// alternate texts. Terms under two characters are left (they would cut ordinary words).
+fn scrub_terms(doc: &mut Document, terms: &[String]) {
+    let terms = term_chars(terms);
     if terms.is_empty() {
         return;
     }
@@ -437,14 +553,17 @@ pub fn redact_document(doc: &mut Document, marks: &[Mark], raster: &[RasterPage]
     let pages = doc.get_pages();
     let mut report = Report::default();
     let mut widgets = HashSet::new();
+    let mut replaced = HashSet::new();
     for (page, rects) in by_page(marks) {
         let id = *pages.get(&page).ok_or_else(|| format!("page {page} not found in document"))?;
         let all = if let Some(r) = raster.iter().find(|r| r.page == page) {
+            replaced.extend(named_objects(doc, &page_resources(doc, id)));
             rasterize_page(doc, id, r, &rects)?;
             report.rasterized += 1;
             true
         } else {
-            let r = redact_page(doc, id, &rects).map_err(|_| format!("REDACT_NEEDS_IMAGE:{page}"))?;
+            let (r, gone) = redact_page(doc, id, &rects).map_err(|_| format!("REDACT_NEEDS_IMAGE:{page}"))?;
+            replaced.extend(gone);
             report.glyphs += r.glyphs;
             report.images += r.images;
             report.paths += r.paths;
@@ -456,13 +575,28 @@ pub fn redact_document(doc: &mut Document, marks: &[Mark], raster: &[RasterPage]
         report.pages += 1;
     }
     prune_fields(doc, &widgets);
+    // What the marks replaced stays named in shared or inherited resources:
+    // what no page draws any more is emptied, so that it leaves the file.
+    if !replaced.is_empty() {
+        let drawn = drawn_objects(doc);
+        for id in replaced.difference(&drawn) {
+            let nothing = nothing_like(doc, *id);
+            doc.objects.insert(*id, nothing);
+        }
+    }
     strip_metadata(doc);
     scrub_terms(doc, terms);
     Ok(report)
 }
 
 /// The glyphs a page draws (in its content and its forms), where they are.
+#[cfg(test)]
 pub fn glyphs(doc: &Document, page: u32) -> Result<Vec<Glyph>, String> {
+    scan(doc, page).map(|(g, _)| g)
+}
+
+/// The glyphs a page draws, and where text it cannot measure may lie.
+fn scan(doc: &Document, page: u32) -> Result<(Vec<Glyph>, Vec<Rect>), String> {
     let mut copy = doc.clone();
     let id = *copy.get_pages().get(&page).ok_or_else(|| format!("page {page} not found"))?;
     let data = page_content(&copy, id).map_err(|u| u.0.to_string())?;
@@ -470,16 +604,20 @@ pub fn glyphs(doc: &Document, page: u32) -> Result<Vec<Glyph>, String> {
     let mut red = Redactor::new(&mut copy, Vec::new());
     red.glyphs = Some(Vec::new());
     red.process(&data, resources, Matrix::IDENTITY).map_err(|u| u.0.to_string())?;
-    Ok(red.glyphs.take().unwrap_or_default())
+    Ok((red.glyphs.take().unwrap_or_default(), std::mem::take(&mut red.unmeasured)))
 }
 
-/// How many glyphs of `doc` still lie under `marks` (0 once redacted). Pages
-/// whose content cannot be read count as one.
+/// How many glyphs of `doc` still lie under `marks` (0 once redacted), with
+/// each run of text in a font that cannot be measured that may reach one.
+/// Pages whose content cannot be read count as one.
 pub fn glyphs_left_under(doc: &Document, marks: &[Mark]) -> usize {
     by_page(marks)
         .into_iter()
-        .map(|(page, rects)| match glyphs(doc, page) {
-            Ok(g) => g.iter().filter(|g| covered(&rects, &g.rect)).count(),
+        .map(|(page, rects)| match scan(doc, page) {
+            Ok((g, unmeasured)) => {
+                g.iter().filter(|g| covered(&rects, &g.rect)).count()
+                    + unmeasured.iter().filter(|b| rects.iter().any(|m| m.intersects(b))).count()
+            }
             Err(_) => 1,
         })
         .sum()

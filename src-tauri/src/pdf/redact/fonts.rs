@@ -44,6 +44,27 @@ pub struct Code {
     pub is_space: bool,
 }
 
+/// Whether the font may write top to bottom: a composite font whose CMap is
+/// not known to be horizontal.
+pub fn writes_vertically(doc: &Document, font: &Dictionary) -> bool {
+    if font.get(b"Subtype").ok().and_then(|o| o.as_name().ok()) != Some(b"Type0".as_slice()) {
+        return false;
+    }
+    match font.get(b"Encoding").ok().map(|o| deref(doc, o)) {
+        Some(Object::Name(n)) => !(n.ends_with(b"-H") || n == b"H"),
+        Some(Object::Stream(s)) => {
+            if s.dict.get(b"WMode").ok().and_then(|o| o.as_i64().ok()) == Some(1) {
+                return true;
+            }
+            let data = s.decompressed_content().unwrap_or_else(|_| s.content.clone());
+            let text = String::from_utf8_lossy(&data);
+            let t: Vec<&str> = text.split_whitespace().collect();
+            t.windows(2).any(|w| (w[0] == "/WMode" && w[1] == "1") || (w[1] == "usecmap" && (w[0].ends_with("-V") || w[0] == "/V")))
+        }
+        _ => true,
+    }
+}
+
 fn deref<'a>(doc: &'a Document, o: &'a Object) -> &'a Object {
     match o {
         Object::Reference(r) => doc.get_object(*r).unwrap_or(o),

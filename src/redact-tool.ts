@@ -6,7 +6,7 @@
 // after the user agreed: it is drawn here by pdf.js, the marks blacked out.
 
 import { AnnotationMode, type PDFDocumentProxy } from "pdfjs-dist";
-import { RedactMarks, findInPage, textUnder, termsOf, type Measure, type PdfRect, type TextItemLike } from "./redact";
+import { RedactMarks, findInPage, forBackend, textUnder, termsOf, type Measure, type PdfRect, type TextItemLike } from "./redact";
 import { RedactLayer, type PageLike } from "./redact-layer";
 import { RedactSheet } from "./redact-sheet";
 import { fill, plural, type Translations } from "./i18n";
@@ -138,8 +138,10 @@ export class RedactTool {
   /** Marks `rects` on `page`, with the text each covers. */
   private async mark(tab: RedactTab, page: number, rects: PdfRect[]): Promise<void> {
     const d = this.docOf(tab);
+    if (this.busy) return;
     let text: { items: TextItemLike[]; measure?: Measure } = { items: [] };
     try { text = await this.pageText(tab, page); } catch { /* no text: an area only */ }
+    if (this.busy) return; // applying meanwhile: the marks are taken as they were
     for (const r of rects) d.marks.add({ page, ...r, text: textUnder(text.items, r, text.measure) });
   }
 
@@ -197,7 +199,9 @@ export class RedactTool {
       this.deps.toast(t.redactSameFile ?? "Save the redacted copy as a new file: the open document is not replaced.", true);
       return;
     }
-    const marks = d.marks.forBackend();
+    // Everything is taken from these marks, whatever happens on the pages meanwhile.
+    const all = d.marks.all();
+    const marks = forBackend(all);
     this.setBusy(true);
     this.sheet.announce(t.redactWorking ?? "Applying redactions…");
     try {
@@ -210,9 +214,9 @@ export class RedactTool {
         }
       }
       const raster: RedactRaster[] = [];
-      for (const page of needs) raster.push(await this.rasterize(tab.viewer.document!, page, d.marks.forPage(page)));
+      for (const page of needs) raster.push(await this.rasterize(tab.viewer.document!, page, all.filter(m => m.page === page)));
       const fv: FormFieldValue[] = [...tab.formValues.entries()].map(([name, value]) => ({ name, value }));
-      await applyRedactions(tab.loadPath, out, marks, tab.store.getAll(), tab.currentView().rotation, fv, raster, termsOf(d.marks.all()), tab.lock);
+      await applyRedactions(tab.loadPath, out, marks, tab.store.getAll(), tab.currentView().rotation, fv, raster, termsOf(all), tab.lock);
       this.sheet.announce("");
       this.deps.saved(t.redactDone ?? "Redacted copy saved: {name}", out);
     } catch (err) {
@@ -227,6 +231,7 @@ export class RedactTool {
   private setBusy(busy: boolean): void {
     this.busy = busy;
     this.sheet.setBusy(busy);
+    this.shownFor?.layer.setLocked(busy);
   }
 
   /** The page as a picture, unrotated, the marks blacked out. */

@@ -28,6 +28,7 @@ const MIN_DRAG = 4;
 
 export class RedactLayer {
   private mode: RedactMode | null = null;
+  private locked = false;
   private areaHandlers: ((page: number, rect: PdfRect) => void)[] = [];
 
   constructor(private readonly pages: () => PageLike[], private readonly marks: RedactMarks) {
@@ -47,6 +48,12 @@ export class RedactLayer {
 
   get shown(): boolean { return this.mode !== null; }
 
+  /** While the redactions are being applied, no box can be dragged. */
+  setLocked(locked: boolean): void {
+    this.locked = locked;
+    this.refresh();
+  }
+
   /** A box was dragged on `page`: the area, in PDF user space. */
   onArea(cb: (page: number, rect: PdfRect) => void): void { this.areaHandlers.push(cb); }
 
@@ -55,7 +62,7 @@ export class RedactLayer {
     if (!this.mode) return;
     for (const p of this.pages()) {
       const layer = this.layerOf(p);
-      layer.classList.toggle("drawing", this.mode === "area");
+      layer.classList.toggle("drawing", this.mode === "area" && !this.locked);
       layer.querySelectorAll(".redact-box:not(.pending)").forEach(b => b.remove());
       const vp = p.viewport;
       if (!vp) continue;
@@ -110,7 +117,7 @@ export class RedactLayer {
   }
 
   private drag(p: PageLike, layer: HTMLElement, down: PointerEvent | MouseEvent): void {
-    if (this.mode !== "area" || down.button !== 0 || !p.viewport) return;
+    if (this.mode !== "area" || this.locked || down.button !== 0 || !p.viewport) return;
     down.preventDefault();
     const box = p.wrapper.getBoundingClientRect();
     const pending = document.createElement("div");

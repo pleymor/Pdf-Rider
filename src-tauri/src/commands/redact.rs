@@ -134,9 +134,17 @@ pub fn apply_redactions_plain(
 
     let report = redact::redact_document(&mut doc, marks, raster, terms)?;
 
+    // PDF Rider's notes elsewhere lose the marked words too, drawn and stored.
     let kept: Vec<Annotation> = annotations
         .into_iter()
         .filter(|a| !marks.iter().any(|m| m.page == a.page() && m.rect().intersects(&annotation_box(a))))
+        .map(|a| match a {
+            Annotation::Text(mut t) => {
+                t.content = redact::scrub_text(&t.content, terms);
+                Annotation::Text(t)
+            }
+            other => other,
+        })
         .collect();
     let mut by_page: BTreeMap<u32, Vec<Annotation>> = BTreeMap::new();
     for a in &kept {
@@ -300,6 +308,20 @@ mod tests {
         let left = writer::load_meta(&Document::load(&out).unwrap()).annotations;
         assert_eq!(left.len(), 1);
         assert!(matches!(left[0], Annotation::Rect(_)), "the rectangle away from the mark stays editable");
+        for p in [input, out] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    #[test]
+    fn the_marked_words_leave_pdf_rider_notes_kept_elsewhere_too() {
+        let (input, out) = (tmp("note-in"), tmp("note-out"));
+        letter(&input);
+        let note = text_ann("Call Dupont back", 300.0, 300.0);
+        apply_redactions_plain(&input, &out, &[over_the_name()], vec![note], 0, &[], &[], &["Jean Dupont".into(), "Dupont".into()]).unwrap();
+        assert!(!all_of(&out).contains("Dupont"), "neither drawn nor in PDF Rider's annotation data");
+        let left = writer::load_meta(&Document::load(&out).unwrap()).annotations;
+        assert!(matches!(&left[..], [Annotation::Text(t)] if t.content == "Call  back"), "{left:?}");
         for p in [input, out] {
             let _ = std::fs::remove_file(p);
         }

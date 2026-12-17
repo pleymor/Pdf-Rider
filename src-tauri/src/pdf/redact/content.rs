@@ -20,7 +20,7 @@ use std::rc::Rc;
 
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 
-use super::fonts::Font;
+use super::fonts::{writes_vertically, Font};
 use super::geom::{flatten_cubic, polygon_minus_rect, segment_minus_rect, Matrix, Rect};
 use super::images;
 use super::lexer::{lex, num, write_object, write_op, Op};
@@ -54,8 +54,16 @@ pub struct Redactor<'d> {
     pub report: Report,
     /// Glyphs seen (for `glyphs` and the check after saving), when collected.
     pub glyphs: Option<Vec<Glyph>>,
+    /// Images, forms and patterns a mark touched: replaced or no longer drawn here.
+    pub replaced: HashSet<ObjectId>,
+    /// XObjects and patterns drawn.
+    pub drawn: HashSet<ObjectId>,
+    /// Where text in fonts that cannot be measured may lie.
+    pub unmeasured: Vec<Rect>,
     fonts: HashMap<ObjectId, Option<Rc<Font>>>,
     forms: Vec<ObjectId>,
+    /// The boxes of the forms being read (what they draw is clipped to them).
+    boxes: Vec<Rect>,
     names: usize,
 }
 
@@ -70,7 +78,8 @@ pub struct Processed {
 enum FontState {
     Unset,
     Measured(Rc<Font>),
-    Unmeasured,
+    /// Not measured; `vertical` when it may write top to bottom.
+    Unmeasured { vertical: bool },
 }
 
 #[derive(Clone)]
@@ -84,11 +93,14 @@ struct Gs {
     th: f64,
     tl: f64,
     rise: f64,
+    /// The tiling patterns painting fills and strokes (they may hold anything).
+    fill_pattern: Option<ObjectId>,
+    stroke_pattern: Option<ObjectId>,
 }
 
 impl Gs {
     fn new(ctm: Matrix) -> Gs {
-        Gs { ctm, line_width: 1.0, font: FontState::Unset, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0 }
+        Gs { ctm, line_width: 1.0, font: FontState::Unset, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0, fill_pattern: None, stroke_pattern: None }
     }
 }
 
@@ -135,7 +147,7 @@ fn deref<'a>(doc: &'a Document, o: &'a Object) -> &'a Object {
 
 impl<'d> Redactor<'d> {
     pub fn new(doc: &'d mut Document, marks: Vec<Rect>) -> Redactor<'d> {
-        Redactor { doc, marks, report: Report::default(), glyphs: None, fonts: HashMap::new(), forms: Vec::new(), names: 0 }
+        Redactor { doc, marks, report: Report::default(), glyphs: None, replaced: HashSet::new(), drawn: HashSet::new(), unmeasured: Vec::new(), fonts: HashMap::new(), forms: Vec::new(), boxes: Vec::new(), names: 0 }
     }
 
     /// A resource name not used in `dict`.
@@ -164,9 +176,10 @@ impl<'d> Redactor<'d> {
     fn load_font(&mut self, resources: &Dictionary, name: &[u8]) -> FontState {
         let fonts = match resources.get(b"Font").ok().map(|o| deref(self.doc, o)) {
             Some(Object::Dictionary(d)) => d.clone(),
-            _ => return FontState::Unmeasured,
+            _ => return FontState::Unmeasured { vertical: false },
         };
-        let Ok(entry) = fonts.get(name) else { return FontState::Unmeasured };
+        let Ok(entry) = fonts.get(name) else { return FontState::Unmeasured { vertical: false } };
+        let vertical = deref(self.doc, entry).as_dict().is_ok_and(|d| writes_vertically(self.doc, d));
         let loaded = match entry {
             Object::Reference(id) => {
                 if let Some(f) = self.fonts.get(id) {
@@ -182,7 +195,7 @@ impl<'d> Redactor<'d> {
         };
         match loaded {
             Some(f) => FontState::Measured(f),
-            None => FontState::Unmeasured,
+            None => FontState::Unmeasured { vertical },
         }
     }
 
@@ -207,23 +220,14 @@ impl<'d> Redactor<'d> {
             marked: Vec::new(),
             resources,
             res_changed: false,
-            used: HashSet::new(),
         };
         for i in 0..ops.len() {
             run.op(self, i)?;
         }
+        // The originals of what was replaced stay named in the resources (a
+        // form without resources of its own may draw them from here): the
+        // document drops those no page draws any more (`redact_document`).
         let changed = run.repl.iter().any(|r| r.is_some());
-        // XObjects no longer drawn (replaced by redacted copies) leave the
-        // resources, so that the originals are not kept in the file.
-        if changed {
-            if let Some(Object::Dictionary(xo)) = run.resources.get(b"XObject").ok().map(|o| deref(self.doc, o).clone()) {
-                let kept: Dictionary = xo.iter().filter(|(k, _)| run.used.contains(*k)).map(|(k, v)| (k.clone(), v.clone())).collect();
-                if kept.len() != xo.len() {
-                    run.resources.set("XObject", Object::Dictionary(kept));
-                    run.res_changed = true;
-                }
-            }
-        }
         let content = if changed { run.assemble() } else { data.to_vec() };
         Ok(Processed { content, resources: run.resources, changed: changed || run.res_changed })
     }
@@ -246,8 +250,6 @@ struct Run<'a> {
     marked: Vec<(usize, bool)>,
     resources: Dictionary,
     res_changed: bool,
-    /// XObject names still drawn.
-    used: HashSet<Vec<u8>>,
 }
 
 impl<'a> Run<'a> {
@@ -303,6 +305,15 @@ impl<'a> Run<'a> {
                 }
             }
             "gs" => self.ext_gstate(r, op),
+            "cs" | "g" | "rg" | "k" | "sc" => self.gs.fill_pattern = None,
+            "CS" | "G" | "RG" | "K" | "SC" => self.gs.stroke_pattern = None,
+            "scn" | "SCN" => {
+                let p = match op.operands.last() {
+                    Some(Object::Name(name)) => self.pattern(r, name),
+                    _ => None,
+                };
+                if op.operator == "scn" { self.gs.fill_pattern = p } else { self.gs.stroke_pattern = p }
+            }
             // Text state
             "BT" => {
                 self.tm = Matrix::IDENTITY;
@@ -447,6 +458,34 @@ impl<'a> Run<'a> {
         r.report.paths += 1;
     }
 
+    /// The tiling pattern `name` (None for a shading pattern: a gradient).
+    fn pattern(&self, r: &Redactor, name: &[u8]) -> Option<ObjectId> {
+        let id = self.resources.get(b"Pattern").ok().map(|o| deref(r.doc, o))
+            .and_then(|o| o.as_dict().ok())
+            .and_then(|d| d.get(name).ok())
+            .and_then(|o| o.as_reference().ok())?;
+        let p = r.doc.get_object(id).ok()?.as_stream().ok()?;
+        (p.dict.get(b"PatternType").ok().and_then(|o| o.as_i64().ok()) == Some(1)).then_some(id)
+    }
+
+    /// Something is painted with the tiling patterns `ids`: they are drawn,
+    /// with the XObjects their cells may draw.
+    fn paint_with(&self, r: &mut Redactor, ids: impl IntoIterator<Item = Option<ObjectId>>) {
+        for id in ids.into_iter().flatten() {
+            r.drawn.insert(id);
+            let xo: Vec<ObjectId> = r.doc.get_object(id).ok().and_then(|o| o.as_stream().ok())
+                .and_then(|p| p.dict.get(b"Resources").ok())
+                .map(|o| deref(r.doc, o))
+                .and_then(|o| o.as_dict().ok())
+                .and_then(|d| d.get(b"XObject").ok())
+                .map(|o| deref(r.doc, o))
+                .and_then(|o| o.as_dict().ok())
+                .map(|d| d.iter().filter_map(|(_, v)| v.as_reference().ok()).collect())
+                .unwrap_or_default();
+            r.drawn.extend(xo);
+        }
+    }
+
     fn ext_gstate(&mut self, r: &mut Redactor, op: &Op) {
         let Some(Object::Name(name)) = op.operands.first() else { return };
         let gs = self.resources.get(b"ExtGState").ok().map(|o| deref(r.doc, o))
@@ -461,8 +500,10 @@ impl<'a> Run<'a> {
         }
         if let Ok(Object::Array(font)) = gs.get(b"Font") {
             if let (Some(Object::Reference(id)), Some(size)) = (font.first(), font.get(1).and_then(f)) {
-                let loaded = r.doc.get_dictionary(*id).ok().and_then(|d| Font::load(r.doc, d)).map(Rc::new);
-                self.gs.font = loaded.map(FontState::Measured).unwrap_or(FontState::Unmeasured);
+                let dict = r.doc.get_dictionary(*id).ok();
+                let vertical = dict.is_some_and(|d| writes_vertically(r.doc, d));
+                let loaded = dict.and_then(|d| Font::load(r.doc, d)).map(Rc::new);
+                self.gs.font = loaded.map(FontState::Measured).unwrap_or(FontState::Unmeasured { vertical });
                 self.gs.size = size;
             }
         }
@@ -477,6 +518,7 @@ impl<'a> Run<'a> {
     /// A text-showing operation: its glyphs under a mark leave it, a spacing
     /// number taking their place (so the glyphs after them do not move).
     fn show(&mut self, r: &mut Redactor, i: usize, items: Vec<Item>, prefix: &str) -> Result<(), Unsupported> {
+        self.paint_with(r, [self.gs.fill_pattern, self.gs.stroke_pattern]);
         let gs = self.gs.clone();
         let (fs, th) = (gs.size, gs.th);
         let font = match &gs.font {
@@ -555,7 +597,7 @@ impl<'a> Run<'a> {
     /// A string in a font that cannot be measured (or after one, in the same
     /// line): where its glyphs are is only known within bounds. Far from every
     /// mark it stays as it is; otherwise the page cannot be redacted exactly.
-    fn show_unmeasured(&mut self, r: &Redactor, items: &[Item]) -> Result<(), Unsupported> {
+    fn show_unmeasured(&mut self, r: &mut Redactor, items: &[Item]) -> Result<(), Unsupported> {
         let gs = &self.gs;
         let (fs, th) = (gs.size.abs(), gs.th.abs());
         // At most two ems per byte, with the spacing, and the numbers.
@@ -567,8 +609,19 @@ impl<'a> Run<'a> {
             }
         }
         let reach = extent + self.uncertain + fs;
+        // Written top to bottom, the text may run as far down (or up) as across.
         let up = 2.0 * fs + gs.rise.abs();
+        let up = if matches!(gs.font, FontState::Unmeasured { vertical: true }) { up.max(reach) } else { up };
         let bound = Rect::new(-reach, -up, reach, up).transform(&self.tm.then(&gs.ctm));
+        // A form shows nothing outside its box.
+        let bound = match r.boxes.last() {
+            Some(b) => match bound.intersection(b) {
+                Some(c) => c,
+                None => return Ok(()),
+            },
+            None => bound,
+        };
+        r.unmeasured.push(bound);
         if r.touches(&bound) || ![bound.x0, bound.y0, bound.x1, bound.y1].iter().all(|v| v.is_finite()) {
             return Err(Unsupported("font"));
         }
@@ -605,6 +658,7 @@ impl<'a> Run<'a> {
         if (!fill && !stroke) || path.subs.is_empty() {
             return Ok(());
         }
+        self.paint_with(r, [self.gs.fill_pattern.filter(|_| fill), self.gs.stroke_pattern.filter(|_| stroke)]);
         let ctm = self.gs.ctm;
         let half = (self.gs.line_width.max(0.0) * ctm.max_scale() / 2.0).max(0.5);
         let dev: Vec<Vec<(f64, f64)>> = path.subs.iter().map(|s| s.pts.iter().map(|&(x, y)| ctm.apply(x, y)).collect()).collect();
@@ -612,6 +666,16 @@ impl<'a> Run<'a> {
         let touched: Vec<bool> = dev.iter().map(|p| Rect::of_points(p).is_some_and(|b| r.touches(&b.grow(reach)))).collect();
         if !touched.iter().any(|t| *t) {
             return Ok(());
+        }
+        // A tiling pattern's cell (a picture, often) is not cut: the whole
+        // drawing must be under a mark, the pattern then no longer drawn here.
+        let tiling: Vec<ObjectId> = [(fill, self.gs.fill_pattern), (stroke, self.gs.stroke_pattern)].into_iter().filter_map(|(on, p)| p.filter(|_| on)).collect();
+        if !tiling.is_empty() {
+            let all: Vec<(f64, f64)> = dev.iter().flatten().copied().collect();
+            if !Rect::of_points(&all).is_some_and(|b| r.inside_one(&b.grow(reach))) {
+                return Err(Unsupported("pattern"));
+            }
+            r.replaced.extend(tiling);
         }
         r.report.paths += 1;
         self.removed();
@@ -713,32 +777,24 @@ impl<'a> Run<'a> {
 
     fn xobject(&mut self, r: &mut Redactor, i: usize, name: &[u8]) -> Result<(), Unsupported> {
         let xo = self.resources.get(b"XObject").ok().map(|o| deref(r.doc, o)).and_then(|o| o.as_dict().ok()).cloned();
-        let Some(id) = xo.as_ref().and_then(|d| d.get(name).ok()).and_then(|o| o.as_reference().ok()) else {
-            self.used.insert(name.to_vec());
-            return Ok(());
-        };
-        let Ok(Object::Stream(stream)) = r.doc.get_object(id) else {
-            self.used.insert(name.to_vec());
-            return Ok(());
-        };
+        let Some(id) = xo.as_ref().and_then(|d| d.get(name).ok()).and_then(|o| o.as_reference().ok()) else { return Ok(()) };
+        r.drawn.insert(id);
+        let Ok(Object::Stream(stream)) = r.doc.get_object(id) else { return Ok(()) };
         let subtype = stream.dict.get(b"Subtype").ok().and_then(|o| o.as_name().ok()).unwrap_or(b"").to_vec();
         match subtype.as_slice() {
-            b"Image" => self.image(r, i, name, id),
-            b"Form" => self.form(r, i, name, id),
-            _ => {
-                self.used.insert(name.to_vec());
-                Ok(())
-            }
+            b"Image" => self.image(r, i, id),
+            b"Form" => self.form(r, i, id),
+            _ => Ok(()),
         }
     }
 
-    fn image(&mut self, r: &mut Redactor, i: usize, name: &[u8], id: ObjectId) -> Result<(), Unsupported> {
+    fn image(&mut self, r: &mut Redactor, i: usize, id: ObjectId) -> Result<(), Unsupported> {
         let ctm = self.gs.ctm;
         let area = Rect::new(0.0, 0.0, 1.0, 1.0).transform(&ctm);
         if !r.touches(&area) {
-            self.used.insert(name.to_vec());
             return Ok(());
         }
+        r.replaced.insert(id);
         r.report.images += 1;
         self.removed();
         if r.inside_one(&area) {
@@ -765,11 +821,10 @@ impl<'a> Run<'a> {
         xo.set(name.clone(), Object::Reference(id));
         self.resources.set("XObject", Object::Dictionary(xo));
         self.res_changed = true;
-        self.used.insert(name.clone());
         name
     }
 
-    fn form(&mut self, r: &mut Redactor, i: usize, name: &[u8], id: ObjectId) -> Result<(), Unsupported> {
+    fn form(&mut self, r: &mut Redactor, i: usize, id: ObjectId) -> Result<(), Unsupported> {
         let Ok(Object::Stream(stream)) = r.doc.get_object(id) else { return Ok(()) };
         let stream = stream.clone();
         let m: Vec<f64> = stream.dict.get(b"Matrix").ok().and_then(|o| o.as_array().ok()).map(|a| a.iter().filter_map(f).collect()).unwrap_or_default();
@@ -780,10 +835,10 @@ impl<'a> Run<'a> {
         // Glyphs are collected inside every form; otherwise only forms under a mark are read.
         let collecting = r.glyphs.is_some();
         if !collecting && area.is_some_and(|a| !r.touches(&a)) {
-            self.used.insert(name.to_vec());
             return Ok(());
         }
         if !r.marks.is_empty() && area.is_some_and(|a| r.inside_one(&a)) {
+            r.replaced.insert(id);
             self.removed();
             r.report.paths += 1;
             self.set(i, Vec::new());
@@ -800,13 +855,21 @@ impl<'a> Run<'a> {
         let mut gs = self.gs.clone();
         gs.ctm = ctm;
         r.forms.push(id);
+        let clip = match (area, r.boxes.last()) {
+            (Some(a), Some(outer)) => a.intersection(outer).unwrap_or(Rect::new(a.x0, a.y0, a.x0, a.y0)),
+            (Some(a), None) => a,
+            (None, Some(outer)) => *outer,
+            (None, None) => Rect::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::INFINITY),
+        };
+        r.boxes.push(clip);
         let done = r.process_gs(&data, resources, gs);
+        r.boxes.pop();
         r.forms.pop();
         let done = done?;
         if !done.changed {
-            self.used.insert(name.to_vec());
             return Ok(());
         }
+        r.replaced.insert(id);
         self.removed();
         let mut dict = stream.dict.clone();
         for k in [b"Length".as_slice(), b"Filter", b"DecodeParms", b"Metadata", b"PieceInfo"] {

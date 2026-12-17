@@ -307,7 +307,7 @@ fn an_image_partly_under_a_mark_loses_those_pixels_only() {
         assert_eq!(at(49, 30), 0, "up to the mark's top edge (row 25)");
         assert_eq!(at(10, 10), 255, "above the mark: kept");
         assert_eq!(at(80, 90), 255, "right of the mark: kept");
-        assert!(doc.get_object(original).is_err(), "the original image is no longer in the file");
+        assert!(!is_image(&doc, original), "the original image is no longer in the file");
     }
 }
 
@@ -543,4 +543,176 @@ fn a_shading_painted_under_a_mark_is_clipped_out_of_it() {
     // The hole is the mark in the shading's space (halved): 50,100 to 75,120.
     assert!(c.contains("50 100 m") && c.contains("75 120 l"), "{c}");
     assert_eq!(report.paths, 1);
+}
+
+// ── Nothing of what was removed stays reachable ──────────────────────────────
+
+/// A white 100 × 100 RGB image.
+fn white_image(doc: &mut Document) -> ObjectId {
+    doc.add_object(Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => 100, "Height" => 100, "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8 }, vec![255; 100 * 100 * 3]))
+}
+
+fn is_image(doc: &Document, id: ObjectId) -> bool {
+    matches!(doc.get_object(id), Ok(Object::Stream(s)) if s.dict.get(b"Subtype").ok().and_then(|o| o.as_name().ok()) == Some(b"Image".as_slice()))
+}
+
+fn set_resources(doc: &mut Document, page: u32, res: Object) {
+    let pid = page_id(doc, page);
+    doc.get_object_mut(pid).unwrap().as_dict_mut().unwrap().set("Resources", res);
+}
+
+#[test]
+fn an_image_replaced_on_its_page_does_not_stay_through_shared_or_inherited_resources() {
+    for inherited in [false, true] {
+        let mut doc = pages_doc(&["q 200 0 0 200 100 100 cm /Im1 Do Q", "BT ET"], Dictionary::new());
+        let original = white_image(&mut doc);
+        let res = dictionary! { "XObject" => dictionary! { "Im1" => original } };
+        if inherited {
+            for p in [1, 2] {
+                let pid = page_id(&doc, p);
+                doc.get_object_mut(pid).unwrap().as_dict_mut().unwrap().remove(b"Resources");
+            }
+            let pages = doc.catalog().unwrap().get(b"Pages").unwrap().as_reference().unwrap();
+            doc.get_object_mut(pages).unwrap().as_dict_mut().unwrap().set("Resources", res);
+        } else {
+            let res = doc.add_object(res);
+            for p in [1, 2] {
+                set_resources(&mut doc, p, res.into());
+            }
+        }
+        redact(&mut doc, &[mark(1, 90.0, 90.0, 110.0, 160.0)]);
+        let doc = reloaded(&mut doc);
+        assert!(!is_image(&doc, original), "the original stays in the file (inherited: {inherited})");
+        let (_, px) = drawn_image(&doc);
+        assert_eq!(px[(90 * 100 + 10) * 3], 0, "page 1 draws the edited copy");
+    }
+}
+
+#[test]
+fn an_image_still_drawn_whole_on_an_unmarked_page_stays_there() {
+    let mut doc = pages_doc(&["q 200 0 0 200 100 100 cm /Im1 Do Q", "q 200 0 0 200 100 100 cm /Im1 Do Q"], Dictionary::new());
+    let original = white_image(&mut doc);
+    let res = doc.add_object(dictionary! { "XObject" => dictionary! { "Im1" => original } });
+    for p in [1, 2] {
+        set_resources(&mut doc, p, res.into());
+    }
+    redact(&mut doc, &[mark(1, 90.0, 90.0, 110.0, 160.0)]);
+    assert!(is_image(&reloaded(&mut doc), original), "page 2 shows it");
+}
+
+#[test]
+fn a_form_without_resources_keeps_the_page_images_it_draws() {
+    let mut doc = page_doc("0 g 400 400 50 50 re f /Fm1 Do", Dictionary::new());
+    let im = white_image(&mut doc);
+    let form = doc.add_object(Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 100.into(), 100.into()] }, b"q 10 0 0 10 0 0 cm /Im0 Do Q".to_vec()));
+    set_resources(&mut doc, 1, dictionary! { "XObject" => dictionary! { "Im0" => im, "Fm1" => form } }.into());
+    redact(&mut doc, &[mark(1, 390.0, 390.0, 70.0, 70.0)]);
+    let doc = reloaded(&mut doc);
+    let res = doc.get_dictionary(page_id(&doc, 1)).unwrap().get(b"Resources").unwrap().as_dict().unwrap().clone();
+    let xo = res.get(b"XObject").unwrap().as_dict().unwrap();
+    assert!(xo.get(b"Im0").ok().and_then(|o| o.as_reference().ok()).is_some_and(|id| is_image(&doc, id)), "{xo:?}");
+}
+
+#[test]
+fn an_annotation_removed_from_its_page_is_not_kept_through_the_structure_tree() {
+    let mut doc = page_doc("", Dictionary::new());
+    let pid = page_id(&doc, 1);
+    let ap = doc.add_object(Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 100.into(), 20.into()] }, b"BT (WIDGETSECRET) Tj ET".to_vec()));
+    let w = doc.add_object(dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "Rect" => vec![100.into(), 200.into(), 200.into(), 220.into()], "AP" => dictionary! { "N" => ap }, "P" => pid });
+    doc.get_object_mut(pid).unwrap().as_dict_mut().unwrap().set("Annots", vec![w.into()]);
+    let elem = doc.add_object(dictionary! { "Type" => "StructElem", "S" => "Form", "K" => dictionary! { "Type" => "OBJR", "Obj" => w, "Pg" => pid } });
+    let tree = doc.add_object(dictionary! { "Type" => "StructTreeRoot", "K" => elem });
+    let cat = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+    doc.get_object_mut(cat).unwrap().as_dict_mut().unwrap().set("StructTreeRoot", tree);
+    redact(&mut doc, &[mark(1, 90.0, 190.0, 120.0, 40.0)]);
+    assert!(!everything(&reloaded(&mut doc)).contains("WIDGETSECRET"));
+}
+
+#[test]
+fn a_tiling_pattern_painted_under_a_mark_asks_for_a_picture_or_goes_with_its_drawing() {
+    let mut doc = page_doc("/Pattern cs /P0 scn 100 100 200 200 re f", Dictionary::new());
+    let p = doc.add_object(Stream::new(
+        dictionary! { "Type" => "Pattern", "PatternType" => 1, "PaintType" => 1, "TilingType" => 1, "BBox" => vec![0.into(), 0.into(), 200.into(), 200.into()], "XStep" => 200, "YStep" => 200, "Resources" => Dictionary::new() },
+        b"BT (PATTERNSECRET) Tj ET".to_vec(),
+    ));
+    set_resources(&mut doc, 1, dictionary! { "Pattern" => dictionary! { "P0" => p } }.into());
+    assert_eq!(plan(&doc, &[mark(1, 150.0, 150.0, 20.0, 20.0)]), vec![NeedsImage { page: 1, reason: "pattern".into() }]);
+    redact(&mut doc, &[mark(1, 50.0, 50.0, 300.0, 300.0)]);
+    assert!(!everything(&reloaded(&mut doc)).contains("PATTERNSECRET"));
+}
+
+// ── Text the engine cannot measure ───────────────────────────────────────────
+
+#[test]
+fn vertical_text_in_a_font_that_cannot_be_measured_asks_for_a_picture_down_its_column() {
+    let codes = "0001".repeat(40);
+    let doc = page_doc(&format!("BT /F2 20 Tf 100 700 Td <{codes}> Tj ET"), fonts(dictionary! { "F2" => type0(Object::Name(b"Identity-V".to_vec())) }));
+    assert_eq!(plan(&doc, &[mark(1, 90.0, 400.0, 40.0, 30.0)]), vec![NeedsImage { page: 1, reason: "font".into() }]);
+}
+
+#[test]
+fn the_check_after_saving_counts_text_it_cannot_measure_near_a_mark() {
+    let doc = page_doc("BT /F2 20 Tf 100 400 Td <30423043> Tj ET", fonts(dictionary! { "F2" => type0(Object::Name(b"UniJIS-UCS2-H".to_vec())) }));
+    assert!(glyphs_left_under(&doc, &[mark(1, 90.0, 390.0, 200.0, 40.0)]) > 0);
+    assert_eq!(glyphs_left_under(&doc, &[mark(1, 100.0, 100.0, 50.0, 50.0)]), 0);
+}
+
+// ── Strings that are not text, malformed files ───────────────────────────────
+
+#[test]
+fn marked_words_leave_text_strings_but_not_appearance_settings() {
+    let mut doc = page_doc("", Dictionary::new());
+    let w = doc.add_object(dictionary! {
+        "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "T" => Object::string_literal("amount"),
+        "V" => Object::string_literal("12"), "DA" => Object::string_literal("/Helv 12 Tf 0 g"),
+        "Rect" => vec![300.into(), 600.into(), 400.into(), 620.into()],
+    });
+    let pid = page_id(&doc, 1);
+    doc.get_object_mut(pid).unwrap().as_dict_mut().unwrap().set("Annots", vec![w.into()]);
+    redact_document(&mut doc, &[mark(1, 10.0, 10.0, 10.0, 10.0)], &[], &["12".to_string()]).unwrap();
+    let d = doc.get_dictionary(w).unwrap();
+    assert_eq!(d.get(b"DA").unwrap().as_str().unwrap(), b"/Helv 12 Tf 0 g");
+    assert_eq!(d.get(b"V").unwrap().as_str().unwrap(), b"");
+}
+
+#[test]
+fn malformed_images_under_a_mark_ask_for_a_picture_instead_of_crashing() {
+    // An image that is its own soft mask, a palette based on itself, a size that overflows.
+    for case in 0..3 {
+        let mut doc = page_doc("q 200 0 0 200 100 100 cm /Im1 Do Q", Dictionary::new());
+        let id = doc.new_object_id();
+        let mut dict = dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => 2, "Height" => 2, "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8 };
+        match case {
+            0 => dict.set("SMask", id),
+            1 => {
+                let cs = doc.new_object_id();
+                doc.objects.insert(cs, Object::Array(vec![Object::Name(b"Indexed".to_vec()), cs.into(), 1.into(), Object::String(vec![0, 0], StringFormat::Hexadecimal)]));
+                dict.set("ColorSpace", cs);
+            }
+            _ => {
+                dict.set("Width", 1i64 << 32);
+                dict.set("Height", 1i64 << 32);
+            }
+        }
+        doc.objects.insert(id, Object::Stream(Stream::new(dict, vec![255; 4])));
+        set_resources(&mut doc, 1, dictionary! { "XObject" => dictionary! { "Im1" => id } }.into());
+        let p = plan(&doc, &[mark(1, 150.0, 150.0, 20.0, 20.0)]);
+        assert!(p.iter().all(|n| n.reason == "image"), "case {case}: {p:?}");
+    }
+}
+
+#[test]
+fn text_a_form_clips_away_from_a_mark_is_not_counted_under_it() {
+    // A form whose box ends at x = 200 shows text it cannot measure from x = 100.
+    let mut doc = page_doc("/Fm1 Do", Dictionary::new());
+    let f = type0(Object::Name(b"UniJIS-UCS2-H".to_vec()));
+    let form = doc.add_object(Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 380.into(), 200.into(), 440.into()], "Resources" => fonts(dictionary! { "F2" => f }) },
+        b"BT /F2 20 Tf 100 400 Td <30423043> Tj ET".to_vec(),
+    ));
+    set_resources(&mut doc, 1, dictionary! { "XObject" => dictionary! { "Fm1" => form } }.into());
+    let beside = mark(1, 260.0, 390.0, 100.0, 40.0);
+    assert!(plan(&doc, &[beside.clone()]).is_empty());
+    assert_eq!(glyphs_left_under(&doc, &[beside]), 0);
+    assert!(glyphs_left_under(&doc, &[mark(1, 90.0, 390.0, 60.0, 40.0)]) > 0);
 }

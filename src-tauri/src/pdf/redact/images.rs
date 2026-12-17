@@ -55,6 +55,14 @@ struct Samples {
 /// The colour components of a colour space and the sample values of its
 /// darkest colour (before /Decode). None for what is not handled.
 fn colour_space(doc: &Document, cs: &Object, resources: &Dictionary) -> Option<(usize, Vec<f64>)> {
+    colour_space_at(doc, cs, resources, 0)
+}
+
+/// `colour_space`, `depth` spaces down (a space based on itself is refused).
+fn colour_space_at(doc: &Document, cs: &Object, resources: &Dictionary, depth: usize) -> Option<(usize, Vec<f64>)> {
+    if depth > 4 {
+        return None;
+    }
     let cs = deref(doc, cs);
     let named = |n: &[u8]| -> Option<(usize, Vec<f64>)> {
         match n {
@@ -72,7 +80,7 @@ fn colour_space(doc: &Document, cs: &Object, resources: &Dictionary) -> Option<(
             if matches!(deref(doc, &o), Object::Name(m) if m == n) {
                 return None;
             }
-            colour_space(doc, &o, &Dictionary::new())
+            colour_space_at(doc, &o, &Dictionary::new(), depth + 1)
         }),
         Object::Array(a) => {
             let family = deref(doc, a.first()?).as_name().ok()?;
@@ -89,7 +97,7 @@ fn colour_space(doc: &Document, cs: &Object, resources: &Dictionary) -> Option<(
                 }
                 b"Indexed" | b"I" => {
                     // The darkest entry of the palette.
-                    let (base_n, _) = colour_space(doc, a.get(1)?, resources)?;
+                    let (base_n, _) = colour_space_at(doc, a.get(1)?, resources, depth + 1)?;
                     let hival = deref(doc, a.get(2)?).as_i64().ok()?.max(0) as usize;
                     let table = match deref(doc, a.get(3)?) {
                         Object::String(s, _) => s.clone(),
@@ -122,8 +130,8 @@ fn colour_space(doc: &Document, cs: &Object, resources: &Dictionary) -> Option<(
 }
 
 fn set_samples(data: &mut [u8], w: usize, h: usize, s: &Samples, boxes: &[(usize, usize, usize, usize)]) -> Option<()> {
-    let stride = (w * s.components * s.bpc).div_ceil(8);
-    if data.len() < stride * h {
+    let stride = w.checked_mul(s.components)?.checked_mul(s.bpc)?.div_ceil(8);
+    if data.len() < stride.checked_mul(h)? {
         return None;
     }
     for &(x0, y0, x1, y1) in boxes {
@@ -183,12 +191,20 @@ fn encode(doc: &Document, d: &Dictionary, colour: &[f64], bpc: usize, indexed: b
 
 /// The edited copy of the image `id`. `regions`: the marks in its unit square.
 pub fn black_out(doc: &mut Document, id: ObjectId, regions: &[Rect], resources: &Dictionary) -> Option<Stream> {
+    black_out_at(doc, id, regions, resources, 0)
+}
+
+/// `black_out`, for an image (0) or its stencil mask (1).
+fn black_out_at(doc: &mut Document, id: ObjectId, regions: &[Rect], resources: &Dictionary, depth: usize) -> Option<Stream> {
+    if depth > 1 {
+        return None;
+    }
     let Object::Stream(src) = doc.get_object(id).ok()? else { return None };
     let src = src.clone();
     let mut dict = src.dict.clone();
     let w = int(doc, &dict, b"Width")?.max(0) as usize;
     let h = int(doc, &dict, b"Height")?.max(0) as usize;
-    if w == 0 || h == 0 || w * h > 200_000_000 {
+    if w == 0 || h == 0 || w.checked_mul(h)? > 200_000_000 {
         return None;
     }
     let boxes = pixel_boxes(regions, w, h);
@@ -244,7 +260,7 @@ pub fn black_out(doc: &mut Document, id: ObjectId, regions: &[Rect], resources: 
     }
     if let Ok(Object::Reference(m)) = dict.get(b"Mask") {
         let m = *m;
-        let stencil = black_out(doc, m, regions, resources)?;
+        let stencil = black_out_at(doc, m, regions, resources, depth + 1)?;
         dict.set("Mask", Object::Reference(doc.add_object(stencil)));
     }
     let mut out = Stream::new(dict, content);
@@ -260,6 +276,10 @@ fn black_out_mask(doc: &mut Document, id: ObjectId, regions: &[Rect]) -> Option<
     let mut copy = src.clone();
     // An alpha of 0 under the marks: gray "black", through its own /Decode.
     copy.dict.set("ColorSpace", Object::Name(b"DeviceGray".to_vec()));
+    // A mask has no mask of its own (one naming itself would never end).
+    for k in [b"SMask".as_slice(), b"Mask"] {
+        copy.dict.remove(k);
+    }
     let tmp = doc.add_object(copy);
     let out = black_out(doc, tmp, regions, &Dictionary::new());
     doc.objects.remove(&tmp);

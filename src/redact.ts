@@ -74,13 +74,20 @@ export class RedactMarks {
   get size(): number { return this.marks.length; }
 
   /** The marks as the backend takes them (src-tauri pdf/redact Mark). */
-  forBackend(): { page: number; x: number; y: number; width: number; height: number }[] {
-    return this.all().map(({ page, x, y, width, height }) => ({ page, x, y, width, height }));
+  forBackend(): BackendMark[] {
+    return forBackend(this.all());
   }
 
   onChange(cb: () => void): void { this.handlers.push(cb); }
 
   private changed(): void { for (const cb of this.handlers) cb(); }
+}
+
+/** A mark as the backend takes it (src-tauri pdf/redact Mark). */
+export type BackendMark = { page: number; x: number; y: number; width: number; height: number };
+
+export function forBackend(marks: RedactMark[]): BackendMark[] {
+  return marks.map(({ page, x, y, width, height }) => ({ page, x, y, width, height }));
 }
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
