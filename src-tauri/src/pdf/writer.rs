@@ -21,9 +21,10 @@ pub struct AnnotationMeta {
     pub annotations: Vec<Annotation>,
     /// Per-page annotation stream object IDs: page_num → [object_id, generation].
     pub stream_ids: HashMap<u32, [u32; 2]>,
-    /// The text markup annotations (/Highlight, /Underline, /StrikeOut) PDF
-    /// Rider saved, [object_id, generation]: replaced on the next save, hidden
-    /// in the display copy, redrawn by flattening (see `pdf::markup`).
+    /// The standard annotations PDF Rider saved, text markup (/Highlight,
+    /// /Underline, /StrikeOut) and drawings (/Ink), [object_id, generation]:
+    /// replaced on the next save, hidden in the display copy, redrawn by
+    /// flattening (see `pdf::markup`, `pdf::ink`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub annot_ids: Vec<[u32; 2]>,
 }
@@ -632,8 +633,9 @@ pub fn write_annotations_for_page(
                     xobjects.push((name, img_id));
                 }
             },
-            // Saved as PDF annotations, not drawn into the page (see `pdf::markup`).
-            Annotation::Markup(_) => {}
+            // Saved as PDF annotations, not drawn into the page (see
+            // `pdf::markup`, `pdf::ink`).
+            Annotation::Markup(_) | Annotation::Ink(_) => {}
         }
     }
 

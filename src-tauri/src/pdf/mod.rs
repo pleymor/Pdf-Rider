@@ -1,5 +1,6 @@
 pub mod compress;
 pub mod flatten;
+pub mod ink;
 pub mod load;
 pub mod markup;
 pub mod merge;

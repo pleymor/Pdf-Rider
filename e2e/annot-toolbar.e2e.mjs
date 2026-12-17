@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // End-to-end check that the annotation toolbar (the context bar in annotate
-// mode: tools, colours, text, shape and markup styles, Undo, Done, Save) stays usable
+// mode: tools, colours, text, shape, markup and pen styles, Undo, Done, Save) stays usable
 // in a narrow window (see e2e/annot-toolbar-harness.ts).
 //
 // For each window width (physical pixels) and display scale, language and
@@ -30,7 +30,7 @@ const base = server.resolvedUrls.local[0];
 const WIDTHS = [1600, 1280, 1024, 800, 640];
 const SCALES = [1, 1.25, 1.5];
 const LANGS = ["en", "fr", "de", "ru"];
-const STATES = ["select", "shape", "text", "markup"];
+const STATES = ["select", "shape", "text", "markup", "ink"];
 const shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 
@@ -134,10 +134,20 @@ try {
           if (closed.barScrolls) problems.push("bar scrolls sideways");
           // Wide layout unchanged where it fits: at 1600 px, and at 1280 px
           // (the default window) in English but for text styles, which did
-          // not fit there before either (they ran into Undo).
-          const wide = scale === 1 && (width === 1600 || (width === 1280 && lang === "en" && state !== "text"));
-          if (wide && (closed.hasMore || !closed.toolsLabelled)) {
-            problems.push(`wide layout changed (${closed.hasMore ? "More menu" : "tools without labels"} at ${width} px)`);
+          // not fit there before either (they ran into Undo). Since the Draw
+          // tool (#60), text styles at 1600 px in longer languages and shape
+          // styles at 1280 px give their layer and alignment buttons to the
+          // "More" menu (the first steps), and keep labelled tools.
+          const roomy = scale === 1 && (width === 1600 || (width === 1280 && lang === "en" && state !== "text"));
+          const lessRoom = (width === 1600 && state === "text" && lang !== "en") || (width === 1280 && state === "shape");
+          // The layer and alignment buttons, by their names in this language.
+          const firstSteps = await page.evaluate(() => [...window.harness.toolbar._i18nTitle]
+            .filter(([, key]) => ["ttBringFront", "ttSendBack", "ttAlignLeft", "ttAlignCenter", "ttAlignRight"].includes(key))
+            .map(([el]) => el.getAttribute("aria-label")));
+          const moved = (open?.inPanel ?? []).filter((n) => !firstSteps.includes(n));
+          if (roomy && !closed.toolsLabelled) problems.push(`wide layout changed (tools without labels at ${width} px)`);
+          else if (roomy && closed.hasMore && (!lessRoom || moved.length)) {
+            problems.push(`wide layout changed (More menu at ${width} px${moved.length ? `: ${moved.join(", ")}` : ""})`);
           }
           const uniqProblems = [...new Set(problems)];
           const ok = uniqProblems.length === 0;
