@@ -1160,6 +1160,23 @@ kbd {
 .page-thumbnail-canvas-wrapper { width: var(--pm-thumb-width); line-height: 0; transition: transform 0.2s; }
 .page-thumbnail-canvas-wrapper canvas { display: block; width: 100%; height: auto; background: #fff; border-radius: 2px; box-shadow: var(--shadow-page); }
 .page-thumbnail-card.deleted canvas { opacity: 0.3; }
+/* Reorder: pages are dragged to a bar marking where they will land. */
+.page-thumbnail-canvas-wrapper { cursor: grab; }
+.pm-page.pm-dragging, .pm-page.pm-dragging .page-thumbnail-canvas-wrapper { cursor: grabbing; }
+.page-thumbnail-card { position: relative; }
+.page-thumbnail-card.drag-source { opacity: 0.45; }
+.page-thumbnail-card.drop-before::before, .page-thumbnail-card.drop-after::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--brand);
+  pointer-events: none;
+}
+.page-thumbnail-card.drop-before::before { left: -13px; }
+.page-thumbnail-card.drop-after::after { right: -13px; }
 .pm-badge {
   position: absolute;
   top: 12px;
@@ -1775,6 +1792,7 @@ select.field-input option { background: var(--surface); color: var(--text); }
   }
   .rail-tool.on, .seg-btn.on, .ib.on, .seg-opt input:checked + span { outline: 2px solid Highlight; outline-offset: -2px; }
   .card-opt:has(input:checked), .page-thumbnail-card.selected .pm-frame, .sig-saved-card.selected { outline: 2px solid Highlight; }
+  .page-thumbnail-card.drop-before::before, .page-thumbnail-card.drop-after::after { background: Highlight; }
 }
 
 /* ── Small windows (down to the minimum window size, tauri.conf.json) ──── */

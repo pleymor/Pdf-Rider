@@ -484,7 +484,8 @@ pub fn read_annotations(file_path: String) -> Result<Vec<Annotation>, String> {
     Ok(writer::load_meta(&doc).annotations)
 }
 
-/// Applies per-page rotation and deletion to a PDF.
+/// Applies per-page rotation and deletion to a PDF, and a new page order when
+/// `operations` list the pages in one (each page once; see `requested_order`).
 ///
 /// Implementation notes
 /// --------------------
@@ -503,7 +504,8 @@ pub fn read_annotations(file_path: String) -> Result<Vec<Annotation>, String> {
 /// walk up the parent chain decrementing each ancestor's `/Count`. Rotations
 /// clone the leaf page dict and bump its `/Rotate`. The deleted page objects
 /// stay in the original bytes but become unreferenced, so PDF viewers ignore
-/// them.
+/// them. A new order rebuilds the root `/Pages` node with the kept pages in
+/// that order instead (`apply_page_order`).
 #[tauri::command]
 pub fn modify_pages(
     input_path: String,
@@ -525,6 +527,7 @@ pub fn modify_pages(
         .collect();
 
     let pages = inc.get_prev_documents().get_pages();
+    let new_order = requested_order(&operations, pages.len() as u32)?;
 
     // Rotations: clone the leaf, update /Rotate.
     for (&page_num, &rot_delta) in &rotation_map {
@@ -536,6 +539,34 @@ pub fn modify_pages(
             let new_rotate = (current + rot_delta).rem_euclid(360);
             dict.set(b"Rotate", Object::Integer(new_rotate));
         }
+    }
+
+    // A new order: the kept pages go straight under the root, in that order
+    // (deleted ones are left out), and PDF Rider's annotations follow them.
+    if let Some(order) = new_order {
+        let kept: Vec<u32> = order.into_iter().filter(|p| !delete_set.contains(p)).collect();
+        apply_page_order(&mut inc, &pages, &kept)?;
+        let mut meta = writer::load_meta(inc.get_prev_documents());
+        let new_number: HashMap<u32, u32> = kept.iter().enumerate().map(|(i, &p)| (p, i as u32 + 1)).collect();
+        meta.annotations.retain(|ann| new_number.contains_key(&ann.page()));
+        for ann in &mut meta.annotations {
+            ann.set_page(new_number[&ann.page()]);
+        }
+        meta.stream_ids = std::mem::take(&mut meta.stream_ids)
+            .into_iter()
+            .filter_map(|(page, ids)| new_number.get(&page).map(|&n| (n, ids)))
+            .collect();
+        let cat_id = inc
+            .get_prev_documents()
+            .trailer
+            .get(b"Root")
+            .and_then(Object::as_reference)
+            .map_err(|e| format!("No catalog: {e}"))?;
+        inc.opt_clone_object_to_new_document(cat_id)
+            .map_err(|e| e.to_string())?;
+        writer::save_meta(&mut inc.new_document, &meta)?;
+        inc.save(&output_path).map_err(|e| e.to_string())?;
+        return Ok(());
     }
 
     // Deletions: drop the page from its parent's /Kids, then decrement /Count
@@ -634,6 +665,94 @@ pub fn modify_pages(
     writer::save_meta(&mut inc.new_document, &meta)?;
 
     inc.save(&output_path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// The new page order asked for by `operations`: `None` when they list pages
+/// in ascending order (the order stays), otherwise their order, which must
+/// then name each of the `page_count` pages once.
+fn requested_order(operations: &[PageOperation], page_count: u32) -> Result<Option<Vec<u32>>, String> {
+    let listed: Vec<u32> = operations.iter().map(|op| op.page).collect();
+    if listed.windows(2).all(|w| w[0] < w[1]) {
+        return Ok(None);
+    }
+    let mut seen = HashSet::new();
+    let complete = listed.len() as u32 == page_count
+        && listed.iter().all(|&p| (1..=page_count).contains(&p) && seen.insert(p));
+    if !complete {
+        return Err(format!("The new page order must list each of the {page_count} pages once"));
+    }
+    Ok(Some(listed))
+}
+
+/// Attributes a page inherits from the /Pages nodes above it (PDF 32000-1, 7.7.3.4).
+const INHERITABLE: [&[u8]; 4] = [b"Resources", b"MediaBox", b"CropBox", b"Rotate"];
+
+/// Puts the pages `order` (old page numbers; any left out are dropped)
+/// directly under the root /Pages node, in that order. Each page first takes
+/// what it inherited from the nodes it leaves (resources, size, rotation), so
+/// it looks the same. Links, bookmarks and form fields name pages by
+/// reference, so they follow their pages; the page objects keep their
+/// annotations. The old intermediate nodes stay in the file, unreferenced.
+fn apply_page_order(
+    inc: &mut IncrementalDocument,
+    pages: &std::collections::BTreeMap<u32, ObjectId>,
+    order: &[u32],
+) -> Result<(), String> {
+    let root = inc
+        .get_prev_documents()
+        .catalog()
+        .and_then(|c| c.get(b"Pages"))
+        .and_then(Object::as_reference)
+        .map_err(|e| format!("No page tree: {e}"))?;
+    let mut kids = Vec::with_capacity(order.len());
+    for &page_num in order {
+        let &page_id = pages.get(&page_num).ok_or_else(|| format!("No page {page_num}"))?;
+        // What the page inherits, nearest node first.
+        let mut inherited: Vec<(&[u8], Object)> = Vec::new();
+        {
+            let prev = inc.get_prev_documents();
+            let parent_of = |id: ObjectId| prev.get_dictionary(id).ok()
+                .and_then(|d| d.get(b"Parent").ok())
+                .and_then(|o| o.as_reference().ok());
+            let mut node = parent_of(page_id);
+            for _ in 0..64 {
+                let Some(id) = node else { break };
+                let Ok(dict) = prev.get_dictionary(id) else { break };
+                for key in INHERITABLE {
+                    if let Ok(value) = dict.get(key) {
+                        if !inherited.iter().any(|(k, _)| *k == key) {
+                            inherited.push((key, value.clone()));
+                        }
+                    }
+                }
+                node = parent_of(id).filter(|&next| next != id);
+            }
+        }
+        inc.opt_clone_object_to_new_document(page_id)
+            .map_err(|e| e.to_string())?;
+        let leaf = inc
+            .new_document
+            .get_object_mut(page_id)
+            .and_then(Object::as_dict_mut)
+            .map_err(|e| format!("page {page_num}: {e}"))?;
+        for (key, value) in inherited {
+            if !leaf.has(key) {
+                leaf.set(key, value);
+            }
+        }
+        leaf.set("Parent", Object::Reference(root));
+        kids.push(Object::Reference(page_id));
+    }
+    inc.opt_clone_object_to_new_document(root)
+        .map_err(|e| e.to_string())?;
+    let node = inc
+        .new_document
+        .get_object_mut(root)
+        .and_then(Object::as_dict_mut)
+        .map_err(|e| format!("No page tree: {e}"))?;
+    node.set("Count", Object::Integer(kids.len() as i64));
+    node.set("Kids", Object::Array(kids));
     Ok(())
 }
 
@@ -1312,6 +1431,153 @@ h2 { font-size: 18px; }</style>
         let saved = Document::load(&output).unwrap();
         assert_eq!(saved.get_pages().len(), 17);
 
+        let _ = std::fs::remove_file(&input);
+        let _ = std::fs::remove_file(&output);
+    }
+
+    /// Operations listing `order` (old page numbers, in their new order),
+    /// with `deleted` dropped and `rotated` turned a quarter.
+    fn ops_in_order(order: &[u32], deleted: &[u32], rotated: &[u32]) -> Vec<PageOperation> {
+        order.iter().map(|&p| PageOperation {
+            page: p,
+            rotation: if rotated.contains(&p) { 90 } else { 0 },
+            delete: deleted.contains(&p),
+        }).collect()
+    }
+
+    /// The page objects of `path`, in page order.
+    fn page_ids(path: &std::path::Path) -> Vec<ObjectId> {
+        Document::load(path).unwrap().get_pages().into_values().collect()
+    }
+
+    fn reorder(tag: &str, doc: &mut Document, ops: Vec<PageOperation>) -> (std::path::PathBuf, std::path::PathBuf) {
+        let input = std::env::temp_dir().join(format!("pdf-rider-test-reorder-{tag}-in.pdf"));
+        let output = std::env::temp_dir().join(format!("pdf-rider-test-reorder-{tag}-out.pdf"));
+        doc.save(&input).unwrap();
+        modify_pages(input.to_string_lossy().into_owned(), output.to_string_lossy().into_owned(), ops).unwrap();
+        (input, output)
+    }
+
+    #[test]
+    fn pages_listed_in_a_new_order_are_saved_in_that_order() {
+        let (mut doc, leaves) = build_nested_pdf(4, 1);
+        let (input, output) = reorder("flat", &mut doc, ops_in_order(&[3, 1, 2, 4], &[], &[]));
+        assert_eq!(page_ids(&output), vec![leaves[2], leaves[0], leaves[1], leaves[3]]);
+        let saved = Document::load(&output).unwrap();
+        let root = saved.catalog().unwrap().get(b"Pages").and_then(Object::as_reference).unwrap();
+        assert_eq!(saved.get_dictionary(root).unwrap().get(b"Count").and_then(Object::as_i64).unwrap(), 4);
+        assert!(std::fs::read(&output).unwrap().starts_with(&std::fs::read(&input).unwrap()), "an incremental update of the file");
+        let _ = std::fs::remove_file(&input);
+        let _ = std::fs::remove_file(&output);
+    }
+
+    #[test]
+    fn pages_move_across_a_nested_page_tree_and_keep_what_they_inherited() {
+        let (mut doc, leaves) = build_nested_pdf(3, 3);
+        // The second group gives its pages a landscape size and a quarter turn.
+        let mid = doc.get_object(leaves[3]).and_then(Object::as_dict).unwrap().get(b"Parent").and_then(Object::as_reference).unwrap();
+        for &leaf in &leaves[3..6] {
+            doc.get_object_mut(leaf).and_then(Object::as_dict_mut).unwrap().remove(b"MediaBox");
+        }
+        let d = doc.get_object_mut(mid).and_then(Object::as_dict_mut).unwrap();
+        d.set("MediaBox", vec![0.into(), 0.into(), 842.into(), 595.into()]);
+        d.set("Rotate", 90);
+
+        // Page 5 (landscape, turned) to the front; page 1 last; page 9 deleted; page 2 rotated.
+        let order = [5, 2, 3, 4, 6, 7, 8, 9, 1];
+        let (input, output) = reorder("nested", &mut doc, ops_in_order(&order, &[9], &[2]));
+
+        let ids = page_ids(&output);
+        assert_eq!(ids, vec![leaves[4], leaves[1], leaves[2], leaves[3], leaves[5], leaves[6], leaves[7], leaves[0]]);
+        let saved = Document::load(&output).unwrap();
+        let first = saved.get_dictionary(ids[0]).unwrap();
+        let mb: Vec<i64> = first.get(b"MediaBox").and_then(Object::as_array).unwrap().iter().map(|o| o.as_i64().unwrap()).collect();
+        assert_eq!(mb, vec![0, 0, 842, 595], "the moved page keeps the size it inherited");
+        assert_eq!(writer::page_rotation(&saved, ids[0]), 90, "and its turn");
+        assert_eq!(writer::page_rotation(&saved, ids[1]), 90, "page 2 turned a quarter");
+        assert_eq!(writer::page_rotation(&saved, ids[2]), 0);
+        let _ = std::fs::remove_file(&input);
+        let _ = std::fs::remove_file(&output);
+    }
+
+    #[test]
+    fn pdf_rider_annotations_follow_their_pages_when_they_move() {
+        use crate::pdf::models::{RectAnnotation, RgbColor};
+        let (mut doc, _) = build_nested_pdf(3, 1);
+        let blank = std::env::temp_dir().join("pdf-rider-test-reorder-annot-blank.pdf");
+        let input = std::env::temp_dir().join("pdf-rider-test-reorder-annot-in.pdf");
+        let output = std::env::temp_dir().join("pdf-rider-test-reorder-annot-out.pdf");
+        doc.save(&blank).unwrap();
+        let rect = |page: u32, x: f64| Annotation::Rect(RectAnnotation {
+            page, x, y: 10.0, width: 20.0, height: 20.0, color: RgbColor { r: 0, g: 0, b: 0 }, stroke_width: 1.0,
+        });
+        save_annotated_pdf_plain(blank.to_string_lossy().into_owned(), input.to_string_lossy().into_owned(),
+            vec![rect(1, 11.0), rect(3, 33.0)], 0, vec![]).unwrap();
+
+        // 3, 1, 2: the mark of page 3 is now on page 1, that of page 1 on page 2.
+        modify_pages(input.to_string_lossy().into_owned(), output.to_string_lossy().into_owned(), ops_in_order(&[3, 1, 2], &[], &[])).unwrap();
+        let mut anns: Vec<(u32, f64)> = read_annotations(output.to_string_lossy().into_owned()).unwrap()
+            .into_iter().map(|a| match a { Annotation::Rect(r) => (r.page, r.x), _ => unreachable!() }).collect();
+        anns.sort_by_key(|a| a.0);
+        assert_eq!(anns, vec![(1, 33.0), (2, 11.0)]);
+        let meta = writer::load_meta(&Document::load(&output).unwrap());
+        let mut stream_pages: Vec<u32> = meta.stream_ids.keys().copied().collect();
+        stream_pages.sort();
+        assert_eq!(stream_pages, vec![1, 2], "the drawn marks are kept with their pages");
+        for p in [&blank, &input, &output] { let _ = std::fs::remove_file(p); }
+    }
+
+    #[test]
+    fn links_bookmarks_and_form_fields_still_point_at_the_page_they_named() {
+        let (mut doc, leaves) = build_nested_pdf(3, 1);
+        // A link on page 1 to page 3, a bookmark on page 3, a field on page 2.
+        let link = doc.add_object(dictionary! {
+            "Type" => "Annot", "Subtype" => "Link", "Rect" => vec![0.into(), 0.into(), 10.into(), 10.into()],
+            "Dest" => vec![Object::Reference(leaves[2]), "Fit".into()],
+        });
+        doc.get_object_mut(leaves[0]).and_then(Object::as_dict_mut).unwrap().set("Annots", vec![Object::Reference(link)]);
+        let outlines = doc.new_object_id();
+        let item = doc.add_object(dictionary! {
+            "Title" => Object::string_literal("Annex"), "Parent" => Object::Reference(outlines),
+            "Dest" => vec![Object::Reference(leaves[2]), "Fit".into()],
+        });
+        doc.objects.insert(outlines, Object::Dictionary(dictionary! {
+            "Type" => "Outlines", "First" => Object::Reference(item), "Last" => Object::Reference(item), "Count" => 1,
+        }));
+        let field = doc.add_object(dictionary! {
+            "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "T" => Object::string_literal("name"),
+            "Rect" => vec![0.into(), 0.into(), 10.into(), 10.into()], "P" => Object::Reference(leaves[1]),
+        });
+        doc.get_object_mut(leaves[1]).and_then(Object::as_dict_mut).unwrap().set("Annots", vec![Object::Reference(field)]);
+        let cat = doc.trailer.get(b"Root").and_then(Object::as_reference).unwrap();
+        let c = doc.get_object_mut(cat).and_then(Object::as_dict_mut).unwrap();
+        c.set("Outlines", Object::Reference(outlines));
+        c.set("AcroForm", dictionary! { "Fields" => vec![Object::Reference(field)] });
+
+        let (input, output) = reorder("refs", &mut doc, ops_in_order(&[3, 2, 1], &[], &[]));
+        let saved = Document::load(&output).unwrap();
+        let ids = page_ids(&output);
+        let dest_page = |id: ObjectId| saved.get_dictionary(id).unwrap().get(b"Dest").and_then(Object::as_array).unwrap()[0].as_reference().unwrap();
+        let annots = |page: ObjectId| saved.get_dictionary(page).unwrap().get(b"Annots").and_then(Object::as_array).unwrap()
+            .iter().map(|o| o.as_reference().unwrap()).collect::<Vec<_>>();
+        assert_eq!(annots(ids[2]), vec![link], "the link stays on the old page 1, now last");
+        assert_eq!(dest_page(link), ids[0], "and leads to the old page 3, now first");
+        assert_eq!(dest_page(item), ids[0], "the bookmark too");
+        assert_eq!(annots(ids[1]), vec![field], "the field stays on its page");
+        let _ = std::fs::remove_file(&input);
+        let _ = std::fs::remove_file(&output);
+    }
+
+    #[test]
+    fn a_new_order_must_name_every_page_once() {
+        let (mut doc, _) = build_nested_pdf(3, 1);
+        let input = std::env::temp_dir().join("pdf-rider-test-reorder-bad-in.pdf");
+        let output = std::env::temp_dir().join("pdf-rider-test-reorder-bad-out.pdf");
+        doc.save(&input).unwrap();
+        for bad in [vec![3, 1], vec![3, 1, 1], vec![3, 1, 4]] {
+            let r = modify_pages(input.to_string_lossy().into_owned(), output.to_string_lossy().into_owned(), ops_in_order(&bad, &[], &[]));
+            assert!(r.is_err(), "{bad:?} is refused");
+        }
         let _ = std::fs::remove_file(&input);
         let _ = std::fs::remove_file(&output);
     }
