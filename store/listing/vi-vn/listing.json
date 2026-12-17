@@ -10,7 +10,7 @@
     "",
     "Chú thích: văn bản (đậm, nghiêng, gạch chân, cỡ chữ, màu, căn lề), hình chữ nhật và hình tròn, ngay trên trang. Tô sáng, gạch chân hoặc gạch ngang chính văn bản của trang: các dấu này được lưu thành chú thích PDF chuẩn, các trình đọc PDF khác cũng hiển thị. Chú thích vẫn chỉnh sửa được khi bạn mở lại tệp. Tệp › Làm phẳng chú thích… lưu một bản sao trong đó chú thích và các trường biểu mẫu đã điền không thể chỉnh sửa nữa.",
     "",
-    "Sửa văn bản: trong chế độ Chú thích, chọn Sửa văn bản, rồi nhấp vào một dòng văn bản của trang (hoặc đến đó bằng Tab) và gõ đè lên. Dòng giữ nguyên phông, cỡ chữ và màu khi phông có đủ ký tự; nếu không, một phông chuẩn tương tự được dùng và ứng dụng sẽ báo. Văn bản cũ được gỡ khỏi trang. Có thể hoàn tác thay đổi cho đến khi lưu, và lần lưu đầu tiên ghi vào một bản sao, \"tên - đã sửa.pdf\".",
+    "Sửa văn bản: chọn Sửa ở thanh bên trái, rồi nhấp vào một dòng văn bản của trang (hoặc đến đó bằng Tab) và gõ đè lên. Dòng giữ nguyên phông, cỡ chữ và màu khi phông có đủ ký tự; nếu không, dòng được viết bằng chính phông đó đã cài trên máy, hoặc phông gần nhất, và ứng dụng sẽ báo. Văn bản cũ được gỡ khỏi trang. Có thể hoàn tác thay đổi cho đến khi lưu, và lần lưu đầu tiên ghi vào một bản sao, \"tên - đã sửa.pdf\".",
     "",
     "Ký: vẽ chữ ký bằng bút thư pháp trên một bảng ký lớn, đổi được kích thước, hoặc chọn một tệp hình ảnh. Lưu lại cho lần sau rồi đặt lên trang: chữ ký vẽ tay được chèn dưới dạng vector, sắc nét ở mọi kích thước và giữ nguyên tỷ lệ.",
     "",

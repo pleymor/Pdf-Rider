@@ -10,7 +10,7 @@
     "",
     "Anotar: texto (negrito, itálico, sublinhado, tamanho, cor, alinhamento), retângulos e círculos, diretamente na página. Realce, sublinhe ou risque o próprio texto da página: as marcas são guardadas como anotações PDF normais, que os outros leitores de PDF também mostram. As anotações continuam editáveis quando volta a abrir o ficheiro. Ficheiro › Achatar anotações… guarda uma cópia em que as anotações e os campos de formulário preenchidos já não podem ser editados.",
     "",
-    "Editar texto: no modo Anotar, escolha Editar texto, clique numa linha do texto da página (ou chegue a ela com Tab) e escreva por cima. A linha mantém o tipo de letra, o tamanho e a cor quando o tipo de letra tem os caracteres; caso contrário, é usado um tipo de letra padrão semelhante e a aplicação avisa. O texto antigo é retirado da página. As alterações podem ser anuladas até guardar, e a primeira gravação vai para uma cópia, «nome - editado.pdf».",
+    "Editar texto: escolha Editar na barra da esquerda, clique numa linha do texto da página (ou chegue a ela com Tab) e escreva por cima. A linha mantém o tipo de letra, o tamanho e a cor quando o tipo de letra tem os caracteres; caso contrário, é escrita no mesmo tipo de letra instalado no computador, ou no mais parecido, e a aplicação avisa. O texto antigo é retirado da página. As alterações podem ser anuladas até guardar, e a primeira gravação vai para uma cópia, «nome - editado.pdf».",
     "",
     "Assinar: desenhe a sua assinatura com uma caneta caligráfica num painel grande e redimensionável, ou escolha um ficheiro de imagem. Guarde-a para a próxima vez e coloque-a na página: uma assinatura desenhada é inserida em formato vetorial, nítida em qualquer tamanho, e mantém as proporções.",
     "",

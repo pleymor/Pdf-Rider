@@ -10,7 +10,7 @@
     "",
     "Notlandırma: metin (kalın, italik, altı çizili, boyut, renk, hizalama), dikdörtgen ve daire, doğrudan sayfanın üzerinde. Sayfanın kendi metnini vurgulayın, altını veya üstünü çizin: işaretler, diğer PDF okuyucularının da gösterdiği standart PDF ek açıklamaları olarak kaydedilir. Dosyayı yeniden açtığınızda notlar düzenlenebilir kalır. Dosya › Ek açıklamaları düzleştir…, notların ve doldurulmuş form alanlarının artık düzenlenemediği bir kopya kaydeder.",
     "",
-    "Metni düzenle: Notlandır modunda Metni düzenle’yi seçin, sayfanın kendi metninden bir satıra tıklayın (ya da Tab ile ona gelin) ve üzerine yazın. Yazı tipi karakterleri içeriyorsa satır yazı tipini, boyutunu ve rengini korur; içermiyorsa benzer bir standart yazı tipi kullanılır ve uygulama bunu bildirir. Eski metin sayfadan çıkarılır. Değişiklikler kaydedene kadar geri alınabilir ve ilk kayıt bir kopyaya yapılır: “ad - düzenlendi.pdf”.",
+    "Metni düzenle: Sol çubukta Düzenle’yi seçin, sayfanın kendi metninden bir satıra tıklayın (ya da Tab ile ona gelin) ve üzerine yazın. Yazı tipi karakterleri içeriyorsa satır yazı tipini, boyutunu ve rengini korur; içermiyorsa bilgisayarda yüklü aynı yazı tipiyle ya da en yakınıyla yazılır ve uygulama bunu bildirir. Eski metin sayfadan çıkarılır. Değişiklikler kaydedene kadar geri alınabilir ve ilk kayıt bir kopyaya yapılır: “ad - düzenlendi.pdf”.",
     "",
     "İmza: imzanızı büyük ve boyutu ayarlanabilir bir alanda hat kalemiyle çizin ya da bir resim dosyası seçin. Bir dahaki sefere saklayın, sonra sayfaya yerleştirin: çizilen imza vektör olarak eklenir, her boyutta net kalır ve oranlarını korur.",
     "",

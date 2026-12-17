@@ -60,7 +60,7 @@ What it is not: PDF Rider runs on Windows only, it edits the text already in a P
 - Highlight, underline or strike through the page's own text, across several lines; saved as standard PDF annotations, so other PDF readers show them too
 - Signature drawn with a calligraphy pen on a large pad, or from an image; drawn signatures are placed as vectors, sharp at any size, and can be kept for next time
 - Flatten annotations: a copy where annotations and filled fields can no longer be edited
-- Edit text: a line of the page's own text is edited in place, in its font, size and colour when the font has the characters (otherwise a similar standard font, and the app says so); the old text is taken out of the page, and the first save goes to a copy, "name - edited.pdf"
+- Edit text: a line of the page's own text is edited in place, in its font, size and colour when the font has the characters (otherwise the same font installed on the computer, or the closest one, embedded, and the app says so); the old text is taken out of the page, and the first save goes to a copy, "name - edited.pdf"
 - Fill forms: text fields, checkboxes, radio buttons; values are saved in the PDF
 
 **Scans**

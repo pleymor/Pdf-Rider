@@ -60,7 +60,7 @@ Ce qu'elle n'est pas : PDF Rider fonctionne uniquement sous Windows, il ne modif
 - Surligner, souligner ou barrer le texte même de la page, sur plusieurs lignes ; enregistré comme annotations PDF standard, que les autres lecteurs PDF affichent aussi
 - Signature dessinée à la plume calligraphique sur un grand pavé, ou depuis une image ; une signature dessinée est posée en vectoriel, nette à toute taille, et peut être gardée pour la prochaine fois
 - Incruster les annotations : une copie où annotations et champs remplis ne sont plus modifiables
-- Modifier le texte : une ligne du texte de la page se modifie sur place, dans sa police, sa taille et sa couleur quand la police a les caractères (sinon une police standard proche, et l'application le dit) ; l'ancien texte est retiré de la page, et le premier enregistrement se fait dans une copie, « nom - modifié.pdf »
+- Modifier le texte : une ligne du texte de la page se modifie sur place, dans sa police, sa taille et sa couleur quand la police a les caractères (sinon la même police installée sur l'ordinateur, ou la plus proche, intégrée au fichier, et l'application le dit) ; l'ancien texte est retiré de la page, et le premier enregistrement se fait dans une copie, « nom - modifié.pdf »
 - Remplissage des formulaires : champs texte, cases à cocher, boutons radio ; les valeurs sont enregistrées dans le PDF
 
 **Scans**
