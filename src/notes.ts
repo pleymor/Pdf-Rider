@@ -11,9 +11,19 @@ import { NOTES_EN, type NoteStrings } from "./i18n-notes";
 export const NOTE_SIZE = 20;
 /** A new note's colour: the yellow of a sticky note. */
 export const NOTE_COLOR: RgbColor = { r: 0xf2, g: 0xc2, b: 0x00 };
-/** Width of an open comment, and its gap to the icon, in px. */
-const POPUP_W = 240;
-const GAP = 6;
+/** The colours a note can take (its comment's colour buttons), yellow first. */
+export const NOTE_COLORS: readonly { key: "noteYellow" | "noteGreen" | "noteBlue" | "notePink" | "notePurple"; color: RgbColor }[] = [
+  { key: "noteYellow", color: NOTE_COLOR },
+  { key: "noteGreen", color: { r: 0x6c, g: 0xc2, b: 0x4a } },
+  { key: "noteBlue", color: { r: 0x4d, g: 0xa3, b: 0xe8 } },
+  { key: "notePink", color: { r: 0xf0, g: 0x62, b: 0x92 } },
+  { key: "notePurple", color: { r: 0xa7, g: 0x7b, b: 0xdb } },
+];
+/** The colour last picked: the next note takes it. */
+let lastColor: RgbColor = NOTE_COLOR;
+/** Width of an open comment, and its gap to the icon (room for its pointer), in px. */
+const POPUP_W = 248;
+const GAP = 10;
 /** A pointer moved this far (px) on an icon drags it instead of clicking it. */
 const DRAG_START = 3;
 
@@ -23,21 +33,41 @@ const ICON_DELETE = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
 const ICON_CLOSE = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 
 let strings: NoteStrings = NOTES_EN;
+/** The interface language, for dates. */
+let locale = "en";
 /** The note layers on screen, relabelled when the language changes. */
 const layers = new Set<NoteLayer>();
 
 /** The language of the notes' labels (main.ts, with the rest of the app). */
-export function setNoteStrings(t: Partial<NoteStrings>): void {
+export function setNoteStrings(t: Partial<NoteStrings> & { lang?: string }): void {
   strings = { ...NOTES_EN, ...t };
+  locale = t.lang ?? "en";
   for (const l of layers) l.relabel();
 }
 
 /** A new, empty note, open to be typed in, its icon's upper-left corner at (x, y) in PDF user space. */
-export function newNote(page: number, x: number, y: number, color: RgbColor = NOTE_COLOR): NoteAnnotation {
+export function newNote(page: number, x: number, y: number, color: RgbColor = lastColor): NoteAnnotation {
   return {
     kind: "note", page, x, y: y - NOTE_SIZE, width: NOTE_SIZE, height: NOTE_SIZE,
-    color: { ...color }, contents: "", open: true,
+    color: { ...color }, contents: "", open: true, modified: new Date().toISOString(),
   };
+}
+
+const sameColor = (a: RgbColor, b: RgbColor) => a.r === b.r && a.g === b.g && a.b === b.b;
+
+/** Who wrote a note and when, as its comment's header shows it. */
+function noteMeta(a: NoteAnnotation): string {
+  const who = a.author?.trim() || (a.ref ? "" : strings.noteYou);
+  const when = a.modified ? new Date(a.modified) : null;
+  let date = "";
+  if (when && !isNaN(when.getTime())) {
+    try {
+      date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(when);
+    } catch {
+      date = when.toLocaleString();
+    }
+  }
+  return [who, date].filter(Boolean).join(" · ");
 }
 
 /**
@@ -79,6 +109,17 @@ function noteLabel(a: NoteAnnotation): string {
   return s ? strings.noteLabel.replace("{text}", s) : strings.noteEmpty;
 }
 
+/** The note changed now. */
+function touch(a: NoteAnnotation): void {
+  a.modified = new Date().toISOString();
+}
+
+/** A comment's box as tall as its text (the paper's CSS caps it). */
+function fit(text: HTMLTextAreaElement): void {
+  text.style.height = "auto";
+  if (text.scrollHeight) text.style.height = `${text.scrollHeight}px`;
+}
+
 /** A note's icon on screen, in px from the page's upper-left corner. */
 export interface NoteBox { left: number; top: number; size: number }
 
@@ -98,7 +139,10 @@ export interface NoteHost {
 interface NoteItem {
   icon: HTMLButtonElement;
   popup: HTMLElement;
+  meta: HTMLElement;
   text: HTMLTextAreaElement;
+  colors: HTMLElement;
+  swatches: HTMLButtonElement[];
   buttons: { del: HTMLButtonElement; close: HTMLButtonElement };
 }
 
@@ -160,30 +204,48 @@ export class NoteLayer {
     icon.className = "note-icon";
     icon.innerHTML = NOTE_GLYPH;
 
+    // A sheet of the note's paper: who and when, the comment, then its
+    // colours and Delete; Close in its corner.
     const popup = document.createElement("div");
     popup.className = "note-popup";
     popup.setAttribute("role", "group");
-    const bar = document.createElement("div");
-    bar.className = "note-popup-bar";
+    const meta = document.createElement("div");
+    meta.className = "note-meta";
+    const text = document.createElement("textarea");
+    text.className = "note-text";
+    text.rows = 3;
+    text.value = a.contents;
+    const foot = document.createElement("div");
+    foot.className = "note-foot";
+    const colors = document.createElement("div");
+    colors.className = "note-colors";
+    colors.dataset["noteColors"] = "";
+    colors.setAttribute("role", "group");
+    const swatches = NOTE_COLORS.map(({ color }) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "note-swatch";
+      b.dataset["noteColor"] = "";
+      b.style.setProperty("--swatch", rgbToCss(color));
+      b.addEventListener("click", () => this.recolor(a, color));
+      return b;
+    });
+    colors.append(...swatches);
     const del = document.createElement("button");
     del.type = "button";
     del.className = "note-popup-btn";
     del.dataset["noteDelete"] = "";
     del.innerHTML = ICON_DELETE;
+    foot.append(colors, del);
     const close = document.createElement("button");
     close.type = "button";
-    close.className = "note-popup-btn";
+    close.className = "note-popup-btn note-close";
     close.dataset["noteClose"] = "";
     close.innerHTML = ICON_CLOSE;
-    bar.append(del, close);
-    const text = document.createElement("textarea");
-    text.className = "note-text";
-    text.rows = 5;
-    text.value = a.contents;
-    // The text first: Shift+Tab from it goes back to the icon; Tab, to its buttons.
-    popup.append(text, bar);
+    // The text before the buttons: Shift+Tab from it goes back to the icon.
+    popup.append(meta, text, foot, close);
 
-    const item: NoteItem = { icon, popup, text, buttons: { del, close } };
+    const item: NoteItem = { icon, popup, meta, text, colors, swatches, buttons: { del, close } };
     this.items.set(a, item);
 
     icon.addEventListener("click", () => {
@@ -201,8 +263,11 @@ export class NoteLayer {
     text.addEventListener("input", () => {
       if (!this.stepTaken) { this.host.beforeModify(); this.stepTaken = true; }
       a.contents = text.value;
+      touch(a);
       this.host.changed(a);
       this.label(a);
+      meta.textContent = noteMeta(a);
+      fit(text);
     });
     popup.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
@@ -213,6 +278,17 @@ export class NoteLayer {
     close.addEventListener("click", () => this.close(a));
     del.addEventListener("click", () => this.remove(a));
     return item;
+  }
+
+  /** Gives the note another colour (one undo step); the next note takes it. */
+  private recolor(a: NoteAnnotation, color: RgbColor): void {
+    if (sameColor(a.color, color)) return;
+    this.host.beforeModify();
+    a.color = { ...color };
+    lastColor = a.color;
+    touch(a);
+    this.host.changed(a);
+    this.update(a);
   }
 
   /** Closes a note's comment; the focus goes back to its icon. */
@@ -258,6 +334,7 @@ export class NoteLayer {
     const step = (e.shiftKey ? 10 : 1) * (b.size / a.width);
     this.host.beforeModify();
     this.moveTo(a, b.left + d[0] * step, b.top + d[1] * step, b.size);
+    touch(a);
     this.host.changed(a);
   }
 
@@ -293,6 +370,7 @@ export class NoteLayer {
     this.drag = null;
     if (d.moved) {
       this.swallowClick = true;
+      touch(d.a);
       this.host.changed(d.a);
     }
   };
@@ -301,7 +379,7 @@ export class NoteLayer {
     const d = this.drag;
     if (!d || e.pointerId !== d.pointerId) return;
     this.drag = null;
-    if (d.moved) this.host.changed(d.a);
+    if (d.moved) { touch(d.a); this.host.changed(d.a); }
   };
 
   private label(a: NoteAnnotation): void {
@@ -316,7 +394,7 @@ export class NoteLayer {
   private update(a: NoteAnnotation): void {
     const item = this.items.get(a);
     if (!item) return;
-    const { icon, popup, text, buttons } = item;
+    const { icon, popup, meta, text, colors, swatches, buttons } = item;
     const b = this.host.box(a);
     const color = rgbToCss(a.color);
     icon.style.left = `${b.left}px`;
@@ -326,16 +404,29 @@ export class NoteLayer {
     icon.setAttribute("aria-expanded", String(a.open));
     this.label(a);
 
-    // Beside the icon, on its right; on its left near the page's right edge.
+    // Beside the icon, on its right, its pointer at the icon's middle; on
+    // its left near the page's right edge.
     let left = b.left + b.size + GAP;
-    if (left + POPUP_W > this.host.pageWidth()) left = Math.max(0, b.left - GAP - POPUP_W);
+    const onLeft = left + POPUP_W > this.host.pageWidth();
+    if (onLeft) left = Math.max(0, b.left - GAP - POPUP_W);
+    popup.classList.toggle("note-popup--left", onLeft);
     popup.style.left = `${left}px`;
     popup.style.top = `${b.top}px`;
     popup.style.setProperty("--note-color", color);
+    popup.style.setProperty("--note-tail", `${b.size / 2}px`);
     popup.setAttribute("aria-label", strings.annNote);
     popup.hidden = !a.open;
+    meta.textContent = noteMeta(a);
     if (document.activeElement !== text) text.value = a.contents;
     text.setAttribute("aria-label", strings.noteText);
+    text.placeholder = strings.notePlaceholder;
+    colors.setAttribute("aria-label", strings.noteColor);
+    NOTE_COLORS.forEach(({ key, color: c }, i) => {
+      swatches[i].setAttribute("aria-label", strings[key]);
+      swatches[i].title = strings[key];
+      swatches[i].setAttribute("aria-pressed", String(sameColor(a.color, c)));
+    });
+    if (a.open) fit(text);
     buttons.del.setAttribute("aria-label", strings.noteDelete);
     buttons.del.title = strings.noteDelete;
     buttons.close.setAttribute("aria-label", strings.noteClose);

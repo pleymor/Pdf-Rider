@@ -153,6 +153,10 @@ export interface NoteAnnotation extends BaseAnnotation {
   contents: string;
   /** Shown open on the page (PDF /Open). */
   open: boolean;
+  /** Who wrote it (PDF /T): read from other readers' notes, never written for one's own. */
+  author?: string;
+  /** When it last changed (PDF /M), as an ISO 8601 date. */
+  modified?: string;
   /**
    * A note another reader made: its object in the file, [number,
    * generation]. It is changed in place on save (its author, date and

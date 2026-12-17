@@ -85,6 +85,11 @@ pub fn add_note_annotation(doc: &mut Document, page_id: ObjectId, ann: &NoteAnno
         "P" => Object::Reference(page_id),
         "AP" => dictionary! { "N" => Object::Reference(ap_id) },
     };
+    // Its date; never an author: no name of the user goes into the file.
+    let mut annot = annot;
+    if let Some(m) = ann.modified.as_deref().and_then(iso_to_pdf_date) {
+        annot.set("M", Object::String(m.into_bytes(), StringFormat::Literal));
+    }
     let annot_id = doc.add_object(Object::Dictionary(annot));
     super::markup::append_annot(doc, page_id, annot_id)?;
     Ok(annot_id)
@@ -137,6 +142,13 @@ pub fn read_note(doc: &Document, id: ObjectId, page: u32) -> Option<NoteAnnotati
         _ => String::new(),
     };
     let open = matches!(d.get(b"Open").map(|o| deref(doc, o)), Ok(Object::Boolean(true)));
+    let text = |key: &[u8]| -> Option<String> {
+        match d.get(key).map(|o| deref(doc, o)) {
+            Ok(Object::String(b, _)) => pdf_text_to_string(b).filter(|t| !t.trim().is_empty()),
+            _ => None,
+        }
+    };
+    let modified = text(b"M").or_else(|| text(b"CreationDate")).and_then(|m| pdf_date_to_iso(&m));
     Some(NoteAnnotation {
         page,
         x: x0.min(x1),
@@ -147,7 +159,60 @@ pub fn read_note(doc: &Document, id: ObjectId, page: u32) -> Option<NoteAnnotati
         contents,
         open,
         source: Some([id.0, id.1 as u32]),
+        author: text(b"T"),
+        modified,
     })
+}
+
+/// A PDF date (`D:YYYYMMDDHHmmSS` and its zone, all but the year optional)
+/// as an ISO 8601 date; without a zone, a local time.
+pub fn pdf_date_to_iso(s: &str) -> Option<String> {
+    let s = s.trim();
+    let s = s.strip_prefix("D:").unwrap_or(s);
+    let digits: String = s.chars().take_while(char::is_ascii_digit).take(14).collect();
+    if digits.len() < 4 || !digits.len().is_multiple_of(2) {
+        return None;
+    }
+    let field = |i: usize, default: &str| digits.get(i..i + 2).unwrap_or(default).to_string();
+    let date = format!(
+        "{}-{}-{}T{}:{}:{}",
+        &digits[..4], field(4, "01"), field(6, "01"), field(8, "00"), field(10, "00"), field(12, "00")
+    );
+    let zone = &s[digits.len()..];
+    let tz = match zone.chars().next() {
+        Some('Z') => "Z".to_string(),
+        Some(sign @ ('+' | '-')) => {
+            let z: String = zone[1..].chars().filter(char::is_ascii_digit).collect();
+            let (h, m) = (z.get(..2)?, z.get(2..4).unwrap_or("00"));
+            format!("{sign}{h}:{m}")
+        }
+        _ => String::new(),
+    };
+    Some(date + &tz)
+}
+
+/// An ISO 8601 date (as the frontend's `toISOString`) as a PDF date.
+pub fn iso_to_pdf_date(s: &str) -> Option<String> {
+    let (date, rest) = (s.get(..19)?, s.get(19..).unwrap_or(""));
+    let b = date.as_bytes();
+    if [4, 7].iter().any(|&i| b[i] != b'-') || b[10] != b'T' || [13, 16].iter().any(|&i| b[i] != b':') {
+        return None;
+    }
+    let digits: String = date.chars().filter(char::is_ascii_digit).collect();
+    if digits.len() != 14 {
+        return None;
+    }
+    // Fractions of a second dropped; the zone as PDF writes it.
+    let zone = rest.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit());
+    let tz = match zone.chars().next() {
+        Some('Z') => "Z".to_string(),
+        Some(sign @ ('+' | '-')) => {
+            let z: String = zone[1..].chars().filter(char::is_ascii_digit).collect();
+            format!("{sign}{}'{}'", z.get(..2)?, z.get(2..4).unwrap_or("00"))
+        }
+        _ => String::new(),
+    };
+    Some(format!("D:{digits}{tz}"))
 }
 
 /// The page's /Annots entries that are references.
@@ -183,16 +248,25 @@ pub fn popup_of(doc: &Document, id: ObjectId) -> Option<ObjectId> {
     doc.get_dictionary(id).ok()?.get(b"Popup").ok()?.as_reference().ok()
 }
 
-/// Writes the comment, place, colour and open state of `ann` into the note
-/// `id` (and its popup's open state), keeping the rest of it. Both must be
+/// Writes the comment, place, colour, date and open state of `ann` into the
+/// note `id` (and its popup's open state), keeping the rest of it (its
+/// author, replies; its look unless its colour changed). Both must be
 /// in `doc`.
 pub fn update_note(doc: &mut Document, id: ObjectId, ann: &NoteAnnotation) -> Result<(), String> {
     let popup = popup_of(doc, id);
+    let recoloured = doc.get_dictionary(id).map(|d| color_of(doc, d) != ann.color).unwrap_or(false);
     let d = doc.get_object_mut(id).and_then(Object::as_dict_mut).map_err(|e| e.to_string())?;
     d.set("Rect", rect_obj(ann));
     d.set("Contents", text_string(&ann.contents));
     d.set("C", color_obj(&ann.color));
     d.set("Open", ann.open);
+    if let Some(m) = ann.modified.as_deref().and_then(iso_to_pdf_date) {
+        d.set("M", Object::String(m.into_bytes(), StringFormat::Literal));
+    }
+    // Its old look is in its old colour: readers draw it again from /C.
+    if recoloured {
+        d.remove(b"AP");
+    }
     if let Some(p) = popup {
         if let Ok(pd) = doc.get_object_mut(p).and_then(Object::as_dict_mut) {
             pd.set("Open", ann.open);
@@ -291,6 +365,7 @@ mod tests {
         NoteAnnotation {
             page: 1, x: 100.0, y: 680.0, width: 20.0, height: 20.0,
             color: RgbColor { r: 242, g: 194, b: 0 }, contents: contents.into(), open: true, source: None,
+            author: None, modified: None,
         }
     }
 
@@ -427,6 +502,63 @@ mod tests {
     }
 
     #[test]
+    fn other_readers_notes_are_read_with_their_author_and_date() {
+        let (mut doc, page_id) = one_page();
+        let (id, _) = foreign(&mut doc, page_id);
+        let n = read_note(&doc, id, 1).unwrap();
+        assert_eq!(n.author.as_deref(), Some("Ana"));
+        assert_eq!(n.modified.as_deref(), Some("2026-12-01T12:00:00Z"));
+    }
+
+    #[test]
+    fn pdf_dates_read_as_iso_dates_and_back() {
+        assert_eq!(pdf_date_to_iso("D:20261201120000Z").as_deref(), Some("2026-12-01T12:00:00Z"));
+        assert_eq!(pdf_date_to_iso("D:20260302093000+01'00'").as_deref(), Some("2026-03-02T09:30:00+01:00"));
+        assert_eq!(pdf_date_to_iso("D:20260302093000-05'30").as_deref(), Some("2026-03-02T09:30:00-05:30"));
+        assert_eq!(pdf_date_to_iso("20260302").as_deref(), Some("2026-03-02T00:00:00"), "no D:, no time: local midnight");
+        assert_eq!(pdf_date_to_iso("D:2026").as_deref(), Some("2026-01-01T00:00:00"));
+        assert_eq!(pdf_date_to_iso("yesterday"), None);
+        assert_eq!(iso_to_pdf_date("2026-12-17T14:03:00.000Z").as_deref(), Some("D:20261217140300Z"));
+        assert_eq!(iso_to_pdf_date("2026-03-02T09:30:00+01:00").as_deref(), Some("D:20260302093000+01'00'"));
+        assert_eq!(iso_to_pdf_date("2026-03-02T09:30:00").as_deref(), Some("D:20260302093000"));
+        assert_eq!(iso_to_pdf_date("soon"), None);
+    }
+
+    #[test]
+    fn a_note_is_saved_with_its_date_and_never_with_an_author() {
+        let (mut doc, page_id) = one_page();
+        let mut n = note("dated");
+        n.modified = Some("2026-12-17T14:03:00.000Z".into());
+        n.author = Some("whoever the frontend says".into());
+        let id = add_note_annotation(&mut doc, page_id, &n).unwrap();
+        let d = doc.get_dictionary(id).unwrap();
+        assert_eq!(d.get(b"M").unwrap().as_str().unwrap(), b"D:20261217140300Z");
+        assert!(d.get(b"T").is_err(), "no name of the user written into the file");
+        // Undated: no /M.
+        let id2 = add_note_annotation(&mut doc, page_id, &note("undated")).unwrap();
+        assert!(doc.get_dictionary(id2).unwrap().get(b"M").is_err());
+    }
+
+    #[test]
+    fn editing_another_readers_note_dates_it_and_a_new_colour_drops_its_old_look() {
+        let (mut doc, page_id) = one_page();
+        let (id, _) = foreign(&mut doc, page_id);
+        let ap = doc.add_object(Stream::new(dictionary! {}, b"q Q".to_vec()));
+        doc.get_object_mut(id).unwrap().as_dict_mut().unwrap().set("AP", dictionary! { "N" => ap });
+        let mut n = read_note(&doc, id, 1).unwrap();
+        n.contents = "Edited".into();
+        n.modified = Some("2026-12-18T08:00:00.000Z".into());
+        update_note(&mut doc, id, &n).unwrap();
+        let d = doc.get_dictionary(id).unwrap();
+        assert_eq!(d.get(b"M").unwrap().as_str().unwrap(), b"D:20261218080000Z");
+        assert_eq!(d.get(b"T").unwrap().as_str().unwrap(), b"Ana", "its author stays");
+        assert!(d.get(b"AP").is_ok(), "same colour: its own look stays");
+        n.color = RgbColor { r: 0x6c, g: 0xc2, b: 0x4a };
+        update_note(&mut doc, id, &n).unwrap();
+        assert!(doc.get_dictionary(id).unwrap().get(b"AP").is_err(), "recoloured: readers draw it again in its new colour");
+    }
+
+    #[test]
     fn notes_read_and_write_as_the_frontend_sends_them() {
         let json = r#"{"kind":"note","page":2,"x":1,"y":2,"width":20,"height":20,
             "color":{"r":242,"g":194,"b":0},"contents":"Hi","open":false,"ref":[12,0]}"#;
@@ -440,5 +572,11 @@ mod tests {
         let ours: crate::pdf::models::Annotation = serde_json::from_str(
             r#"{"kind":"note","page":1,"x":0,"y":0,"width":20,"height":20,"color":{"r":0,"g":0,"b":0},"contents":"","open":true}"#).unwrap();
         assert!(serde_json::to_value(&ours).unwrap().get("ref").is_none(), "ours: no ref");
+        let dated: crate::pdf::models::Annotation = serde_json::from_str(
+            r#"{"kind":"note","page":1,"x":0,"y":0,"width":20,"height":20,"color":{"r":0,"g":0,"b":0},"contents":"","open":true,
+                "author":"Ana","modified":"2026-12-01T12:00:00Z"}"#).unwrap();
+        let v = serde_json::to_value(&dated).unwrap();
+        assert_eq!((v["author"].as_str(), v["modified"].as_str()), (Some("Ana"), Some("2026-12-01T12:00:00Z")));
+        assert!(serde_json::to_value(&ours).unwrap().get("author").is_none(), "none: left out");
     }
 }

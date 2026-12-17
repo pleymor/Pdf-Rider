@@ -202,6 +202,13 @@ pub struct NoteAnnotation {
     /// generation]. Changed in place on save, taken off when deleted.
     #[serde(default, rename = "ref", skip_serializing_if = "Option::is_none")]
     pub source: Option<[u32; 2]>,
+    /// Who wrote it (/T): read from other readers' notes, never written for
+    /// PDF Rider's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    /// When it last changed (/M), as an ISO 8601 date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

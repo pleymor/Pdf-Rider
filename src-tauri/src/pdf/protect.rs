@@ -545,7 +545,7 @@ mod tests {
         let lock = Lock { source: fixture(name).to_string_lossy().into_owned(), password: user.into() };
         let ann = Annotation::Note(NoteAnnotation {
             page: 1, x: 72.0, y: 700.0, width: 20.0, height: 20.0,
-            color: RgbColor { r: 242, g: 194, b: 0 }, contents: "Vérifier — 確認".into(), open: false, source: None,
+            color: RgbColor { r: 242, g: 194, b: 0 }, contents: "Vérifier — 確認".into(), open: false, source: None, author: None, modified: None,
         });
         with_lock(&out, Some(&lock), |dest| {
             crate::commands::pdf::save_annotated_pdf_plain(

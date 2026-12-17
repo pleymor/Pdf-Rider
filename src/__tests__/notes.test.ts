@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { NoteLayer, NOTE_SIZE, NOTE_COLOR, newNote, noteSummary, noteSpotInView, setNoteStrings, type NoteHost } from "../notes";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { NoteLayer, NOTE_SIZE, NOTE_COLOR, NOTE_COLORS, newNote, noteSummary, noteSpotInView, setNoteStrings, type NoteHost } from "../notes";
 import { NOTES_EN, NOTES_TRANSLATIONS } from "../i18n-notes";
 import { drawAnnotation, type AnnotationGeometry } from "../annotation-draw";
 import type { NoteAnnotation } from "../models";
@@ -30,13 +30,23 @@ const key = (el: Element, k: string, init: KeyboardEventInit = {}) =>
   el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...init }));
 
 describe("a new note", () => {
-  it("puts its icon's upper-left corner at the point, empty and open to be typed in", () => {
-    const n = newNote(3, 100, 700);
+  afterEach(() => vi.useRealTimers());
+
+  it("puts its icon's upper-left corner at the point, empty, dated now and open to be typed in", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-17T14:03:00Z"));
+    const n = newNote(3, 100, 700, NOTE_COLOR);
     expect(n).toEqual({
       kind: "note", page: 3, x: 100, y: 700 - NOTE_SIZE, width: NOTE_SIZE, height: NOTE_SIZE,
-      color: NOTE_COLOR, contents: "", open: true,
+      color: NOTE_COLOR, contents: "", open: true, modified: "2026-12-17T14:03:00.000Z",
     });
     expect(n.color).not.toBe(NOTE_COLOR);
+  });
+
+  it("offers the colours of sticky notes, yellow first", () => {
+    expect(NOTE_COLORS.length).toBe(5);
+    expect(NOTE_COLORS[0].color).toEqual(NOTE_COLOR);
+    expect(new Set(NOTE_COLORS.map(c => c.key)).size).toBe(5);
   });
 });
 
@@ -180,6 +190,70 @@ describe("the notes of a page", () => {
     // Already on screen: relabelled too.
     setNoteStrings(NOTES_EN);
     expect(icon().getAttribute("aria-label")).toBe("Note: Check this figure");
+  });
+
+  const swatches = () => [...popup().querySelectorAll<HTMLButtonElement>("button[data-note-color]")];
+  const header = () => popup().querySelector<HTMLElement>(".note-meta")!;
+  const fmt = (iso: string) => new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+
+  it("heads its comment with who wrote it and when: \"You\" for one's own", () => {
+    const own = note({ open: true, modified: "2026-12-17T14:03:00Z" });
+    layer.render([own]);
+    expect(header().textContent).toBe(`${NOTES_EN.noteYou} · ${fmt("2026-12-17T14:03:00Z")}`);
+    const theirs = note({ open: true, author: "Ana", modified: "2026-03-02T09:30:00+01:00", ref: [12, 0] });
+    layer.render([theirs]);
+    expect(header().textContent).toBe(`Ana · ${fmt("2026-03-02T09:30:00+01:00")}`);
+    // No date in the file: the author alone.
+    layer.render([note({ open: true, author: "Ana", ref: [12, 0], modified: undefined })]);
+    expect(header().textContent).toBe("Ana");
+  });
+
+  it("dates the note again when it changes", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-18T08:00:00Z"));
+    const a = note({ open: true, modified: "2026-12-17T14:03:00Z" });
+    layer.render([a]);
+    text().focus();
+    text().value = "Edited";
+    text().dispatchEvent(new Event("input"));
+    expect(a.modified).toBe("2026-12-18T08:00:00.000Z");
+    expect(header().textContent).toContain(fmt("2026-12-18T08:00:00Z"));
+    vi.useRealTimers();
+  });
+
+  it("invites typing in an empty comment, which grows with its text instead of a resize handle", () => {
+    layer.render([note({ open: true, contents: "" })]);
+    expect(text().placeholder).toBe(NOTES_EN.notePlaceholder);
+    expect(text().rows).toBeLessThanOrEqual(3);
+  });
+
+  it("changes colour from its comment, as one undo step, and new notes take that colour", () => {
+    const a = note({ open: true });
+    layer.render([a]);
+    const group = popup().querySelector<HTMLElement>("[data-note-colors]")!;
+    expect(group.getAttribute("role")).toBe("group");
+    expect(group.getAttribute("aria-label")).toBe(NOTES_EN.noteColor);
+    expect(swatches()).toHaveLength(NOTE_COLORS.length);
+    expect(swatches().map(b => b.getAttribute("aria-pressed"))).toEqual(["true", "false", "false", "false", "false"]);
+    expect(swatches()[1].getAttribute("aria-label")).toBe(NOTES_EN[NOTE_COLORS[1].key]);
+    swatches()[1].click();
+    expect(a.color).toEqual(NOTE_COLORS[1].color);
+    expect(h.calls).toEqual(["before", "changed:Check this figure"]);
+    expect(swatches().map(b => b.getAttribute("aria-pressed"))).toEqual(["false", "true", "false", "false", "false"]);
+    expect(icon().style.getPropertyValue("--note-color")).toBe(popup().style.getPropertyValue("--note-color"));
+    expect(icon().style.getPropertyValue("--note-color")).not.toBe("");
+    // The colour it already has: nothing to undo.
+    swatches()[1].click();
+    expect(h.calls).toHaveLength(2);
+    expect(newNote(1, 10, 10).color).toEqual(NOTE_COLORS[1].color);
+    swatches()[0].click();
+  });
+
+  it("points its comment at its icon, from whichever side it opens", () => {
+    layer.render([note({ open: true })]);
+    expect(popup().classList.contains("note-popup--left")).toBe(false);
+    layer.render([note({ x: 580, open: true })]);
+    expect(popup().classList.contains("note-popup--left")).toBe(true);
   });
 
   it("gives everything back when the page goes", () => {

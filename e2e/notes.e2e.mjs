@@ -166,6 +166,25 @@ async function place() {
   check(ic?.tag === "BUTTON" && ic.label === "Note: Check this figure" && ic.expanded === "true",
     `its icon is a button named after the comment, said to be open (${ic?.tag}, ${JSON.stringify(ic?.label)}, expanded ${ic?.expanded})`);
 
+  // ── Its header and colour ───────────────────────────────────────────────
+  const head = await page.evaluate(() => document.querySelector(".note-popup:not([hidden]) .note-meta")?.textContent ?? "");
+  check(/^You · .*\d/.test(head), `its comment is headed by who wrote it and when (${JSON.stringify(head)})`);
+  const colorOf = async () => (await notes(page))[0].color;
+  const iconColor = () => page.evaluate(() => getComputedStyle(document.querySelector(".note-icon .note-fill")).fill);
+  const yellow = await colorOf();
+  await page.click(".note-popup:not([hidden]) button[data-note-color]:nth-child(2)");
+  await page.waitForTimeout(80);
+  const green = await colorOf();
+  check(green.g > green.r && green.g > green.b, `a colour button gives the note that colour (${JSON.stringify(green)})`);
+  check(await iconColor() === `rgb(${green.r}, ${green.g}, ${green.b})`, `…its icon too (${await iconColor()})`);
+  await page.evaluate(() => window.harness.undo());
+  await page.waitForTimeout(80);
+  check(JSON.stringify(await colorOf()) === JSON.stringify(yellow), "Undo gives its colour back");
+  await page.evaluate(() => window.harness.redo());
+  await page.waitForTimeout(80);
+  check(JSON.stringify(await colorOf()) === JSON.stringify(green), "…and Redo the new one");
+  await page.focus(".note-popup:not([hidden]) textarea");
+
   if (shots) await page.screenshot({ path: join(shots, "note-open.png"), clip: { x: ic.left - 40, y: ic.top - 40, width: 360, height: 220 } });
 
   // ── Showing and hiding the comment ───────────────────────────────────────
@@ -210,10 +229,12 @@ async function place() {
   check((await icons(page, 1)).length === 1, "…and its icon");
   await page.evaluate(() => window.harness.redo());
   check((await notes(page)).length === 0, "redo deletes it again");
-  // Back through the keys, the drag, the typing.
+  // Back through the keys, the drag, the colour, the typing.
   for (let i = 0; i < 6; i++) await page.evaluate(() => window.harness.undo());
   moved = (await notes(page))[0];
   check(!!moved && Math.abs(moved.x - before.x) < 0.01 && Math.abs(moved.y - before.y) < 0.01, "undo takes back the moves, one by one");
+  await page.evaluate(() => window.harness.undo());
+  check(JSON.stringify((await notes(page))[0]?.color) === JSON.stringify(yellow), "…then the colour");
   await page.evaluate(() => window.harness.undo());
   check((await notes(page))[0]?.contents === "", "…then the typing, in one step");
   await page.evaluate(() => window.harness.undo());
@@ -289,6 +310,10 @@ async function checkSaved(file) {
     check(Math.abs(x0 - n.x) < 0.5 && Math.abs(y1 - (n.y + n.height)) < 0.5 && Math.abs(x1 - x0 - n.width) < 0.5,
       `${file}: …on its spot (${a.rect.map((v) => v.toFixed(1))})`);
     check((a.annotationFlags & 4) === 0, `${file}: …not printed (flags ${a.annotationFlags})`);
+    const c = Object.values(a.color ?? {});
+    check(c.length === 3 && Math.abs(c[0] - n.color.r) <= 1 && Math.abs(c[1] - n.color.g) <= 1 && Math.abs(c[2] - n.color.b) <= 1,
+      `${file}: …in its colour (${c} vs ${[n.color.r, n.color.g, n.color.b]})`);
+    check(/^D:\d{14}/.test(a.modificationDate ?? ""), `${file}: …dated (${a.modificationDate})`);
   }
   await page.close();
 }

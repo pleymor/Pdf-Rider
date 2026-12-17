@@ -1240,7 +1240,7 @@ h2 { font-size: 18px; }</style>
         use crate::pdf::models::{NoteAnnotation, RgbColor};
         Annotation::Note(NoteAnnotation {
             page, x: 100.0, y: 680.0, width: 20.0, height: 20.0,
-            color: RgbColor { r: 242, g: 194, b: 0 }, contents: contents.into(), open: false, source: None,
+            color: RgbColor { r: 242, g: 194, b: 0 }, contents: contents.into(), open: false, source: None, author: None, modified: None,
         })
     }
 
