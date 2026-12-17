@@ -10,6 +10,8 @@
     "",
     "Annoter : texte (gras, italique, souligné, taille, couleur, alignement), rectangles et cercles, directement sur la page. Surlignez, soulignez ou barrez le texte même de la page : les marques sont enregistrées comme annotations PDF standard, que les autres lecteurs PDF affichent aussi. Les annotations restent modifiables quand vous rouvrez le fichier. Fichier › Incruster les annotations… enregistre une copie où annotations et champs remplis ne sont plus modifiables.",
     "",
+    "Modifier le texte : choisissez Modifier dans la barre de gauche, puis cliquez sur une ligne du texte de la page (ou atteignez-la avec Tab) et tapez par-dessus. La ligne garde sa police, sa taille et sa couleur quand la police a les caractères ; sinon elle est écrite dans la même police installée sur l'ordinateur, ou la plus proche, et l'application le dit. L'ancien texte est retiré de la page. Les changements s'annulent jusqu'à l'enregistrement, et le premier enregistrement se fait dans une copie, « nom - modifié.pdf ».",
+    "",
     "Signer : dessinez votre signature avec une plume calligraphique sur un grand pavé redimensionnable, ou choisissez un fichier image. Gardez-la pour la prochaine fois, puis placez-la sur la page : une signature dessinée est posée en vectoriel, nette à toute taille, et garde ses proportions.",
     "",
     "Formulaires : champs texte, cases à cocher et boutons radio, avec Tab pour passer d'un champ à l'autre. Les valeurs sont enregistrées dans le PDF.",
@@ -38,7 +40,7 @@
     "",
     "Multilingue : l'interface parle 20 langues, dont le français et l'anglais. Le réglage Langue des Paramètres en change aussitôt, sans redémarrage.",
     "",
-    "Bon à savoir : PDF Rider fonctionne uniquement sous Windows. Il ajoute du texte, des formes, des signatures et des valeurs de formulaire à un PDF, mais ne modifie pas le texte qui s'y trouve déjà. Une signature dessinée n'est pas une signature électronique qualifiée (eIDAS). Le texte reconnu hors des alphabets d'Europe occidentale (cyrillique, arabe, écritures asiatiques, lettres comme le ğ turc ou le ư vietnamien) se sélectionne et se copie, mais n'est pas encore conservé à l'enregistrement. Le code source est sur GitHub, sous licence MIT."
+    "Bon à savoir : PDF Rider fonctionne uniquement sous Windows. Il modifie le texte déjà présent dans un PDF ligne par ligne (les paragraphes ne se réagencent pas, les images ne se modifient pas), et modifier un PDF signé numériquement invalide sa signature. Une signature dessinée n'est pas une signature électronique qualifiée (eIDAS). Le texte reconnu hors des alphabets d'Europe occidentale (cyrillique, arabe, écritures asiatiques, lettres comme le ğ turc ou le ư vietnamien) se sélectionne et se copie, mais n'est pas encore conservé à l'enregistrement. Le code source est sur GitHub, sous licence MIT."
   ],
   "features": [
     "Lecture nette à tout zoom, ajustement à la largeur ou à la hauteur, rotation",

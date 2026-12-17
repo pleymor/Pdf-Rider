@@ -44,7 +44,7 @@ How it compares with Adobe Acrobat — Reader against Reader, and the tools Adob
 | **Turn scans into text (OCR)** | Yes, on your PC with Windows' OCR; characters outside Western European scripts are selectable after recognition but not yet saved in the file | Not among its free tools (paid plans) | Yes |
 | **Merge PDFs** | Yes | Not among its free tools (paid plans) | Yes |
 | **Compress PDFs** | Yes | Not among its free tools (paid plans) | Yes |
-| **Edit the existing text and images of a PDF** | **No** — text you add is an annotation | No | Yes |
+| **Edit the existing text and images of a PDF** | Text: **one line at a time**, in place, in the line's own font when it has the characters (no reflow of paragraphs). Images: **no** | No | Yes |
 
 Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com/acrobat/pdf-reader.html) ("free and includes basic tools to view, annotate, fill out forms, and sign documents"; editing, compressing and turning scans into editable PDFs are listed for the paid plans) and its [pricing page](https://www.adobe.com/acrobat/pricing.html). Acrobat does much that PDF Rider does not (PDF creation and conversion, redaction, comparison, cloud and mobile apps); pick by what you need.
 
@@ -80,6 +80,16 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 ![Annotate mode: a rectangle, a circle and a text note on a report](docs/screenshots/annotations.png)
 
 ![Sign sheet: a signature drawn with the calligraphy nib, next to the quote it goes on](docs/screenshots/signature.png)
+
+### Edit text
+- **Edit text** (its own **Edit** section in the left bar): each line of the page's text is outlined; click it, or reach it with Tab and press Enter, and type over it in place. Enter keeps the change, Escape gives it up; Undo and Redo work until you save
+- The page itself changes: the old text is taken out of the page's content, not covered, and the rest of the page is left as it was
+- A save with text edits writes a complete new file, so the copy does not keep the original as an earlier version from which the old line could be read back. It is not redaction: the same words elsewhere in the document (other lines, bookmarks, document properties, images, attachments) are left as they are
+- The new text keeps the line's **font, size and colour** when the document's font has the characters. Fonts embedded as a subset only hold the characters the document used: for anything else the line is written in the same font installed on the computer, or else in the installed font closest to it in widths (Verdana for DejaVu Sans, for instance), embedded with only the characters it needs, and the app says so; it is drawn in that font while you type. Only fonts whose licence allows embedding are used; without one (or for invisible OCR text), a standard font (Helvetica, Times or Courier) is used. Characters that neither can write (outside Western European scripts) are refused and named
+- **One line at a time**: a longer or shorter line does not push the rest of the paragraph; lines set at an angle, text drawn as shapes and pages with inline images cannot be edited
+- **Save keeps the original**: the first save after editing text opens Save As with "name - edited.pdf" (the suffix follows the app's language); the tab then shows that copy. A password-protected document stays protected
+- On a scanned page, only text recognised by OCR can be edited: it is invisible, so only what search and copy find changes, and the app says so
+- Editing the text of a digitally signed PDF invalidates its signature: the app warns when such a document is in Edit text
 
 ### Fill forms
 - **Interactive form support** — text fields, checkboxes, radio buttons
@@ -237,6 +247,8 @@ pdf-rider/
 │   ├── compress-modal.ts       # Compress sheet (likewise *-modal.ts for each tool)
 │   ├── ocr.ts                  # OCR: scanned pages, rendering for the engine, word placement, text export
 │   ├── ocr-bar.ts              # The bar over a scanned document (offer, progress, Cancel)
+│   ├── text-edit.ts            # Edit text: pending edits, which font a new text can use, the edited copy's name
+│   ├── text-edit-layer.ts      # Edit text: the line buttons and the field over a page
 │   ├── cleanup.ts              # Clean up the scan: scanned pages, rendering, placement, run
 │   ├── clean-sheet.ts          # The Clean up sheet (colours, before / after, progress)
 │   ├── signature-ink.ts        # Signature strokes: capture, smoothing, calligraphy nib, vector geometry
@@ -252,14 +264,16 @@ pdf-rider/
 │   │   ├── lib.rs              # App state, Tauri setup, command registration
 │   │   ├── commands/           # Tauri command handlers (one file per feature)
 │   │   │   ├── compress.rs     # compress_pdf command
-│   │   │   ├── pdf.rs          # get_page_count, save_annotated_pdf, read_annotations
+│   │   │   ├── pdf.rs          # get_page_count, save_annotated_pdf, read_annotations, list_page_text
 │   │   │   ├── ocr.rs          # ocr_languages, ocr_page, add_ocr_text, text export
 │   │   │   ├── cleanup.rs      # clean_preview, clean_page, write_cleaned_pdf
 │   │   │   ├── dialog.rs       # open/save dialog commands
 │   │   │   ├── rating.rs       # Store rating dialog (StoreContext, Store build only)
 │   │   │   └── shell.rs        # print, URL open, file association
 │   │   └── pdf/
-│   │       └── compress.rs     # PDF compression logic (lopdf)
+│   │       ├── compress.rs     # PDF compression logic (lopdf)
+│   │       ├── system_font.rs  # Edit text: the installed font for a missing character, embedded as a subset
+│   │       └── text_edit.rs    # Edit text: the lines of a page's content, rewritten with the edits
 │   └── Cargo.toml
 ├── store/listing/              # Microsoft Store listing as code (texts and media, 20 languages)
 ├── scripts/store/              # Store submission through the submission API (run by CI)
