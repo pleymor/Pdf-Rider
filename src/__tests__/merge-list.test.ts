@@ -8,6 +8,15 @@ function listOf(...paths: string[]): MergeList {
 }
 
 describe("MergeList", () => {
+  it("needs as few files as it is told (one image makes a PDF)", () => {
+    const l = new MergeList(1);
+    expect(l.readiness()).toBe("too-few");
+    l.add(["a.jpg"]);
+    l.setStatus(l.items[0].id, { state: "ok", pages: 1 });
+    expect(l.readiness()).toBe("ready");
+    expect(listOf("a.pdf").readiness()).toBe("too-few");
+  });
+
   it("keeps files in the order they were added, duplicates included", () => {
     const l = listOf("C:\\a.pdf", "C:\\b.pdf");
     l.add(["C:\\a.pdf"]);

@@ -36,6 +36,8 @@
     "",
     "Tachar: marque lo que debe desaparecer (arrastre un recuadro, seleccione texto o busque una palabra para marcar todas sus apariciones), revise la lista de marcas y Aplicar tachado… guarda un archivo nuevo sin el texto, las imágenes ni los dibujos bajo las marcas, con recuadros negros en su lugar, y sin ese texto en las propiedades del documento. El resto de la página sigue siendo texto; si una página solo puede tacharse como imagen, se avisa antes de guardar nada. Funciona con PDF protegidos con contraseña, que siguen protegidos.",
     "",
+    "Imágenes y PDF: Archivo › Crear PDF a partir de imágenes… reúne imágenes JPEG, PNG, TIFF (todas las páginas de un TIFF de varias páginas), BMP, GIF y WebP en un PDF nuevo, en el orden que elijas, al tamaño de cada imagen o en páginas A4 o Carta, y lo abre; después puede reconocer su texto. Archivo › Exportar páginas como imágenes… guarda todas las páginas, la actual o un intervalo como archivos PNG o JPEG de 96 a 600 ppp, un archivo por página con el nombre del documento, con o sin las anotaciones y los campos rellenados.",
+    "",
     "Imprimir: la vista previa muestra cada hoja tal como saldrá, con los márgenes reales de la impresora, hoja por hoja (Hoja 1 de 5). Las anotaciones, las firmas y los campos de formulario rellenados también se imprimen. Cada hoja adopta automáticamente la orientación de su página; Ajustar a la página o Tamaño real. Desde el Explorador de archivos, selecciona uno o varios PDF, clic derecho, Imprimir (cuando PDF Rider es la aplicación PDF predeterminada).",
     "",
     "Presentar: muestra el PDF como una presentación a pantalla completa, desde la primera página o la actual, sobre fondo negro o blanco, con avance manual o automático.",

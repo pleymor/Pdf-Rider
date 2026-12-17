@@ -76,6 +76,7 @@ What it is not: PDF Rider runs on Windows only, it edits the text already in a P
 - Reorder pages by dragging them (or with the keyboard), rotate or delete them; annotations, links and bookmarks follow their pages
 - Insert the pages of another PDF (all, or a range) before or after any page, or a blank page
 - Password-protected PDFs: asks for the password in the app, keeps it on everything saved from the document; remove it, or protect a copy with AES-256
+- Create a PDF from images (JPEG, PNG, multi-page TIFF, BMP, GIF, WebP) at their size or on A4 or Letter pages; export pages as PNG or JPEG images at 96 to 600 dpi, with or without annotations
 
 **Print and Windows**
 - Print preview with the printer's real margins; annotations, signatures and filled forms print too
@@ -96,7 +97,7 @@ What it is not: PDF Rider runs on Windows only, it edits the text already in a P
 - **Few formats besides PDF.** Images and CBZ comics open; EPUB, MOBI, CBR, DjVu, XPS and CHM do not.
 - **Not code-signed yet.** The installer and the portable executable are not code-signed, so Windows SmartScreen may warn before running them. The Microsoft Store package is signed by the Store, which is why it is the recommended download.
 - **Not yet in winget or Scoop.**
-- **Not a full PDF suite.** No PDF creation or conversion from other formats, or document comparison.
+- **Not a full PDF suite.** PDFs are created from images only: no conversion from or to Office formats, or document comparison.
 
 How it compares with Adobe Acrobat Reader and Acrobat Pro, feature by feature, with sources: [README › Why PDF Rider?](../../README.md#why-pdf-rider)
 

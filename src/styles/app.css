@@ -1450,7 +1450,7 @@ fieldset.group legend { padding: 0; margin-bottom: 6px; }
 }
 .note svg { margin-top: 1px; }
 .note.error { color: var(--danger); }
-.note.hidden { display: none; }
+.note.hidden, .note[hidden] { display: none; }
 
 /* Radio and checkbox: native inputs, drawn in the C style */
 .radio, .check { display: flex; align-items: center; gap: 10px; min-height: 36px; }
@@ -1904,6 +1904,7 @@ select.field-input option { background: var(--surface); color: var(--text); }
 .scan-action + .scan-action { border-top: 1px solid var(--stroke); padding-top: 14px; }
 .scan-action .btn { gap: 8px; }
 .scan-desc { color: var(--muted); font-size: 13px; margin: 0; }
+.scan-desc[hidden] { display: none; }
 .scan-lang-btn { height: 28px; padding: 0 8px; color: var(--brand-text); }
 
 /* Clean up the scan: before / after preview */
