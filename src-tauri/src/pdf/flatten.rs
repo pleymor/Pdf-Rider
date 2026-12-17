@@ -5,15 +5,17 @@ use std::collections::HashMap;
 
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
 
-use super::models::Annotation;
+use super::markup;
+use super::models::{Annotation, MarkupAnnotation};
 use super::writer::{self, FormFieldValue};
 
 /// Font resource name for generated field text (unlikely to clash with the page's own).
 const FIELD_FONT: &str = "PRFlatHelv";
 
 /// Flatten `doc` in memory:
-/// 1. PDF Rider annotations are drawn into the page content (as on save) and
-///    their editable copy (`CCAnnot`) is dropped;
+/// 1. PDF Rider annotations are drawn into the page content (as on save,
+///    text markup too, in place of its annotations) and their editable copy
+///    (`CCAnnot`) is dropped;
 /// 2. form fields get the values the user typed, are drawn with them (text,
 ///    choices) or with their appearance (check boxes, radios, buttons), and
 ///    the form (AcroForm, widgets) is removed;
@@ -39,6 +41,7 @@ pub fn flatten_document(
     // The previous burn streams of PDF Rider annotations are emptied: the
     // annotations are drawn again below, from the current list.
     let meta = writer::load_meta(doc);
+    let markup_ids = meta.markup_ids();
     for arr in meta.stream_ids.values() {
         if let Ok(Object::Stream(s)) = doc.get_object_mut((arr[0], arr[1] as u16)) {
             s.set_plain_content(vec![]);
@@ -59,7 +62,17 @@ pub fn flatten_document(
         // transform), what is drawn on top starts from the page's own space.
         isolate_page_content(doc, page_id)?;
 
+        // PDF Rider's text markup, as saved, gives way to the current list,
+        // drawn under the other annotations.
+        if !markup_ids.is_empty() {
+            inline_annots(doc, page_id)?;
+            markup::remove_annotations(doc, page_id, &markup_ids)?;
+        }
         if let Some(anns) = by_page.get(&page_num) {
+            let marks: Vec<&MarkupAnnotation> = anns.iter()
+                .filter_map(|a| if let Annotation::Markup(m) = a { Some(m) } else { None })
+                .collect();
+            markup::burn_markup(doc, page_id, &marks)?;
             writer::write_annotations_for_page(doc, page_id, anns, None)?;
         }
 
@@ -122,6 +135,18 @@ pub fn flatten_document(
     if let Ok(Object::Dictionary(cat)) = doc.get_object_mut(cat_id) {
         cat.remove(b"AcroForm");
         cat.remove(b"CCAnnot");
+    }
+    Ok(())
+}
+
+/// Makes the page's /Annots an inline array, when it is a reference.
+fn inline_annots(doc: &mut Document, page_id: ObjectId) -> Result<(), String> {
+    let arr = match doc.get_object(page_id).and_then(Object::as_dict).map_err(|e| e.to_string())?.get(b"Annots") {
+        Ok(Object::Reference(r)) => doc.get_object(*r).and_then(Object::as_array).cloned().unwrap_or_default(),
+        _ => return Ok(()),
+    };
+    if let Ok(Object::Dictionary(d)) = doc.get_object_mut(page_id) {
+        d.set("Annots", Object::Array(arr));
     }
     Ok(())
 }
