@@ -27,7 +27,7 @@ import {
   ICON_PAGE_UP, ICON_PAGE_DOWN, ICON_ZOOM_OUT, ICON_ZOOM_IN, ICON_EDITOR_FREE_TEXT,
   ICON_RECT, ICON_CIRCLE, ICON_ALIGN_LEFT, ICON_ALIGN_CENTER, ICON_ALIGN_RIGHT,
   ICON_FIT_WIDTH, ICON_FIT_HEIGHT, ICON_ROTATE_CW,
-  ICON_C_UNDO, ICON_C_REDO, ICON_C_SAVE, ICON_C_POINTER, ICON_C_BOLD, ICON_C_ITALIC,
+  ICON_C_UNDO, ICON_C_REDO, ICON_C_SAVE, ICON_C_POINTER, ICON_C_EDIT_TEXT, ICON_C_BOLD, ICON_C_ITALIC,
   ICON_C_UNDERLINE, ICON_C_HIGHLIGHT, ICON_C_MARK_UNDERLINE, ICON_C_STRIKEOUT, ICON_C_LAYER_UP, ICON_C_LAYER_DOWN, ICON_C_CHECK, ICON_C_STROKE_WIDTH, ICON_C_MORE,
 } from "./icons";
 
@@ -753,6 +753,7 @@ export class Toolbar {
       // Text markup: select text on the page with the tool (or before).
       // Underline and strike through are its styles (see buildMarkupStyleSection).
       ["highlight", ICON_C_HIGHLIGHT,      "Highlight",      "annHighlight",     "annHighlightHint"],
+      ["editText",  ICON_C_EDIT_TEXT,      "Edit text",      "ttEditText"],
     ];
     for (const [kind, icon, label, key, hint] of defs) {
       const b = this.textBtn("seg-btn", icon, label, key);

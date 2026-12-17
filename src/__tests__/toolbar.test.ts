@@ -183,6 +183,13 @@ describe("context bar", () => {
     expect(events).toEqual([{ type: "tool-change", tool: "rect" }]);
   });
 
+  it("offers Edit text among the annotation tools (#66), with no colour or style to pick", () => {
+    bar.setAnnotationMode(true);
+    button("Edit text").click();
+    expect(button("Edit text").getAttribute("aria-pressed")).toBe("true");
+    expect(events).toEqual([{ type: "tool-change", tool: "editText" }]);
+  });
+
   it("Done asks to leave annotate mode; leaving resets the tool", () => {
     bar.setAnnotationMode(true);
     button("Done").click();
