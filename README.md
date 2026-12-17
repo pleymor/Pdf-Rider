@@ -123,6 +123,7 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 
 ### Manage pages
 - *Pages* in the tool rail shows every page as a thumbnail. **Reorder** by dragging a page, or a selection of pages, to a new place (a bar marks where they will land), or from the keyboard: Ctrl+← / Ctrl+→ moves the selected pages one place, Ctrl+↑ / Ctrl+↓ one row, Ctrl+Home / Ctrl+End to the start or the end, and each move is announced to screen readers. Rotate and delete pages in the same view
+- **Insert pages** from another PDF: *Insert pages…* in the bar picks a file (or drop a PDF on the thumbnails), then asks which of its pages (all, or for example `1-3, 5`) and where, before or after a page (where the file was dropped, by default). *Blank page* adds an empty page after the selected one, of that page's size. Inserted pages keep their content as Merge keeps it: text stays text, and form fields, links and PDF Rider's annotations come along. A password-protected file asks for its password (and for its owner password when it restricts what can be done with it); a damaged file is refused with the reason
 - The pending changes are listed at the bottom ("page 5 moved to position 1, page 2 rotated"); *Undo* (Ctrl+Z, Ctrl+Y to redo) takes them back one at a time, *Discard* drops them all, *Apply changes* puts them in the document, which you then save
 - Annotations, form fields, links and bookmarks follow their pages; a password-protected document keeps its password when saved
 
@@ -372,6 +373,12 @@ After changing Manage pages, run the reorder check. It opens a synthetic five-pa
 
 ```bash
 npm run e2e:reorder
+```
+
+After changing how pages are inserted, run the insert check. It opens a synthetic five-page PDF in the real app page in Chromium (the Rust side faked), inserts pages 2 and 3 of another file before page 1, a blank page after page 3, the pages of a password-protected file (a wrong password first), tries a damaged file, drops a file on page 2, undoes with Ctrl+Z, then applies, and fails if the thumbnails, the pending changes, the screen-reader announcements, the password and error messages, the pages sent to the Rust side or the reopened document are wrong (`SHOTS=folder` saves a screenshot of the insert sheet). The Rust tests check the saved file (`cargo test insert`):
+
+```bash
+npm run e2e:insert
 ```
 
 After changing the window frame (title bar, tool rail, context bar, side sheets, welcome screen, settings or Manage pages), run the small-window check. It mounts the app's real markup in Chromium, sized to the minimum window size set in `src-tauri/tauri.conf.json` (`minWidth` × `minHeight`, currently 560 × 360, in logical pixels, so the same CSS size at every display scale) and a few larger sizes, at 100, 125 and 150 % scale, in English, French and Russian. It then fails if, in any view, a window button is not whole in the window, a control is cut off by a part that does not scroll or lies outside the window, controls of the context bar cover one another, or a title-bar menu or the "More" (…) panel opens outside the window (`MIN_W`/`MIN_H` check another minimum, `SHOTS=folder` saves a screenshot of each view at the minimum size):
