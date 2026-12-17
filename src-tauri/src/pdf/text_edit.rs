@@ -194,10 +194,12 @@ impl FontModel {
                 descriptor = font.get(b"FontDescriptor").ok().and_then(|d| deref(doc, d).as_dict().ok());
                 let flags = descriptor.and_then(|d| d.get(b"Flags").ok()).and_then(num).unwrap_or(0.0) as i64;
                 model.table = simple_table(encoding.ok(), flags & 4 != 0, &model.name);
-                if let (Ok(first), Ok(widths)) = (font.get(b"FirstChar"), font.get(b"Widths")) {
-                    let first = num(deref(doc, first)).unwrap_or(0.0) as u32;
+                // One-byte codes: FirstChar within 0..=255, and no widths past 255.
+                let first = font.get(b"FirstChar").ok().and_then(|f| num(deref(doc, f))).filter(|f| (0.0..=255.0).contains(f));
+                if let (Some(first), Ok(widths)) = (first, font.get(b"Widths")) {
+                    let first = first as u32;
                     if let Ok(arr) = deref(doc, widths).as_array() {
-                        for (i, w) in arr.iter().enumerate() {
+                        for (i, w) in arr.iter().take(256 - first as usize).enumerate() {
                             model.widths.insert(first + i as u32, num(deref(doc, w)).unwrap_or(0.0));
                         }
                         model.widths_known = true;
@@ -258,7 +260,9 @@ impl FontModel {
         self.table.as_ref().and_then(|t| t[code as usize]).map(String::from)
     }
 
-    fn encode(&self, c: char) -> Option<u32> {
+    /// A code that shows `c`: of the codes that do, one the page uses (a
+    /// subset font may hold no glyph for the others), then one with a width.
+    fn encode(&self, c: char, used: Option<&HashSet<u32>>) -> Option<u32> {
         if let Some(enc) = &self.to_unicode {
             let bytes = enc.string_to_bytes(&c.to_string());
             if bytes.len() == if self.two_byte { 2 } else { 1 } {
@@ -271,7 +275,13 @@ impl FontModel {
         if self.two_byte {
             return None;
         }
-        self.table.as_ref()?.iter().position(|x| *x == Some(c)).map(|p| p as u32)
+        let codes = self.table.as_ref()?.iter().enumerate().filter(|(_, x)| **x == Some(c)).map(|(p, _)| p as u32);
+        codes.max_by_key(|&code| {
+            let in_use = used.is_some_and(|u| u.contains(&code));
+            let wide = !self.widths_known || self.width(code) > 0.0;
+            // max_by_key keeps the last of equals: prefer the lowest code among them.
+            (in_use, wide, std::cmp::Reverse(code))
+        })
     }
 
     fn width(&self, code: u32) -> f64 {
@@ -312,7 +322,7 @@ impl FontModel {
 
     /// The code of a space that can be shown in this font, if any.
     fn space_code(&self, used: Option<&HashSet<u32>>) -> Option<u32> {
-        let code = self.encode(' ')?;
+        let code = self.encode(' ', used)?;
         if (self.subset || self.two_byte) && !used.is_some_and(|u| u.contains(&code)) {
             return None;
         }
@@ -362,20 +372,34 @@ fn simple_table(encoding: Option<&Object>, symbolic: bool, name: &str) -> Option
 }
 
 /// Reads a CID font's /W array: `c [w1 w2 …]` or `c_first c_last w`.
+/// Codes are two bytes (0..=0xFFFF); a malformed array is read only so far
+/// (`budget` widths in all), so that it cannot take forever.
 fn read_cid_widths(doc: &Document, w: &[Object], out: &mut HashMap<u32, f64>) {
+    const MAX_CODE: u32 = 0xFFFF;
+    let mut budget: u32 = 4 * (MAX_CODE + 1);
     let mut i = 0;
     while i < w.len() {
-        let Some(first) = num(deref(doc, &w[i])) else { break };
+        let Some(first) = num(deref(doc, &w[i])).filter(|f| (0.0..=MAX_CODE as f64).contains(f)) else { break };
+        let first = first as u32;
         match w.get(i + 1).map(|o| deref(doc, o)) {
             Some(Object::Array(list)) => {
-                for (k, v) in list.iter().enumerate() {
-                    out.insert(first as u32 + k as u32, num(deref(doc, v)).unwrap_or(0.0));
+                for (c, v) in (first..=MAX_CODE).zip(list.iter()) {
+                    if budget == 0 {
+                        return;
+                    }
+                    budget -= 1;
+                    out.insert(c, num(deref(doc, v)).unwrap_or(0.0));
                 }
                 i += 2;
             }
             Some(last) => {
                 let (Some(last), Some(width)) = (num(last), w.get(i + 2).and_then(|o| num(deref(doc, o)))) else { break };
-                for c in first as u32..=(last as u32).min(first as u32 + 0xFFFF) {
+                let last = last.clamp(0.0, MAX_CODE as f64) as u32;
+                for c in first..=last {
+                    if budget == 0 {
+                        return;
+                    }
+                    budget -= 1;
                     out.insert(c, width);
                 }
                 i += 3;
@@ -592,6 +616,107 @@ fn content_streams(doc: &Document, page_id: ObjectId) -> Vec<ObjectId> {
     }
 }
 
+/// What a content stream's bytes are, walked token by token.
+enum Piece {
+    /// A literal or hexadecimal string (kept as it is).
+    Str,
+    /// A comment, to its line end.
+    Comment,
+    /// NUL, tab, LF, FF, CR or space.
+    Space,
+    /// `<<`, `>>`, `[`, `]`, `{` or `}`.
+    Delim,
+    /// A name, number or operator.
+    Word,
+}
+
+/// The pieces of `content`, with their byte ranges.
+fn pieces(content: &[u8]) -> Vec<(Piece, std::ops::Range<usize>)> {
+    let space = |b: u8| matches!(b, 0 | 9 | 10 | 12 | 13 | 32);
+    let delim = |b: u8| b"()<>[]{}/%".contains(&b);
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < content.len() {
+        let start = i;
+        let b = content[i];
+        let piece = if space(b) {
+            i += 1;
+            Piece::Space
+        } else if b == b'%' {
+            while i < content.len() && content[i] != b'\n' && content[i] != b'\r' {
+                i += 1;
+            }
+            Piece::Comment
+        } else if b == b'(' {
+            let mut depth = 0usize;
+            while i < content.len() {
+                match content[i] {
+                    b'\\' => i += 1,
+                    b'(' => depth += 1,
+                    b')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            i += 1;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            Piece::Str
+        } else if b == b'<' && content.get(i + 1) != Some(&b'<') {
+            while i < content.len() && content[i] != b'>' {
+                i += 1;
+            }
+            i += 1;
+            Piece::Str
+        } else if (b == b'<' || b == b'>') && content.get(i + 1) == Some(&b) {
+            i += 2;
+            Piece::Delim
+        } else if b"[]{}>)".contains(&b) {
+            i += 1;
+            Piece::Delim
+        } else {
+            i += 1; // a name's slash, or the word's first byte
+            while i < content.len() && !space(content[i]) && !delim(content[i]) {
+                i += 1;
+            }
+            Piece::Word
+        };
+        out.push((piece, start..i.min(content.len())));
+    }
+    out
+}
+
+/// `content` without its comments, and with NUL and form feeds as plain spaces
+/// (strings kept as they are): what lopdf reads to the end.
+fn clean_content(content: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(content.len());
+    for (piece, range) in pieces(content) {
+        match piece {
+            Piece::Comment => out.push(b' '),
+            Piece::Space => out.push(if matches!(content[range.start], 0 | 12) { b' ' } else { content[range.start] }),
+            _ => out.extend_from_slice(&content[range]),
+        }
+    }
+    out
+}
+
+/// How many operators `content` holds: words that are neither names, numbers
+/// nor true, false and null.
+fn operator_count(content: &[u8]) -> usize {
+    pieces(content)
+        .into_iter()
+        .filter(|(piece, range)| {
+            let word = &content[range.clone()];
+            matches!(piece, Piece::Word)
+                && !matches!(word[0], b'/' | b'0'..=b'9' | b'+' | b'-' | b'.')
+                && !matches!(word, b"true" | b"false" | b"null")
+        })
+        .count()
+}
+
 /// Whether the content holds an inline image: a `BI` token followed by an `ID` one.
 fn has_inline_image(content: &[u8]) -> bool {
     let delim = |b: u8| b.is_ascii_whitespace() || b"()<>[]{}/%".contains(&b);
@@ -623,7 +748,14 @@ fn analyze(doc: &Document, page_id: ObjectId, skip: &HashSet<ObjectId>) -> Resul
     if has_inline_image(&bytes) {
         return Err("inlineImage".into());
     }
+    // lopdf stops at what it cannot read and returns what came before: a
+    // comment or NUL padding would cut the page short, and the rest would be
+    // lost on save. Read without them, and only content read to its end.
+    let bytes = clean_content(&bytes);
     let ops = Content::decode(&bytes).map_err(|_| "decode".to_string())?.operations;
+    if ops.len() != operator_count(&bytes) {
+        return Err("decode".into());
+    }
     if ops.iter().any(|o| o.operator == "BI") {
         return Err("inlineImage".into());
     }
@@ -717,7 +849,12 @@ fn analyze(doc: &Document, page_id: ObjectId, skip: &HashSet<ObjectId>) -> Resul
                 }
                 let start_tm = Mat::translate(adv, 0.0).then(tlm);
                 let mut text = String::new();
-                let mut decodable = font.is_some_and(|f| f.supported);
+                // A show with the wrong operands (a `"` without its two numbers) is drawn, not offered.
+                let well_formed = match op.operator.as_str() {
+                    "\"" => op.operands.len() == 3 && num(&op.operands[0]).is_some() && num(&op.operands[1]).is_some(),
+                    _ => op.operands.len() == 1,
+                };
+                let mut decodable = well_formed && font.is_some_and(|f| f.supported);
                 let font_used = used.entry(key.clone()).or_default();
                 for o in items {
                     match o {
@@ -879,7 +1016,7 @@ fn show_in_font(font: &FontModel, used: Option<&HashSet<u32>>, text: &str) -> Op
             items.push(Object::Real(-DEFAULT_SPACE as f32));
             continue;
         }
-        let code = if c == ' ' { space? } else if avail.contains(&c) { font.encode(c)? } else { return None };
+        let code = if c == ' ' { space? } else if avail.contains(&c) { font.encode(c, used)? } else { return None };
         cur.extend(font.code_bytes(code));
     }
     if !cur.is_empty() {
@@ -942,8 +1079,11 @@ pub fn apply_text_edits(inc: &mut IncrementalDocument, edits: &[TextEdit], skip:
             match original.operator.as_str() {
                 "'" => new_ops.push(Operation::new("T*", vec![])),
                 "\"" => {
-                    new_ops.push(Operation::new("Tw", vec![original.operands[0].clone()]));
-                    new_ops.push(Operation::new("Tc", vec![original.operands[1].clone()]));
+                    // Only listed with its two numbers (analyze): kept as they were.
+                    if let [tw, tc, _] = original.operands.as_slice() {
+                        new_ops.push(Operation::new("Tw", vec![tw.clone()]));
+                        new_ops.push(Operation::new("Tc", vec![tc.clone()]));
+                    }
                     new_ops.push(Operation::new("T*", vec![]));
                 }
                 _ => {}
@@ -1422,5 +1562,93 @@ mod tests {
         });
         assert!(list(&bytes).signed);
         assert!(has_signature(&Document::load_mem(&bytes).unwrap()));
+    }
+
+    // ── Content the parser stops early on (review of #66) ────────────────────
+
+    /// Editing the first line keeps everything after it: the second line and the box.
+    fn keeps_the_rest(bytes: &[u8]) {
+        let page = list(bytes);
+        let texts: Vec<&str> = page.runs.iter().map(|r| r.text.as_str()).collect();
+        assert_eq!(texts, ["First", "Second"], "{:?}", String::from_utf8_lossy(bytes));
+        let doc = edited(bytes, &[edit(&page.runs[0], "Premier")]).unwrap();
+        assert!(shows(&doc, b"Premier") && shows(&doc, b"Second"));
+        assert!(ops(&doc).iter().any(|o| o.operator == "re"), "the box is still drawn");
+    }
+
+    #[test]
+    fn comments_in_the_content_do_not_cut_it_short() {
+        let f = || fonts(vec![("F1", helvetica())]);
+        keeps_the_rest(&pdf(f(), b"BT /F1 12 Tf 72 700 Td (First) Tj ET\n% box\n\n0 0 1 rg 10 10 100 100 re f\nBT /F1 12 Tf 72 680 Td (Second) Tj ET"));
+        keeps_the_rest(&pdf(f(), b"BT /F1 12 Tf 72 700 Td (First) Tj ET\n% draw the box\n  0 0 1 rg 10 10 100 100 re f BT /F1 12 Tf 72 680 Td (Second) Tj ET"));
+        keeps_the_rest(&pdf(f(), b"BT /F1 12 Tf 72 700 Td (First) Tj ET 10 % c\n10 100 100 re f BT /F1 12 Tf 72 680 Td (Second) Tj ET"));
+        // A % in a string is text, not a comment.
+        let bytes = pdf(f(), b"BT /F1 12 Tf 72 700 Td (100% done) Tj ET 10 10 100 100 re f BT /F1 12 Tf 72 680 Td (Second) Tj ET");
+        let texts: Vec<String> = list(&bytes).runs.into_iter().map(|r| r.text).collect();
+        assert_eq!(texts, ["100% done", "Second"]);
+    }
+
+    #[test]
+    fn padding_at_the_end_of_a_stream_does_not_lose_the_next_ones() {
+        let bytes = pdf_with(
+            fonts(vec![("F1", helvetica())]),
+            &[b"BT /F1 12 Tf 72 700 Td (First) Tj ET\0\0\x0c", b"10 10 100 100 re f BT /F1 12 Tf 72 680 Td (Second) Tj ET"],
+            |_, _| {},
+        );
+        keeps_the_rest(&bytes);
+    }
+
+    #[test]
+    fn content_that_cannot_be_read_to_its_end_is_not_offered() {
+        let bytes = pdf(fonts(vec![("F1", helvetica())]), b"BT /F1 12 Tf 72 700 Td (First) Tj ET } 10 10 100 100 re f BT /F1 12 Tf 72 680 Td (Second) Tj ET");
+        let page = list(&bytes);
+        assert!(page.runs.is_empty(), "{:?}", page.runs.iter().map(|r| &r.text).collect::<Vec<_>>());
+        assert_eq!(page.unsupported.as_deref(), Some("decode"));
+        let e = TextEdit { page: 1, run: 4, original: "First".into(), content: "Premier".into() };
+        assert!(edited(&bytes, &[e]).unwrap_err().starts_with(STALE));
+    }
+
+    #[test]
+    fn a_malformed_quote_show_is_not_offered_and_does_not_panic() {
+        let bytes = pdf(fonts(vec![("F1", helvetica())]), b"BT /F1 12 Tf 14 TL 72 700 Td (Line) \" 0 -20 Td (Other) Tj ET");
+        let page = list(&bytes);
+        let texts: Vec<&str> = page.runs.iter().map(|r| r.text.as_str()).collect();
+        assert_eq!(texts, ["Other"]);
+        let e = TextEdit { page: 1, run: 5, original: "Line".into(), content: "x".into() };
+        assert!(edited(&bytes, &[e]).is_err());
+    }
+
+    #[test]
+    fn absurd_widths_neither_overflow_nor_take_forever() {
+        let mut font = helvetica();
+        font.set("FirstChar", Object::Integer(u32::MAX as i64));
+        font.set("Widths", vec![Object::Integer(500), Object::Integer(500)]);
+        let page = list(&pdf(fonts(vec![("F1", font)]), INVOICE));
+        assert_eq!(page.runs.len(), 2);
+
+        let doc = Document::with_version("1.7");
+        let w: Vec<Object> = (0..5000).flat_map(|_| [Object::Integer(0), Object::Integer(65535), Object::Integer(500)]).collect();
+        let mut out = HashMap::new();
+        let started = std::time::Instant::now();
+        read_cid_widths(&doc, &w, &mut out);
+        assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+        assert!(out.len() <= 0x10000);
+        let mut out = HashMap::new();
+        read_cid_widths(&doc, &[Object::Integer(u32::MAX as i64), Object::Integer(u32::MAX as i64), Object::Integer(500)], &mut out);
+        read_cid_widths(&doc, &[Object::Integer(u32::MAX as i64), Object::Array(vec![Object::Integer(500), Object::Integer(500)])], &mut out);
+    }
+
+    #[test]
+    fn a_subset_font_writes_the_codes_the_page_uses() {
+        let font = dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "ABCDEF+Sub",
+            "Encoding" => dictionary! { "Differences" => vec![1.into(), "a".into(), "a".into(), "b".into()] },
+            "FirstChar" => 1, "LastChar" => 3, "Widths" => vec![0.into(), 500.into(), 500.into()],
+        };
+        let bytes = pdf(fonts(vec![("F1", font)]), b"BT /F1 12 Tf 72 700 Td <0203> Tj ET");
+        let page = list(&bytes);
+        assert_eq!(page.runs[0].text, "ab");
+        let doc = edited(&bytes, &[edit(&page.runs[0], "ba")]).unwrap();
+        assert!(shows(&doc, &[3, 2]), "{:?}", shown(&doc));
     }
 }
