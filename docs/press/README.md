@@ -36,7 +36,7 @@ PDF Rider is a free and open-source PDF reader for Windows. Besides reading, it 
 
 Most people need a few things from a PDF app: read the document, fill in a form, sign it, maybe merge two files or make one small enough to email. Free readers often keep some of these, such as text recognition, merging or compression, for a paid subscription, and online tools ask you to upload your documents to someone else's server.
 
-PDF Rider does them on your PC, for free. It is a small Windows app (a 3 MB installer, a 6.7 MB portable executable, or the Microsoft Store) that opens every PDF as a tab of one window, shows two documents side by side, and keeps its tools in a rail next to the page. You can add text, rectangles and circles that stay editable, draw a signature with a calligraphy pen, fill form fields, merge and split files, compress with three presets, rotate or delete pages, print with a real preview, or show a PDF as a full-screen slideshow.
+PDF Rider does them on your PC, for free. It is a small Windows app (a 3 MB installer, a 6.7 MB portable executable, or the Microsoft Store) that opens every PDF as a tab of one window, shows two documents side by side, and keeps its tools in a rail next to the page. You can add text, rectangles and circles that stay editable, draw a signature with a calligraphy pen, fill form fields, merge and split files, compress with three presets, reorder, rotate or delete pages, print with a real preview, or show a PDF as a full-screen slideshow.
 
 Scanned documents get special care. A scanned PDF opens with an offer to recognize its text; Windows' own OCR engine reads the pages locally, and the text becomes selectable and copyable, and is saved in the PDF. *Clean up the scan* straightens the pages, whitens yellowed paper and removes specks and dark edges, keeping the layout, stamps and signatures, in a new file next to the original.
 
@@ -69,7 +69,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 - Merge PDFs by dropping them on the window; text stays text, bookmarks, form fields and links are kept
 - Split: one file per page, every N pages, or chosen ranges
 - Compress with three presets (Screen, Ebook, Print) into a copy; the original is kept
-- Rotate or delete pages
+- Reorder pages by dragging them (or with the keyboard), rotate or delete them; annotations, links and bookmarks follow their pages
 - Password-protected PDFs: asks for the password in the app, keeps it on everything saved from the document; remove it, or protect a copy with AES-256
 
 **Print and Windows**

@@ -108,6 +108,11 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 - The text of the cleaned pages is read again (Windows' OCR, as above), so it is selectable and searchable; pages that are not scans are copied as they are
 - Stored as a scanner does it: the text as a sharp black-and-white layer (CCITT G4), the colours (stamps, logos, signatures) in a small JPEG under it, the white paper not at all — a cleaned copy stays close to the original's size
 
+### Manage pages
+- *Pages* in the tool rail shows every page as a thumbnail. **Reorder** by dragging a page, or a selection of pages, to a new place (a bar marks where they will land), or from the keyboard: Ctrl+← / Ctrl+→ moves the selected pages one place, Ctrl+↑ / Ctrl+↓ one row, Ctrl+Home / Ctrl+End to the start or the end, and each move is announced to screen readers. Rotate and delete pages in the same view
+- The pending changes are listed at the bottom ("page 5 moved to position 1, page 2 rotated"); *Undo* (Ctrl+Z, Ctrl+Y to redo) takes them back one at a time, *Discard* drops them all, *Apply changes* puts them in the document, which you then save
+- Annotations, form fields, links and bookmarks follow their pages; a password-protected document keeps its password when saved
+
 ### Merge
 - **File › Merge PDFs…**, *Merge* in the tool rail or *Merge PDFs…* on the start screen : add PDFs with the file picker or by dropping them, put them in order by dragging or with the arrows, then *Merge & Save As…*; the merged file opens in the viewer
 - Pages are copied as they are — text stays text, page sizes and orientation are unchanged
@@ -323,6 +328,12 @@ After changing the context bar (its controls, labels or styles), run the annotat
 
 ```bash
 npm run e2e:annot-toolbar
+```
+
+After changing Manage pages, run the reorder check. It opens a synthetic five-page PDF in the real app page in Chromium (the Rust side faked), drags a page and a selection of pages to new places, moves a page with Ctrl+←, undoes with Ctrl+Z and the *Undo* button, cancels a drag with Esc, then applies, and fails if the order shown, the pending changes, the screen-reader announcement, the order sent to the Rust side or the reopened document is wrong (`SHOTS=folder` saves a screenshot during the drag). The Rust tests check the saved file (`cargo test order`):
+
+```bash
+npm run e2e:reorder
 ```
 
 After changing the window frame (title bar, tool rail, context bar, side sheets, welcome screen, settings or Manage pages), run the small-window check. It mounts the app's real markup in Chromium, sized to the minimum window size set in `src-tauri/tauri.conf.json` (`minWidth` × `minHeight`, currently 560 × 360, in logical pixels, so the same CSS size at every display scale) and a few larger sizes, at 100, 125 and 150 % scale, in English, French and Russian. It then fails if, in any view, a window button is not whole in the window, a control is cut off by a part that does not scroll or lies outside the window, controls of the context bar cover one another, or a title-bar menu or the "More" (…) panel opens outside the window (`MIN_W`/`MIN_H` check another minimum, `SHOTS=folder` saves a screenshot of each view at the minimum size):

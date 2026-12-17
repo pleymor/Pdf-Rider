@@ -321,7 +321,11 @@ export interface PageOperation {
   delete: boolean;
 }
 
-/** Applies per-page rotation and deletion to a PDF, then saves. */
+/**
+ * Applies per-page rotation and deletion to a PDF, then saves. The pages are
+ * saved in the order of `operations` (each page listed once), or as they are
+ * when that order is ascending.
+ */
 export async function modifyPages(
   inputPath: string,
   outputPath: string,
