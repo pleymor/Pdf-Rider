@@ -1205,8 +1205,8 @@ kbd {
 .deleted .pm-origin { text-decoration: line-through; }
 canvas.pm-blank { background: #fff; }
 .pm-insert-where { display: flex; gap: 8px; }
-.pm-insert-where select:first-child { flex: 0 0 auto; }
-.pm-insert-where select:last-child { flex: 1 1 auto; min-width: 0; }
+.pm-insert-where select.field-input:first-child { flex: 0 0 auto; width: auto; }
+.pm-insert-where select.field-input:last-child { flex: 1 1 0; width: auto; min-width: 0; }
 .page-thumbnail-card:hover .pm-card-actions, .page-thumbnail-card:focus-within .pm-card-actions { opacity: 1; }
 .pm-card-actions .icon-btn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; }
 .pm-card-actions .icon-btn.disabled { opacity: 0.35; }

@@ -119,6 +119,7 @@ describe("Manage pages: insert", () => {
     $<HTMLButtonElement>("#pm-insert-ok").click();
     expect(sheet().classList.contains("hidden")).toBe(false);
     expect($("#pm-insert-error").textContent).toBe("Enter page numbers from 1 to 3, for example 1-3, 5.");
+    expect($("#pm-insert-error").classList.contains("hidden")).toBe(false);
     expect(range.getAttribute("aria-invalid")).toBe("true");
     expect(labels()).toHaveLength(4);
     $<HTMLButtonElement>("#pm-insert-cancel").click();

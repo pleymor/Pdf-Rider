@@ -1339,7 +1339,7 @@ export class PageManagerModal {
   private setInsertError(message: string): void {
     const error = this.insertSheet.el.querySelector<HTMLElement>("#pm-insert-error")!;
     error.textContent = message;
-    error.hidden = !message;
+    error.classList.toggle("hidden", !message);
     this.insertSheet.el.querySelector("#pm-insert-range")!.setAttribute("aria-invalid", message ? "true" : "false");
   }
 
@@ -1396,7 +1396,7 @@ export class PageManagerModal {
             <select id="pm-insert-target" class="field-input"></select>
           </div>
         </fieldset>
-        <p id="pm-insert-error" class="note error" role="alert" hidden></p>
+        <p id="pm-insert-error" class="note error hidden" role="alert"></p>
       </form>
       <footer class="sheet-foot">
         <button type="button" id="pm-insert-cancel" class="btn"></button>

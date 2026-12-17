@@ -176,6 +176,13 @@ try {
   await page.selectOption("#pm-insert-side", "before");
   await page.selectOption("#pm-insert-target", { label: "page 1" });
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "insert-sheet.png") });
+  const layout = await page.evaluate(() => {
+    const sheet = document.getElementById("pm-insert-sheet").getBoundingClientRect();
+    const inside = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.left >= sheet.left && r.right <= sheet.right; };
+    return { side: inside("pm-insert-side"), target: inside("pm-insert-target"), error: getComputedStyle(document.getElementById("pm-insert-error")).display };
+  });
+  check(layout.side && layout.target, "both position lists fit in the sheet");
+  check(layout.error === "none", "no error box shows while there is no error");
   await page.click("#pm-insert-ok");
   await settle();
   check(!(await sheetOpen()), "Insert closes the sheet");
