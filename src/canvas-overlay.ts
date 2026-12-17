@@ -290,7 +290,7 @@ export class CanvasOverlay {
     if (tool === "text")         this.canvas.style.cursor = "text";
     else if (tool === "eraser")  this.canvas.style.cursor = ERASER_CURSOR;
     else if (tool === "select")  this.canvas.style.cursor = "default";
-    else if (tool !== "signature") this.canvas.style.cursor = "crosshair";
+    else if (tool !== "signature" && tool !== "editText") this.canvas.style.cursor = "crosshair";
     else                         this.canvas.style.cursor = "";
   }
 
@@ -389,6 +389,8 @@ export class CanvasOverlay {
     const P = 5;
     for (let i = this.committed.length - 1; i >= 0; i--) {
       const ann = this.committed[i];
+      // A text edit belongs to the page's text (Edit text mode), not to the annotations.
+      if (ann.kind === "textEdit") continue;
       if (ann.kind === "markup") {
         if (quadsHit(ann.quads, (x, y) => this.toCanvas(x, y), cx, cy, P)) return ann;
         continue;
