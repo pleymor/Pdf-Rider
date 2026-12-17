@@ -115,6 +115,35 @@ pub fn rotation_cos_sin(deg: i64) -> (f64, f64) {
     }
 }
 
+/// The kind of mark a text markup annotation puts on the text.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum MarkupStyle {
+    Highlight,
+    Underline,
+    Strikeout,
+}
+
+/// Highlight, underline or strike-through of text on the page. Saved as a
+/// standard PDF text markup annotation (/Highlight, /Underline, /StrikeOut)
+/// with its /QuadPoints, so other readers show it (see `pdf::markup`).
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkupAnnotation {
+    pub page: u32,
+    /// x, y, width, height: the box around all its quads, in PDF user space.
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub color: RgbColor,
+    pub style: MarkupStyle,
+    /// One quadrilateral per marked piece of a line, in PDF user space, in
+    /// the order readers use for /QuadPoints: upper-left, upper-right,
+    /// lower-left, lower-right corner (as the text reads).
+    pub quads: Vec<[f64; 8]>,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Annotation {
@@ -122,6 +151,7 @@ pub enum Annotation {
     Circle(CircleAnnotation),
     Text(TextAnnotation),
     Signature(SignatureAnnotation),
+    Markup(MarkupAnnotation),
 }
 
 impl Annotation {
@@ -131,6 +161,7 @@ impl Annotation {
             Annotation::Circle(a) => a.page,
             Annotation::Text(a) => a.page,
             Annotation::Signature(a) => a.page,
+            Annotation::Markup(a) => a.page,
         }
     }
 
@@ -140,6 +171,7 @@ impl Annotation {
             Annotation::Circle(a) => a.page = p,
             Annotation::Text(a) => a.page = p,
             Annotation::Signature(a) => a.page = p,
+            Annotation::Markup(a) => a.page = p,
         }
     }
 }

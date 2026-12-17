@@ -214,6 +214,42 @@ describe("context bar", () => {
     expect(swatch.getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("offers a Highlight tool, explained in its tooltip, with underline and strike through as its styles", () => {
+    bar.setAnnotationMode(true);
+    expect(button("Underline")).toBeUndefined();
+    const tool = button("Highlight");
+    expect(tool.title).toMatch(/select/i);
+    tool.click();
+    expect(tool.getAttribute("aria-pressed")).toBe("true");
+    expect(events.at(-1)).toEqual({ type: "tool-change", tool: "highlight" });
+    // main.ts shows the tool's controls on tool-change.
+    bar.showMarkupStyles("highlight", { r: 0xf2, g: 0xc2, b: 0x00 });
+    const styles = $$<HTMLButtonElement>("[data-markup]");
+    expect(styles.map(b => b.getAttribute("aria-label"))).toEqual(["Highlight", "Underline", "Strike through"]);
+    expect(styles.map(b => b.getAttribute("aria-pressed"))).toEqual(["true", "false", "false"]);
+    button("Strike through").click();
+    expect(events.at(-1)).toEqual({ type: "tool-change", tool: "strikeout" });
+    expect(tool.getAttribute("aria-pressed")).toBe("true");
+    expect(styles.map(b => b.getAttribute("aria-pressed"))).toEqual(["false", "false", "true"]);
+    expect(button("Select").getAttribute("aria-pressed")).toBe("false");
+    // A selected mark: its colour only.
+    bar.showMarkupStyles("underline", { r: 0, g: 0, b: 0 }, false);
+    expect(button("Underline")).toBeUndefined();
+    expect($(".color-group").style.display).toBe("flex");
+  });
+
+  it("keeps a colour per markup tool, apart from the colour of shapes and text", () => {
+    bar.setAnnotationMode(true);
+    bar.showMarkupStyles("highlight", { r: 0xf2, g: 0xc2, b: 0x00 });
+    expect($<HTMLButtonElement>('.swatch[data-color="#f2c200"]').getAttribute("aria-pressed")).toBe("true");
+    $<HTMLButtonElement>('.swatch[data-color="#1e8a4c"]').click();
+    const last = events.at(-1)!;
+    expect(last.type === "style-change" && last.style.markupColors.highlight).toEqual({ r: 0x1e, g: 0x8a, b: 0x4c });
+    expect(last.type === "style-change" && last.style.color).toEqual({ r: 0, g: 0, b: 0 });
+    bar.hideMarkupStyles();
+    expect($(".color-group").style.display).toBe("none");
+  });
+
   it("names every icon-only control for screen readers", () => {
     bar.setAnnotationMode(true);
     bar.showTextStyles({ color: { r: 0, g: 0, b: 0 }, fontSize: 18, bold: false, italic: false, underline: false, alignment: "left" });

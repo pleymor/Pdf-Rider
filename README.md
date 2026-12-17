@@ -71,6 +71,7 @@ Acrobat's features as listed by Adobe on its [Reader page](https://www.adobe.com
 ### Annotate
 - **Text annotations** with full typography controls: bold, italic, underline, size, color (presets or any colour), alignment
 - **Shape annotations** — rectangles and circles with stroke color
+- **Highlight, underline, strike through** — pick the Highlight tool (Underline and Strike through are its styles) and select text on the page, across several lines and pages, or select the text first, then pick the tool. Each style keeps its own colour; a mark can be clicked to recolour it, deleted, undone and redone. Marks are saved as standard PDF text markup annotations (Highlight, Underline, StrikeOut), so other PDF readers show them too, stay editable in PDF Rider, and are burned in by *Flatten annotations*. Works on text recognised by OCR; highlights made by other readers are shown and kept
 - **Freehand signature** — draw with a calligraphy nib on a large, resizable pad (or insert a signature image), keep it for next time (or not); drawn signatures are placed as vectors, sharp at any size
 - **Flatten annotations** — save a copy where annotations and filled form fields are burned into the pages and can no longer be edited
 - **Layer management** — bring to front / send to back
@@ -277,7 +278,7 @@ pdf-rider/
 ├── .github/actions/sign-windows/ # Code signing through SignPath, a no-op without its secret
 ├── packaging/winget/           # The winget manifest first submitted (Pleymor.PDFRider)
 ├── docs/press/                 # Press kit, English and French (links checked by scripts/press/__tests__/)
-├── e2e/                        # Browser end-to-end checks (signature pad, rotated pages, viewer scrollbars, text selection, printed annotations, certificate signatures, performance)
+├── e2e/                        # Browser end-to-end checks (signature pad, rotated pages, viewer scrollbars, text selection, text markup, printed annotations, certificate signatures, performance)
 ├── specs/                      # Feature specifications (one folder per feature)
 └── index.html                  # Single-page app shell
 ```
@@ -333,7 +334,14 @@ After changing printing, annotation drawing or form fields, run the print check.
 npm run e2e:print-annotations
 ```
 
-After changing the context bar (its controls, labels or styles), run the annotation toolbar check. It shows the real context bar in annotate mode above a synthetic PDF, with no style, shape and text styles, in several languages, at window widths from 1600 down to 640 px and display scales of 100, 125 and 150 %, then fails if a control is cut off, outside the window or covered by another, if a control is neither in the bar nor in its "More" (…) panel, if that panel opens outside the window, or if the wide layout changes where it fits (`SHOTS=folder` saves a screenshot of the bar for each width and scale):
+After changing text markup (selection to quads, the overlay, the Rust writer, flattening), run the markup check. It marks text in the real viewer in Chromium with the Highlight tool (two lines dragged over, then Underline and Strike through, then a selection across two pages made before picking the tool, then the invisible words text recognition puts under a scanned page) and fails if a mark is not one quad per line on its text, if the page does not show it (with the text still dark under a highlight), or if it cannot be selected, recoloured and deleted. `e2e/markup.sh` then saves and flattens the marked document with the Rust writer and checks that pdf.js alone, without PDF Rider's overlay, shows every mark in its colour (from WSL, set `CARGO` as for the signature check):
+
+```bash
+npm run e2e:markup
+e2e/markup.sh
+```
+
+After changing the context bar (its controls, labels or styles), run the annotation toolbar check. It shows the real context bar in annotate mode above a synthetic PDF, with no style, shape, text and markup styles, in several languages, at window widths from 1600 down to 640 px and display scales of 100, 125 and 150 %, then fails if a control is cut off, outside the window or covered by another, if a control is neither in the bar nor in its "More" (…) panel, if that panel opens outside the window, or if the wide layout changes where it fits (`SHOTS=folder` saves a screenshot of the bar for each width and scale):
 
 ```bash
 npm run e2e:annot-toolbar
