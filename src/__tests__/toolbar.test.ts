@@ -183,11 +183,25 @@ describe("context bar", () => {
     expect(events).toEqual([{ type: "tool-change", tool: "rect" }]);
   });
 
-  it("offers Edit text among the annotation tools (#66), with no colour or style to pick", () => {
+  it("has Edit text as the only tool of the Edit section (#66), not among the annotation tools", () => {
+    // `button` finds visible buttons only.
     bar.setAnnotationMode(true);
-    button("Edit text").click();
+    expect(button("Edit text")).toBeUndefined();
+    expect(button("Rectangle")).toBeDefined();
+
+    bar.setAnnotationMode(true, true);
+    expect(ctx().dataset["mode"]).toBe("edit");
+    expect(bar.editMode).toBe(true);
     expect(button("Edit text").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Rectangle")).toBeUndefined();
+    expect(button("Done") && button("Save")).toBeDefined();
     expect(events).toEqual([{ type: "tool-change", tool: "editText" }]);
+
+    // Back to Annotate: the annotation tools, Select in hand.
+    bar.setAnnotationMode(true);
+    expect(bar.editMode).toBe(false);
+    expect(button("Rectangle")).toBeDefined();
+    expect(events.at(-1)).toEqual({ type: "tool-change", tool: "select" });
   });
 
   it("Done asks to leave annotate mode; leaving resets the tool", () => {

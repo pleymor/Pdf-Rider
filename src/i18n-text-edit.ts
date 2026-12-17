@@ -4,6 +4,7 @@
 
 export interface TextEditStrings {
   ttEditText: string;
+  railEdit: string;
   editTextHint: string;
   editTextLayer: string;
   editTextRun: string;
@@ -20,6 +21,7 @@ export interface TextEditStrings {
 
 export const TEXT_EDIT_EN: TextEditStrings = {
   ttEditText: "Edit text",
+  railEdit: "Edit",
   editTextHint: "Click a line, or move to it with Tab and press Enter, to change its text. One line at a time: the rest of the paragraph does not move.",
   editTextLayer: "Text you can edit, page {page}",
   editTextRun: "Edit: {text}",
@@ -37,6 +39,7 @@ export const TEXT_EDIT_EN: TextEditStrings = {
 export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = {
   fr: {
     ttEditText: "Modifier le texte",
+    railEdit: "Modifier",
     editTextHint: "Cliquez sur une ligne, ou atteignez-la avec Tab et appuyez sur Entrée, pour changer son texte. Une ligne à la fois : le reste du paragraphe ne bouge pas.",
     editTextLayer: "Texte modifiable, page {page}",
     editTextRun: "Modifier : {text}",
@@ -52,6 +55,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   es: {
     ttEditText: "Editar texto",
+    railEdit: "Editar",
     editTextHint: "Haz clic en una línea, o llega a ella con Tab y pulsa Intro, para cambiar su texto. Una línea cada vez: el resto del párrafo no se mueve.",
     editTextLayer: "Texto editable, página {page}",
     editTextRun: "Editar: {text}",
@@ -67,6 +71,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   pt: {
     ttEditText: "Editar texto",
+    railEdit: "Editar",
     editTextHint: "Clique numa linha, ou chegue a ela com Tab e prima Enter, para mudar o seu texto. Uma linha de cada vez: o resto do parágrafo não se move.",
     editTextLayer: "Texto editável, página {page}",
     editTextRun: "Editar: {text}",
@@ -82,6 +87,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   de: {
     ttEditText: "Text bearbeiten",
+    railEdit: "Bearbeiten",
     editTextHint: "Klicken Sie auf eine Zeile oder gehen Sie mit Tab dorthin und drücken Sie Eingabe, um ihren Text zu ändern. Eine Zeile nach der anderen: Der Rest des Absatzes bleibt, wo er ist.",
     editTextLayer: "Bearbeitbarer Text, Seite {page}",
     editTextRun: "Bearbeiten: {text}",
@@ -97,6 +103,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   ru: {
     ttEditText: "Изменить текст",
+    railEdit: "Правка",
     editTextHint: "Щёлкните строку или перейдите к ней клавишей Tab и нажмите Enter, чтобы изменить её текст. По одной строке: остальная часть абзаца не сдвигается.",
     editTextLayer: "Изменяемый текст, страница {page}",
     editTextRun: "Изменить: {text}",
@@ -112,6 +119,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   tr: {
     ttEditText: "Metni düzenle",
+    railEdit: "Düzenle",
     editTextHint: "Metnini değiştirmek için bir satıra tıklayın ya da Tab ile ona gidip Enter'a basın. Her seferinde bir satır: paragrafın geri kalanı yerinden oynamaz.",
     editTextLayer: "Düzenlenebilir metin, sayfa {page}",
     editTextRun: "Düzenle: {text}",
@@ -127,6 +135,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   id: {
     ttEditText: "Edit teks",
+    railEdit: "Edit",
     editTextHint: "Klik sebuah baris, atau pindah ke sana dengan Tab lalu tekan Enter, untuk mengubah teksnya. Satu baris setiap kali: sisa paragraf tidak bergeser.",
     editTextLayer: "Teks yang bisa diedit, halaman {page}",
     editTextRun: "Edit: {text}",
@@ -142,6 +151,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   sw: {
     ttEditText: "Hariri maandishi",
+    railEdit: "Hariri",
     editTextHint: "Bofya mstari, au uufikie kwa Tab kisha ubonyeze Enter, ili kubadilisha maandishi yake. Mstari mmoja kwa wakati: sehemu nyingine ya aya haisogei.",
     editTextLayer: "Maandishi yanayoweza kuhaririwa, ukurasa {page}",
     editTextRun: "Hariri: {text}",
@@ -157,6 +167,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   vi: {
     ttEditText: "Sửa văn bản",
+    railEdit: "Sửa",
     editTextHint: "Nhấp vào một dòng, hoặc dùng Tab để đến dòng đó rồi nhấn Enter, để đổi văn bản của nó. Mỗi lần một dòng: phần còn lại của đoạn không dịch chuyển.",
     editTextLayer: "Văn bản có thể sửa, trang {page}",
     editTextRun: "Sửa: {text}",
@@ -172,6 +183,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   ko: {
     ttEditText: "텍스트 편집",
+    railEdit: "편집",
     editTextHint: "줄을 클릭하거나 Tab으로 이동한 뒤 Enter를 눌러 텍스트를 바꾸세요. 한 번에 한 줄씩: 문단의 나머지는 움직이지 않습니다.",
     editTextLayer: "편집할 수 있는 텍스트, {page}페이지",
     editTextRun: "편집: {text}",
@@ -187,6 +199,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   zh: {
     ttEditText: "编辑文字",
+    railEdit: "编辑",
     editTextHint: "点击一行，或用 Tab 移到该行后按 Enter，即可修改其文字。一次一行：段落的其余部分不会移动。",
     editTextLayer: "可编辑的文字，第 {page} 页",
     editTextRun: "编辑：{text}",
@@ -202,6 +215,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   ja: {
     ttEditText: "テキストを編集",
+    railEdit: "編集",
     editTextHint: "行をクリックするか、Tab で移動して Enter を押すと、その行のテキストを変更できます。一度に 1 行ずつ：段落の残りは動きません。",
     editTextLayer: "編集できるテキスト、{page} ページ",
     editTextRun: "編集: {text}",
@@ -217,6 +231,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   hi: {
     ttEditText: "टेक्स्ट बदलें",
+    railEdit: "संपादित करें",
     editTextHint: "किसी पंक्ति का टेक्स्ट बदलने के लिए उस पर क्लिक करें, या Tab से उस तक जाकर Enter दबाएँ। एक बार में एक पंक्ति: अनुच्छेद का बाकी हिस्सा नहीं खिसकता।",
     editTextLayer: "बदला जा सकने वाला टेक्स्ट, पृष्ठ {page}",
     editTextRun: "बदलें: {text}",
@@ -232,6 +247,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   ar: {
     ttEditText: "تعديل النص",
+    railEdit: "تحرير",
     editTextHint: "انقر على سطر، أو انتقل إليه بمفتاح Tab واضغط Enter، لتغيير نصه. سطر واحد في كل مرة: لا يتحرك باقي الفقرة.",
     editTextLayer: "نص قابل للتعديل، الصفحة {page}",
     editTextRun: "تعديل: {text}",
@@ -247,6 +263,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   bn: {
     ttEditText: "লেখা সম্পাদনা",
+    railEdit: "সম্পাদনা",
     editTextHint: "কোনো লাইনের লেখা বদলাতে তাতে ক্লিক করুন, অথবা Tab দিয়ে সেখানে গিয়ে Enter চাপুন। একবারে একটি লাইন: অনুচ্ছেদের বাকি অংশ সরে না।",
     editTextLayer: "সম্পাদনাযোগ্য লেখা, পৃষ্ঠা {page}",
     editTextRun: "সম্পাদনা: {text}",
@@ -262,6 +279,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   ur: {
     ttEditText: "متن میں ترمیم",
+    railEdit: "ترمیم",
     editTextHint: "کسی سطر کا متن بدلنے کے لیے اس پر کلک کریں، یا Tab سے اس تک جا کر Enter دبائیں۔ ایک وقت میں ایک سطر: پیراگراف کا باقی حصہ نہیں ہلتا۔",
     editTextLayer: "قابلِ ترمیم متن، صفحہ {page}",
     editTextRun: "ترمیم: {text}",
@@ -277,6 +295,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   mr: {
     ttEditText: "मजकूर संपादित करा",
+    railEdit: "संपादन",
     editTextHint: "एखाद्या ओळीचा मजकूर बदलण्यासाठी तिच्यावर क्लिक करा, किंवा Tab ने तिथे जाऊन Enter दाबा. एका वेळी एक ओळ: परिच्छेदाचा उरलेला भाग हलत नाही.",
     editTextLayer: "संपादित करता येणारा मजकूर, पृष्ठ {page}",
     editTextRun: "संपादित करा: {text}",
@@ -292,6 +311,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   te: {
     ttEditText: "వచనాన్ని సవరించు",
+    railEdit: "సవరించు",
     editTextHint: "ఒక పంక్తి వచనాన్ని మార్చడానికి దానిపై క్లిక్ చేయండి, లేదా Tab తో దానికి వెళ్లి Enter నొక్కండి. ఒకసారి ఒక పంక్తి: పేరాలోని మిగతా భాగం కదలదు.",
     editTextLayer: "సవరించగల వచనం, పేజీ {page}",
     editTextRun: "సవరించు: {text}",
@@ -307,6 +327,7 @@ export const TEXT_EDIT_TRANSLATIONS: Record<string, Partial<TextEditStrings>> = 
   },
   ta: {
     ttEditText: "உரையைத் திருத்து",
+    railEdit: "திருத்து",
     editTextHint: "ஒரு வரியின் உரையை மாற்ற அதைக் கிளிக் செய்யவும், அல்லது Tab மூலம் அதற்குச் சென்று Enter அழுத்தவும். ஒரு நேரத்தில் ஒரு வரி: பத்தியின் மீதி நகராது.",
     editTextLayer: "திருத்தக்கூடிய உரை, பக்கம் {page}",
     editTextRun: "திருத்து: {text}",

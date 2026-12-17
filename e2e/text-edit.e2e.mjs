@@ -183,14 +183,20 @@ try {
   const e2e = () => page.evaluate(() => ({ ...window.__e2e, emit: undefined }));
   const dirty = () => page.$eval(".tab.active", (e) => e.classList.contains("dirty"));
 
-  // 1. The tool: in annotate mode, next to Text
+  // 1. The tool: its own Edit section in the rail, not among the annotation tools
   await open(`${DIR}invoice.pdf`);
   await page.click('.rail [data-tool="annotate"]');
-  const tool = page.locator('[data-tool="editText"]').first();
+  await page.locator('[data-tool="rect"]').first().waitFor({ timeout: 5000 });
+  check(!(await page.locator('#context-toolbar [data-tool="editText"]').first().isVisible()), "Annotate does not offer Edit text");
+  const section = page.locator('.rail [data-tool="edit"]');
+  check(/^(Edit|Modifier)$/.test((await section.textContent()).trim()), `the rail has an Edit section ("${(await section.textContent()).trim()}")`);
+  await section.click();
+  const tool = page.locator('#context-toolbar [data-tool="editText"]').first();
   await tool.waitFor({ timeout: 5000 });
-  check(/Edit text|Modifier le texte/.test(await tool.getAttribute("aria-label")), `Edit text is beside the annotation tools, named "${await tool.getAttribute("aria-label")}"`);
-  await tool.click();
+  check(/Edit text|Modifier le texte/.test(await tool.textContent()), `Edit opens with Edit text ("${(await tool.textContent()).trim()}")`);
   check(await tool.getAttribute("aria-pressed") === "true", "it shows as the tool in use");
+  check(await section.getAttribute("aria-current") !== null && !(await page.locator('#context-toolbar [data-tool="rect"]').first().isVisible()),
+    "the rail marks Edit, and the annotation tools are hidden");
   await page.waitForSelector(`${shown} .text-edit-layer button.text-run`, { timeout: 5000 }).catch(() => {});
   let labels = await runs();
   check(labels.length === 2 && labels[0] === "Edit: Invoice 2025-03-14" && labels[1] === "Edit: Total: 120.00 EUR",

@@ -2292,9 +2292,10 @@ async function leavePages(): Promise<boolean> {
   return true;
 }
 
-function setAnnotationMode(on: boolean): void {
-  toolbar.setAnnotationMode(on);
-  rail.setActive(on ? "annotate" : "read");
+/** Read, Annotate, or with `edit` the Edit section (annotate mode, Edit text as its only tool). */
+function setAnnotationMode(on: boolean, edit = false): void {
+  toolbar.setAnnotationMode(on, edit);
+  rail.setActive(!on ? "read" : edit ? "edit" : "annotate");
 }
 
 function openPrint(): void {
@@ -2319,7 +2320,7 @@ const SHEET_TOOLS: Record<string, RailTool> = {
   "slideshow-modal": "present",
 };
 function restoreRail(): void {
-  rail.setActive(pageManagerModal.isOpen() ? "pages" : toolbar.annotationMode ? "annotate" : "read");
+  rail.setActive(pageManagerModal.isOpen() ? "pages" : toolbar.editMode ? "edit" : toolbar.annotationMode ? "annotate" : "read");
 }
 
 /** Manage pages has rotations or deletions not applied yet: ask before dropping them. */
@@ -2374,7 +2375,11 @@ rail.onSelect((tool: RailTool) => {
       void leavePages().then(ok => { if (ok) setAnnotationMode(false); else rail.setActive("pages"); });
       break;
     case "annotate":
-      void leavePages().then(ok => { if (ok) setAnnotationMode(!toolbar.annotationMode); else rail.setActive("pages"); });
+      // A second click leaves; from Edit, it switches to the annotation tools.
+      void leavePages().then(ok => { if (ok) setAnnotationMode(!toolbar.annotationMode || toolbar.editMode); else rail.setActive("pages"); });
+      break;
+    case "edit":
+      void leavePages().then(ok => { if (ok) setAnnotationMode(!toolbar.editMode, true); else rail.setActive("pages"); });
       break;
     case "sign": sigModal.open(); break;
     case "pages": openPages(); break;

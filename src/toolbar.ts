@@ -64,6 +64,10 @@ export class Toolbar {
   private readSection!: HTMLElement;
   private annotateSection!: HTMLElement;
   private isAnnotationMode = false;
+  /** In the Edit section (#66): annotate mode with Edit text as its only tool. */
+  private isEditMode = false;
+  private toolsGroup!: HTMLElement;
+  private editGroup!: HTMLElement;
   private pageInput!: HTMLInputElement;
   private pageTotal!: HTMLSpanElement;
   private pageNavSection!: HTMLElement;
@@ -213,6 +217,7 @@ export class Toolbar {
   }
 
   get annotationMode(): boolean { return this.isAnnotationMode; }
+  get editMode(): boolean { return this.isAnnotationMode && this.isEditMode; }
 
   getStyle(): ActiveToolState {
     return { ...this.state };
@@ -298,18 +303,33 @@ export class Toolbar {
     if (changed) this.fitBar();
   }
 
-  /** Enters or leaves annotate mode (the rail's Read and Annotate tools, Done). */
-  setAnnotationMode(on: boolean): void {
-    if (on === this.isAnnotationMode) return;
+  /**
+   * Enters or leaves annotate mode (the rail's Read and Annotate tools, Done),
+   * or, with `edit`, the Edit section: the same mode (undo, Done, Save) with
+   * Edit text as its only tool, the annotation tools hidden.
+   */
+  setAnnotationMode(on: boolean, edit = false): void {
+    edit = on && edit;
+    if (on === this.isAnnotationMode && edit === this.isEditMode) return;
     this.isAnnotationMode = on;
-    this.contextEl.dataset["mode"] = on ? "annotate" : "read";
+    this.isEditMode = edit;
+    this.contextEl.dataset["mode"] = !on ? "read" : edit ? "edit" : "annotate";
     this.readSection.style.display = on ? "none" : "flex";
     this.annotateSection.style.display = on ? "flex" : "none";
+    this.toolsGroup.style.display = edit ? "none" : "";
+    this.editGroup.style.display = edit ? "" : "none";
     if (!on) {
       this.clearActiveTool();
       this.hideTextStyles();
       this.hideShapeStyles();
       this.hideMarkupStyles();
+    } else if (edit) {
+      this.hideTextStyles();
+      this.hideShapeStyles();
+      this.hideMarkupStyles();
+      this.setActiveTool("editText");
+    } else if (this.state.tool === "editText") {
+      this.setActiveTool("select");
     } else {
       this.markTool(this.state.tool);
     }
@@ -744,6 +764,7 @@ export class Toolbar {
   private buildAnnotateSection(s: HTMLElement): void {
     // Tools: Select, Rectangle, Ellipse, Text
     const tools = this.group("seg tools");
+    this.toolsGroup = tools;
     tools.setAttribute("role", "group");
     const defs: [ToolKind, string, string, keyof Translations, (keyof Translations)?][] = [
       ["select",    ICON_C_POINTER,        "Select",         "annSelect"],
@@ -766,15 +787,18 @@ export class Toolbar {
       this.toolBtns[kind] = b;
       tools.append(b);
     }
-    // Edit text (#66) changes the page's own text rather than adding to it: an
-    // icon beside the tools, named in its tooltip and for screen readers, so
-    // the bar keeps the width it had.
-    const editText = this.iconBtn(ICON_C_EDIT_TEXT, "Edit text", "ttEditText");
+    // Edit text (#66) changes the page's own text rather than adding to it:
+    // the only tool of the Edit section, where the annotation tools are hidden.
+    this.editGroup = this.group("seg edit-tools");
+    this.editGroup.setAttribute("role", "group");
+    this.editGroup.style.display = "none";
+    const editText = this.textBtn("seg-btn", ICON_C_EDIT_TEXT, "Edit text", "ttEditText");
     editText.dataset["tool"] = "editText";
     editText.setAttribute("aria-pressed", "false");
     editText.addEventListener("click", () => this.setActiveTool("editText"));
     this.toolBtns["editText"] = editText;
-    s.append(tools, editText, this.sep());
+    this.editGroup.append(editText);
+    s.append(tools, this.editGroup, this.sep());
 
     // Colour: presets and a custom colour (text and shapes share it)
     this.colorGroup = this.group("ctx-group color-group");
@@ -815,10 +839,8 @@ export class Toolbar {
     s.append(undo, done, this.saveButton());
     // Order in the bar; the step (fitBar) at which each goes into "More".
     this.collapse(s, this.colorGroup, 6);
-    // Undo also stays in the Edit menu and on Ctrl+Z. Edit text (#66) goes too:
-    // at the narrowest, five tools, Done and Save do not fit beside each other.
+    // Undo also stays in the Edit menu and on Ctrl+Z.
     this.collapse(s, undo, 8);
-    this.collapse(s, this.toolBtns["editText"]!, 8);
   }
 
   // ── "More" panel (narrow windows) ────────────────────────────────────────────
@@ -933,8 +955,8 @@ export class Toolbar {
    *   1 layer buttons into "More"     5 font size, line width into "More"
    *   2 text alignment into "More"    6 colours into "More"
    *   3 tools without labels          7 Done and Save without labels
-   *   4 bold, italic, underline,      8 Undo, Edit text into "More",
-   *     markup styles                   no separator, tighter tools
+   *   4 bold, italic, underline,      8 Undo into "More", no separator,
+   *     markup styles                   tighter tools
    * Read mode:
    *   1 rotate into "More"            5 zoom into "More"
    *   2 fit width, fit height         6 page navigation into "More"
