@@ -5,8 +5,9 @@ use std::collections::HashMap;
 
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
 
+use super::ink;
 use super::markup;
-use super::models::{Annotation, MarkupAnnotation};
+use super::models::{Annotation, InkAnnotation, MarkupAnnotation};
 use super::writer::{self, FormFieldValue};
 
 /// Font resource name for generated field text (unlikely to clash with the page's own).
@@ -14,7 +15,7 @@ const FIELD_FONT: &str = "PRFlatHelv";
 
 /// Flatten `doc` in memory:
 /// 1. PDF Rider annotations are drawn into the page content (as on save,
-///    text markup too, in place of its annotations) and their editable copy
+///    text markup and drawings too, in place of their annotations) and their editable copy
 ///    (`CCAnnot`) is dropped;
 /// 2. form fields get the values the user typed, are drawn with them (text,
 ///    choices) or with their appearance (check boxes, radios, buttons), and
@@ -62,8 +63,8 @@ pub fn flatten_document(
         // transform), what is drawn on top starts from the page's own space.
         isolate_page_content(doc, page_id)?;
 
-        // PDF Rider's text markup, as saved, gives way to the current list,
-        // drawn under the other annotations.
+        // PDF Rider's text markup and drawings, as saved, give way to the
+        // current list: markup under the other annotations, drawings over.
         if !markup_ids.is_empty() {
             inline_annots(doc, page_id)?;
             markup::remove_annotations(doc, page_id, &markup_ids)?;
@@ -74,6 +75,11 @@ pub fn flatten_document(
                 .collect();
             markup::burn_markup(doc, page_id, &marks)?;
             writer::write_annotations_for_page(doc, page_id, anns, None)?;
+            // Drawings, as other readers show them: over the page.
+            let drawings: Vec<&InkAnnotation> = anns.iter()
+                .filter_map(|a| if let Annotation::Ink(d) = a { Some(d) } else { None })
+                .collect();
+            ink::burn_ink(doc, page_id, &drawings)?;
         }
 
         let mut ops = String::new();

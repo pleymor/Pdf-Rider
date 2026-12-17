@@ -7,6 +7,8 @@ import {
   type ActiveToolState,
   type Annotation,
   type CircleAnnotation,
+  type InkAnnotation,
+  type InkNib,
   type MarkupAnnotation,
   type MarkupStyle,
   type RectAnnotation,
@@ -20,6 +22,11 @@ import { lockedResize } from "./locked-resize";
 import { type SignatureVector } from "./signature-ink";
 import { drawAnnotation, loadSignatureImage, normRotation, relativeRotation, textFont, wrapLines, type AnnotationGeometry } from "./annotation-draw";
 import { boxesOnPage, lineBoxes, markupBounds, quadFromBox, quadsHit, type Box } from "./text-markup";
+import { addPoint, eraseStrokes, finishPressures, inkBounds, isInkTool, joinPressures, mapStrokes, smoothInk, strokesNear } from "./ink";
+import { MIN_POINT_GAP } from "./signature-ink";
+
+/** Points of a kept stroke, about this far apart (canvas px) along its curve: the same while it is drawn. */
+const INK_STEP = 1;
 
 /** Selection outline and handles: the C crimson (drawn on the white page in both themes). */
 const SELECTION_COLOR = "#b3133d";
@@ -38,6 +45,7 @@ type AnnotationReorderHandler      = (ann: Annotation, dir: "front" | "back") =>
 type TextAnnotationSelectedHandler  = (ann: TextAnnotation | null) => void;
 type ShapeAnnotationSelectedHandler = (ann: RectAnnotation | CircleAnnotation | null) => void;
 type MarkupAnnotationSelectedHandler = (ann: MarkupAnnotation | null) => void;
+type InkAnnotationSelectedHandler = (ann: InkAnnotation | null) => void;
 type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
 const HANDLE_R = 4; // half-size of handle squares in px
@@ -48,6 +56,13 @@ const HANDLE_CURSORS: Record<ResizeHandle, string> = {
   sw: "sw-resize", w:  "w-resize",
 };
 const MIN_SIZE_PT = 10; // minimum annotation dimension in PDF pts
+/** The eraser's reach, in px (plus half the line it crosses). */
+const ERASER_R = 8;
+/** The eraser's cursor: a ring the size of its reach. */
+const ERASER_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><circle cx="9" cy="9" r="${ERASER_R}" fill="white" fill-opacity=".5" stroke="black"/></svg>`,
+)}") 9 9, crosshair`;
+/** A pen keeps a point only this far (px) from the last one. */
 
 export class CanvasOverlay {
   private canvas: HTMLCanvasElement;
@@ -87,6 +102,22 @@ export class CanvasOverlay {
   /** PDF coords of the mouse at drag-start — used for delta-based dragging. */
   private dragStartPdfX = 0;
   private dragStartPdfY = 0;
+  /** A drawing's strokes when its move or resize began. */
+  private dragOrigStrokes: number[][] | null = null;
+
+  // ── Draw tool (pen, eraser) ─────────────────────────────────────────────────
+  /** The stroke being drawn: its pointer, points (PDF space) and pressures. */
+  /** The stroke being drawn: its points in canvas pixels (smoothed as the signature pad does), its pressures. */
+  private inkStroke: { pointerId: number; points: number[]; pressures: number[]; pen: boolean } | null = null;
+  /**
+   * The drawing the next stroke joins: strokes made on one page with the pen
+   * in hand, in one colour and width, make one drawing (selected, moved and
+   * deleted together; the eraser takes them one by one).
+   */
+  /** The drawing the next stroke joins: shared by every page's overlay, so a stroke on another page ends it. */
+  private static inkGroup: InkAnnotation | null = null;
+  /** An eraser drag: its pointer, and whether it erased anything yet (one undo step). */
+  private erasing: { pointerId: number; erased: boolean } | null = null;
 
   // ── Page state ──────────────────────────────────────────────────────────────
   private currentPage = 1;
@@ -103,6 +134,7 @@ export class CanvasOverlay {
   private textSelectedHandlers:  TextAnnotationSelectedHandler[]  = [];
   private shapeSelectedHandlers: ShapeAnnotationSelectedHandler[] = [];
   private markupSelectedHandlers: MarkupAnnotationSelectedHandler[] = [];
+  private inkSelectedHandlers: InkAnnotationSelectedHandler[] = [];
 
   /** Called on hover when no annotation is hit; return the desired cursor string (e.g. "pointer") or "" for default. */
   onHoverCursor: ((offsetX: number, offsetY: number) => string) | null = null;
@@ -125,6 +157,11 @@ export class CanvasOverlay {
     this.canvas.addEventListener("mouseleave",   this.onMouseLeave);
     this.canvas.addEventListener("dblclick",     this.onDblClick);
     this.canvas.addEventListener("contextmenu",  this.onContextMenu);
+    // The Draw tool: pointer events, for a pen's pressure and a finger.
+    this.canvas.addEventListener("pointerdown",   this.onPointerDown);
+    this.canvas.addEventListener("pointermove",   this.onPointerMove);
+    this.canvas.addEventListener("pointerup",     this.onPointerUp);
+    this.canvas.addEventListener("pointercancel", this.onPointerCancel);
     window.addEventListener("keydown", this.onKeyDown);
 
     // In select mode the canvas has pointer-events:none by default so text
@@ -144,6 +181,7 @@ export class CanvasOverlay {
   onTextAnnotationSelected (h: TextAnnotationSelectedHandler):  void { this.textSelectedHandlers.push(h); }
   onShapeAnnotationSelected(h: ShapeAnnotationSelectedHandler): void { this.shapeSelectedHandlers.push(h); }
   onMarkupAnnotationSelected(h: MarkupAnnotationSelectedHandler): void { this.markupSelectedHandlers.push(h); }
+  onInkAnnotationSelected(h: InkAnnotationSelectedHandler): void { this.inkSelectedHandlers.push(h); }
 
   /** Register a callback invoked just before any annotation is mutated (move,
    *  resize, delete, style change, text edit). Use to snapshot history. */
@@ -159,11 +197,13 @@ export class CanvasOverlay {
   private emitTextSelected  (a: TextAnnotation | null):                void { this.textSelectedHandlers.forEach(h => h(a)); }
   private emitShapeSelected (a: RectAnnotation | CircleAnnotation | null): void { this.shapeSelectedHandlers.forEach(h => h(a)); }
   private emitMarkupSelected(a: MarkupAnnotation | null): void { this.markupSelectedHandlers.forEach(h => h(a)); }
+  private emitInkSelected(a: InkAnnotation | null): void { this.inkSelectedHandlers.forEach(h => h(a)); }
   /** Tells the selection listeners what is selected now. */
   private emitSelection(a: Annotation | null): void {
     this.emitTextSelected(a?.kind === "text" ? a : null);
     this.emitShapeSelected(a?.kind === "rect" || a?.kind === "circle" ? a : null);
     this.emitMarkupSelected(a?.kind === "markup" ? a : null);
+    this.emitInkSelected(a?.kind === "ink" ? a : null);
   }
 
   get currentTool(): ToolKind { return this.activeTool; }
@@ -181,6 +221,16 @@ export class CanvasOverlay {
   applyMarkupAnnotationColor(ann: MarkupAnnotation, color: RgbColor): void {
     this.emitBeforeModify();
     ann.color = { ...color };
+    this.redrawCommitted();
+    this.emitMoved(ann);
+  }
+
+  /** Recolour a drawing, or change its line width, and redraw. */
+  applyInkAnnotationStyle(ann: InkAnnotation, color: RgbColor, strokeWidth: number, nib: InkNib = ann.nib ?? "round"): void {
+    this.emitBeforeModify();
+    ann.color = { ...color };
+    ann.strokeWidth = strokeWidth;
+    if (nib === "calligraphy") ann.nib = nib; else delete ann.nib;
     this.redrawCommitted();
     this.emitMoved(ann);
   }
@@ -224,6 +274,9 @@ export class CanvasOverlay {
   }
 
   setStyle(style: ActiveToolState): void {
+    // Another colour, width or nib: the next stroke starts a new drawing.
+    const c = this.style.color, n = style.color;
+    if (c.r !== n.r || c.g !== n.g || c.b !== n.b || this.style.inkWidth !== style.inkWidth || this.style.inkNib !== style.inkNib) CanvasOverlay.inkGroup = null;
     this.style = { ...style };
     this.activeTool = style.tool;
     this.applyPointerEvents(style.tool);
@@ -238,8 +291,10 @@ export class CanvasOverlay {
       this.redrawCommitted();
     }
     this.activeTool = tool;
+    CanvasOverlay.inkGroup = null;
     this.applyPointerEvents(tool);
     if (tool === "text")         this.canvas.style.cursor = "text";
+    else if (tool === "eraser")  this.canvas.style.cursor = ERASER_CURSOR;
     else if (tool === "select")  this.canvas.style.cursor = "default";
     else if (tool !== "signature" && tool !== "editText") this.canvas.style.cursor = "crosshair";
     else                         this.canvas.style.cursor = "";
@@ -249,8 +304,10 @@ export class CanvasOverlay {
     // Annotation canvas only captures events when a draw tool is active.
     // "select" and "signature" keep pointer-events:none so the text layer
     // (below in z-index) receives events and text can be selected.
-    const isDrawTool = tool === "rect" || tool === "circle" || tool === "text";
+    const isDrawTool = tool === "rect" || tool === "circle" || tool === "text" || isInkTool(tool);
     this.canvas.style.pointerEvents = isDrawTool ? "auto" : "none";
+    // A finger draws with the Draw tool, instead of scrolling.
+    this.canvas.style.touchAction = isInkTool(tool) ? "none" : "";
   }
 
   /** Convert PDF user-space point → canvas pixel coords (handles rotation via viewport). */
@@ -344,6 +401,13 @@ export class CanvasOverlay {
         if (quadsHit(ann.quads, (x, y) => this.toCanvas(x, y), cx, cy, P)) return ann;
         continue;
       }
+      // A drawing: on its lines, not anywhere in its box (a circle drawn
+      // around a figure leaves the figure clickable).
+      if (ann.kind === "ink") {
+        const r = Math.max(P, (ann.strokeWidth * this.scale) / 2 + 3);
+        if (strokesNear(ann.strokes, (x, y) => this.toCanvas(x, y), cx, cy, r).length) return ann;
+        continue;
+      }
       const b = this.getAnnBounds(ann);
       if (cx >= b.left - P && cx <= b.right  + P &&
           cy >= b.top  - P && cy <= b.bottom + P) return this.committed[i];
@@ -412,6 +476,7 @@ export class CanvasOverlay {
     this.dragOrigY     = ann.y;
     this.dragOrigW     = ann.width;
     this.dragOrigH     = ann.kind !== "text" ? ann.height : 0;
+    this.dragOrigStrokes = ann.kind === "ink" ? ann.strokes.map(s => [...s]) : null;
 
     // For rect/circle, remap the canvas-space handle to PDF-space so the
     // correct edge is anchored when the viewport is rotated.
@@ -481,6 +546,20 @@ export class CanvasOverlay {
       ann.y      = newBottom;
       ann.height = this.resizeAnchorY - newBottom;
     }
+    // A drawing's box hugs its lines: a side thinner than the minimum (a
+    // straight line, a dot) keeps its size, or the line would bend or jump.
+    if (ann.kind === "ink") {
+      if (this.dragOrigW < M) { ann.x = this.dragOrigX; ann.width = this.dragOrigW; }
+      if (this.dragOrigH < M) { ann.y = this.dragOrigY; ann.height = this.dragOrigH; }
+    }
+  }
+
+  /** A drawing being moved or resized: its strokes, from where they were, into its box now. */
+  private refitInk(): void {
+    const ann = this.dragTarget;
+    if (ann?.kind !== "ink" || !this.dragOrigStrokes) return;
+    const from = { x: this.dragOrigX, y: this.dragOrigY, width: this.dragOrigW, height: this.dragOrigH };
+    ann.strokes = mapStrokes(this.dragOrigStrokes, from, ann);
   }
 
   // ── Redraw ───────────────────────────────────────────────────────────────────
@@ -641,7 +720,8 @@ export class CanvasOverlay {
   };
 
   private onMouseDown = (e: MouseEvent): void => {
-    if (this.activeTool === "signature") return;
+    // The Draw tool goes by pointer events (see onPointerDown).
+    if (this.activeTool === "signature" || isInkTool(this.activeTool)) return;
 
     if (this.activeTool === "select") {
       // 1. Check resize handle on selected annotation first
@@ -666,6 +746,7 @@ export class CanvasOverlay {
         this.dragOrigY   = hit.y;
         this.dragOrigW   = hit.width;
         this.dragOrigH   = hit.kind !== "text" ? hit.height : 0;
+        this.dragOrigStrokes = hit.kind === "ink" ? hit.strokes.map(s => [...s]) : null;
         this.dragOffsetX = e.offsetX - bounds.left;
         this.dragOffsetY = e.offsetY - bounds.top;
         [this.dragStartPdfX, this.dragStartPdfY] = this.toPdf(e.offsetX, e.offsetY);
@@ -693,6 +774,7 @@ export class CanvasOverlay {
     if (this.activeTool === "select") {
       if (this.resizing && this.dragTarget) {
         this.applyResize(e.offsetX, e.offsetY);
+        this.refitInk();
         this.redrawCommitted();
         return;
       }
@@ -700,6 +782,7 @@ export class CanvasOverlay {
         const [curPdfX, curPdfY] = this.toPdf(e.offsetX, e.offsetY);
         this.dragTarget.x = this.dragOrigX + (curPdfX - this.dragStartPdfX);
         this.dragTarget.y = this.dragOrigY + (curPdfY - this.dragStartPdfY);
+        this.refitInk();
         this.redrawCommitted();
         return;
       }
@@ -725,6 +808,8 @@ export class CanvasOverlay {
   private onMouseUp = (e: MouseEvent): void => {
     if (this.activeTool === "select") {
       if (this.resizing && this.dragTarget) {
+        // A flat line keeps its flat box (see mapStrokes).
+        if (this.dragTarget.kind === "ink") Object.assign(this.dragTarget, inkBounds(this.dragTarget.strokes));
         this.emitMoved(this.dragTarget);
         this.resizing     = false;
         this.resizeHandle = null;
@@ -799,6 +884,7 @@ export class CanvasOverlay {
       this.dragTarget.y     = this.dragOrigY;
       this.dragTarget.width = this.dragOrigW;
       if (this.dragTarget.kind !== "text") this.dragTarget.height = this.dragOrigH;
+      if (this.dragTarget.kind === "ink" && this.dragOrigStrokes) this.dragTarget.strokes = this.dragOrigStrokes;
       this.resizing     = false;
       this.resizeHandle = null;
       this.dragging     = false;
@@ -811,6 +897,139 @@ export class CanvasOverlay {
       this.redrawCommitted();
     }
   };
+
+  // ── Draw tool: pen and eraser ────────────────────────────────────────────────
+
+  /** Canvas point of a pointer event (coalesced ones included). */
+  private canvasPoint(e: PointerEvent, rect: DOMRect): [number, number] {
+    return [e.clientX - rect.left, e.clientY - rect.top];
+  }
+
+  private onPointerDown = (e: PointerEvent): void => {
+    if (!isInkTool(this.activeTool) || this.inkStroke || this.erasing) return;
+    // Main button, pen tip or finger (a pen's eraser end: button 5).
+    if (e.button !== 0 && e.button !== 5) return;
+    e.preventDefault();
+    this.canvas.setPointerCapture?.(e.pointerId);
+    const rect = this.canvas.getBoundingClientRect();
+    if (this.activeTool === "eraser" || e.button === 5 || (e.buttons & 32)) {
+      this.erasing = { pointerId: e.pointerId, erased: false };
+      this.eraseAt(...this.canvasPoint(e, rect));
+      return;
+    }
+    this.inkStroke = { pointerId: e.pointerId, points: [], pressures: [], pen: e.pointerType === "pen" };
+    if (this.addInkPoint(e, rect)) this.drawInkStroke();
+  };
+
+  private onPointerMove = (e: PointerEvent): void => {
+    const id = this.inkStroke?.pointerId ?? this.erasing?.pointerId;
+    if (id === undefined || e.pointerId !== id) return;
+    const rect = this.canvas.getBoundingClientRect();
+    // Every point the pointer reported since the last frame.
+    const all = e.getCoalescedEvents?.() ?? [];
+    let added = false;
+    for (const ev of all.length ? all : [e]) {
+      if (this.erasing) this.eraseAt(...this.canvasPoint(ev, rect));
+      else added = this.addInkPoint(ev, rect) || added;
+    }
+    if (added) this.drawInkStroke();
+  };
+
+  private onPointerUp = (e: PointerEvent): void => {
+    if (this.erasing?.pointerId === e.pointerId) { this.erasing = null; return; }
+    if (this.inkStroke?.pointerId !== e.pointerId) return;
+    this.commitInkStroke();
+  };
+
+  private onPointerCancel = (e: PointerEvent): void => {
+    if (this.erasing?.pointerId === e.pointerId) this.erasing = null;
+    if (this.inkStroke?.pointerId === e.pointerId) {
+      this.inkStroke = null;
+      this.redrawCommitted();
+    }
+  };
+
+  /** Adds the pointer's point to the stroke being drawn. Returns whether it was added. */
+  private addInkPoint(e: PointerEvent, rect: DOMRect): boolean {
+    const st = this.inkStroke;
+    if (!st) return false;
+    const [cx, cy] = this.canvasPoint(e, rect);
+    // A pen on the page reports more than 0; 0 is no reading.
+    const p = st.pen && e.pressure > 0 ? e.pressure : 0.5;
+    return addPoint(st.points, st.pressures, cx, cy, p, MIN_POINT_GAP);
+  }
+
+  /** The stroke being drawn, `step` px apart along its curve: in PDF space, with its pressures (null without a pen). */
+  private inkCurve(step: number): { stroke: number[]; pressures: number[] | null } {
+    const st = this.inkStroke!;
+    const curve = smoothInk(st.points, st.pressures, step);
+    const stroke: number[] = [];
+    for (let i = 0; i + 1 < curve.points.length; i += 2) stroke.push(...this.toPdf(curve.points[i], curve.points[i + 1]));
+    return { stroke, pressures: st.pen ? finishPressures(curve.pressures) : null };
+  }
+
+  /** The drawing a stroke drawn now makes, with the pen's style. */
+  private newInk(stroke: number[], pressures: number[] | null): InkAnnotation {
+    return {
+      kind: "ink", page: this.currentPage,
+      ...inkBounds([stroke]),
+      color: { ...this.style.color }, strokeWidth: this.style.inkWidth,
+      strokes: [stroke],
+      ...(pressures ? { pressures: [pressures] } : {}),
+      ...(this.style.inkNib === "calligraphy" ? { nib: "calligraphy" as const } : {}),
+    };
+  }
+
+  /** Draws the stroke being drawn as it will be kept (no jump when the pen lifts). */
+  private drawInkStroke(): void {
+    this.redrawCommitted();
+    const { stroke, pressures } = this.inkCurve(INK_STEP);
+    drawAnnotation(this.ctx, this.newInk(stroke, pressures), this.geometry);
+  }
+
+  /** The stroke drawn joins the current drawing, or starts one. */
+  private commitInkStroke(): void {
+    const st = this.inkStroke!;
+    if (!st.points.length) { this.inkStroke = null; this.redrawCommitted(); return; }
+    const { stroke, pressures } = this.inkCurve(INK_STEP);
+    this.inkStroke = null;
+    const group = CanvasOverlay.inkGroup;
+    if (group && group.page === this.currentPage && this.committed.includes(group)) {
+      this.emitBeforeModify();
+      const joined = joinPressures(group, stroke, pressures);
+      if (joined) group.pressures = joined;
+      group.strokes.push(stroke);
+      Object.assign(group, inkBounds(group.strokes));
+      this.redrawCommitted();
+      this.emitMoved(group);
+      return;
+    }
+    const ann = this.newInk(stroke, pressures);
+    this.committed.push(ann);
+    CanvasOverlay.inkGroup = ann;
+    this.redrawCommitted();
+    this.emit(ann);
+  }
+
+  /** Erases the strokes within the eraser's reach of canvas point (cx, cy). */
+  private eraseAt(cx: number, cy: number): void {
+    const er = this.erasing!;
+    let changed = false;
+    for (const ann of [...this.committed]) {
+      if (ann.kind !== "ink") continue;
+      const hit = strokesNear(ann.strokes, (x, y) => this.toCanvas(x, y), cx, cy, ERASER_R + (ann.strokeWidth * this.scale) / 2);
+      if (!hit.length) continue;
+      // One undo step for the whole drag.
+      if (!er.erased) { this.emitBeforeModify(); er.erased = true; }
+      eraseStrokes(ann, hit);
+      changed = true;
+      if (ann.strokes.length) { this.emitMoved(ann); continue; }
+      this.committed.splice(this.committed.indexOf(ann), 1);
+      if (this.selected === ann) this.selected = null;
+      this.emitRemoved(ann);
+    }
+    if (changed) this.redrawCommitted();
+  }
 
   /**
    * Stops listening and gives the canvas memory back. The overlay is not used
