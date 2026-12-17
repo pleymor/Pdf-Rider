@@ -30,7 +30,8 @@ import { signatureStampSize, type SignatureVector } from "./signature-ink";
 import { SignatureStore } from "./signature-store";
 import { SettingsModal } from "./settings";
 import { ThemeController, SYSTEM_DARK_QUERY } from "./theme";
-import { PageManagerModal } from "./page-manager";
+import { PageManagerModal, type InsertSource } from "./page-manager";
+import { openPdf, takePdfWorker } from "./pdf-worker";
 import { SplitModal } from "./split-modal";
 import { MergeModal } from "./merge-modal";
 import { PasswordDialog, ProtectDialog, type PasswordCheckResult } from "./password-dialog";
@@ -78,6 +79,9 @@ import {
   finishPrintSession,
   extractPdfPages,
   modifyPages,
+  assemblePages,
+  checkMergeInput,
+  openPdfDialog,
   splitPdf,
   mergePdfs,
   pickDirectoryDialog,
@@ -104,6 +108,7 @@ import {
   listPageText,
 } from "./tauri-bridge";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { tempDir, basename } from "@tauri-apps/api/path";
 import { ask, message } from "@tauri-apps/plugin-dialog";
 
@@ -1830,11 +1835,11 @@ scanSheet.onChangeLanguage(() => void openSettings());
 
 // ── Page manager handler ─────────────────────────────────────────────────────
 
-pageManagerModal.onConfirm(async (operations) => {
+pageManagerModal.onConfirm(async (operations, placement) => {
   const tab = cur;
   if (!tab.filePath) return;
-  // The operations come in the pages' new order.
-  const hasChanges = operations.some((op, i) => op.delete || op.rotation !== 0 || op.page !== i + 1);
+  // The operations come in the pages' new order; `placement`, when pages were inserted.
+  const hasChanges = placement !== undefined || operations.some((op, i) => op.delete || op.rotation !== 0 || op.page !== i + 1);
   if (!hasChanges) return;
   try {
     const { store, formValues, viewer } = tab;
@@ -1851,12 +1856,16 @@ pageManagerModal.onConfirm(async (operations) => {
     // (iLovePDF / Acrobat output), so we feed modifyPages straight from the
     // source file in that case. modifyPages uses incremental updates and is safe.
     const hasMutations = store.getAll().length > 0 || viewer.rotation !== 0 || fv.length > 0;
+    // Inserted pages come in through the merge engine (src-tauri/src/pdf/insert.rs).
+    const write = (input: string): Promise<unknown> => placement
+      ? assemblePages(input, tmpPath, placement.pages, placement.sources)
+      : modifyPages(input, tmpPath, operations);
     if (hasMutations) {
       if (hasTextEdits(store.getAll())) tab.textEditsUnsaved = true;
       await saveAnnotatedPdf(displayFilePath ?? originalPath, tmpPath, store.getAll(), viewer.rotation, fv);
-      await modifyPages(tmpPath, tmpPath, operations);
+      await write(tmpPath);
     } else {
-      await modifyPages(displayFilePath ?? originalPath, tmpPath, operations);
+      await write(displayFilePath ?? originalPath);
     }
     // The rotation is in the copy now; keep the zoom and the page.
     tab.view = { ...tab.currentView(), rotation: 0 };
@@ -1871,6 +1880,113 @@ pageManagerModal.onConfirm(async (operations) => {
     showToast(`Page modification failed: ${err}`, true);
   }
 });
+
+// ── Manage pages › Insert pages ──────────────────────────────────────────────
+// The file is read where it is: nothing is uploaded. A protected file asks
+// for its password and is read from its unlocked copy (deleted with the tab);
+// a file whose permissions restrict it asks for its owner password, as
+// changing such a file's protection does. What is saved keeps the protection
+// of the document the pages go into.
+
+pageManagerModal.onInsertRequest(() => void (async () => {
+  const path = await openPdfDialog().catch(() => null);
+  if (path) await insertFiles([path]);
+})());
+
+/** Inserts the pages of `paths`, one file after the other, asking which pages and where (`slot`: a drop). */
+async function insertFiles(paths: string[], slot: number | null = null): Promise<void> {
+  const tab = cur;
+  for (const [i, path] of paths.entries()) {
+    if (!pageManagerModal.isOpen() || tab !== cur) return;
+    const source = await insertSource(tab, path);
+    if (!source) continue;
+    if (!pageManagerModal.isOpen() || tab !== cur) { source.close?.(); return; }
+    // The next file goes after the pages just inserted (they are selected).
+    await pageManagerModal.chooseInsertion(source, i === 0 ? slot : null);
+  }
+}
+
+/** `path`, read to insert its pages: null when cancelled or refused (and said why). */
+async function insertSource(tab: DocTab, path: string): Promise<InsertSource | null> {
+  const t = tr();
+  const name = fileNameOf(path);
+  const refuse = (reason: string): null => {
+    showToast(reason, true, { lead: fill(t.pmInsertFailed ?? "Could not insert pages from {name}.", { name }) });
+    return null;
+  };
+  let file = path;
+  let info: LockInfo | null = null;
+  try { info = await pdfLockInfo(path); } catch { /* unreadable or damaged: checkMergeInput says why */ }
+  if (info?.encrypted) {
+    const unlocked = await unlockToInsert(tab, path, info, refuse);
+    if (!unlocked) return null;
+    file = unlocked;
+  }
+  let pageCount: number;
+  try {
+    pageCount = await checkMergeInput(file); // a damaged file is refused here, with the reason
+  } catch (err) {
+    return refuse(errorText(err));
+  }
+  const worker = takePdfWorker();
+  try {
+    const doc = await openPdf({ url: `${convertFileSrc(file)}?t=${Date.now()}` }, worker).promise;
+    return { path: file, name, pageCount, doc, close: () => { void doc.destroy(); worker?.destroy(); } };
+  } catch (err) {
+    worker?.destroy();
+    return refuse(errorText(err));
+  }
+}
+
+/** The unlocked copy of protected `path`, once its password (and owner password when it restricts) is given. */
+async function unlockToInsert(tab: DocTab, path: string, info: LockInfo, refuse: (reason: string) => null): Promise<string | null> {
+  const t = tr();
+  const name = fileNameOf(path);
+  const out = await unlockedPath(tab, "insert", path);
+  const state = { owner: false, failure: null as string | null };
+  const attempt = async (pw: string): Promise<PasswordCheckResult> => {
+    try {
+      state.owner = (await unlockPdf(path, pw, out)).owner;
+      return "ok";
+    } catch (err) {
+      const msg = errorText(err);
+      if (msg.includes(WRONG_PASSWORD)) return "wrong";
+      state.failure = msg;
+      return "failed";
+    }
+  };
+  if (!info.needsPassword) {
+    if ((await attempt("")) !== "ok") return refuse(state.failure ?? "");
+  } else {
+    const pw = await passwordDialog.ask({
+      title: t.passwordTitle ?? "Password required",
+      lede: fill(t.pmInsertPasswordLede ?? "{name} is protected by a password. Enter it to insert its pages.", { name }),
+      label: t.passwordLabel ?? "Password",
+      submit: t.ownerContinue ?? "Continue",
+      wrong: t.passwordWrong ?? "Wrong password.",
+      empty: t.passwordEmpty ?? "Enter the password.",
+      check: attempt,
+    });
+    if (pw === null) return state.failure ? refuse(state.failure) : null;
+  }
+  // Its pages in another document would no longer be restricted: only with the owner password.
+  if (info.restricted && !state.owner) {
+    const pw = await passwordDialog.ask({
+      title: t.ownerTitle ?? "Owner password required",
+      lede: fill(t.pmInsertOwnerLede ?? "{name} limits what can be done with it. Enter its owner password to insert its pages into another document.", { name }),
+      label: t.ownerLabel ?? "Owner password",
+      submit: t.ownerContinue ?? "Continue",
+      wrong: t.ownerWrong ?? "This is not the owner password. Try again.",
+      empty: t.passwordEmpty ?? "Enter the password.",
+      check: async (candidate) => ((await isOwnerPassword(path, candidate)) ? "ok" : "wrong"),
+    });
+    if (pw === null) {
+      void removeUnlocked(out).catch(() => {});
+      return null;
+    }
+  }
+  return out;
+}
 
 splitModal.onConfirm(async (req) => {
   const tab = cur;
@@ -2606,6 +2722,17 @@ function showDropOverlay(paths: string[]): void {
   const t = tr();
   const pdfs = paths.filter(p => kindOf(p) !== null);
   const merging = mergeModal.isOpen();
+  if (pageManagerModal.isOpen()) {
+    // Dropped on Manage pages: the pages of the PDFs go into the document.
+    const inserted = paths.filter(p => p.toLowerCase().endsWith(".pdf"));
+    document.getElementById("drop-file")!.textContent = inserted.length >= 2
+      ? plural(t, "mergeFilesOne", "mergeFilesOther", inserted.length)
+      : splitPath(paths[0] ?? "")[0];
+    document.getElementById("drop-title")!.textContent = t.pmDropInsert ?? "Drop to insert the pages into this document";
+    document.getElementById("drop-sub")!.textContent = "";
+    document.getElementById("drop-overlay")!.classList.remove("hidden");
+    return;
+  }
   document.getElementById("drop-file")!.textContent = pdfs.length >= 2
     ? plural(t, "mergeFilesOne", "mergeFilesOther", pdfs.length)
     : splitPath(paths[0] ?? "")[0];
@@ -2630,6 +2757,15 @@ function hideDropOverlay(): void {
       } else if (event.payload.type === "drop") {
         hideDropOverlay();
         if (slideshow.isActive()) return; // the slideshow keeps showing its document
+        if (pageManagerModal.isOpen()) {
+          // Dropped on Manage pages: insert the pages where they were dropped.
+          const pdfs = event.payload.paths.filter((p: string) => p.toLowerCase().endsWith(".pdf"));
+          if (pdfs.length < event.payload.paths.length) showToast(tr().pmInsertOnlyPdf ?? "Only PDF files can be inserted.", true);
+          const dpr = window.devicePixelRatio || 1;
+          const at = event.payload.position;
+          void insertFiles(pdfs, at ? pageManagerModal.slotAtPoint(at.x / dpr, at.y / dpr) : null);
+          return;
+        }
         if (mergeModal.isOpen()) {
           // Files dropped while merging are added to the list.
           const pdfs = event.payload.paths.filter((p: string) => p.toLowerCase().endsWith(".pdf"));
