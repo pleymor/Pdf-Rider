@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::pdf::protect::{with_lock, with_lock_dir, Lock};
 use crate::pdf::{
+    ink,
     load::{load_document, load_incremental},
     markup,
     models::Annotation,
@@ -172,8 +173,8 @@ pub fn save_edited_pdf_plain(
         }
     }
 
-    // Text markup: standard PDF annotations, replaced on every save (the
-    // ones of other readers stay).
+    // Text markup and drawings: standard PDF annotations, replaced on every
+    // save (the ones of other readers stay).
     let old_markup = meta.markup_ids();
     if !old_markup.is_empty() {
         for &page_id in pages.values() {
@@ -186,14 +187,20 @@ pub fn save_edited_pdf_plain(
     }
     let mut annot_ids = Vec::new();
     for ann in &annotations {
-        let Annotation::Markup(m) = ann else { continue };
+        if !matches!(ann, Annotation::Markup(_) | Annotation::Ink(_)) {
+            continue;
+        }
         let page_id = pages
-            .get(&m.page)
+            .get(&ann.page())
             .copied()
-            .ok_or_else(|| format!("page {} not found in document", m.page))?;
+            .ok_or_else(|| format!("page {} not found in document", ann.page()))?;
         inc.opt_clone_object_to_new_document(page_id).map_err(|e| e.to_string())?;
         inline_page_annots(&mut inc, page_id)?;
-        let id = markup::add_markup_annotation(&mut inc.new_document, page_id, m)?;
+        let id = match ann {
+            Annotation::Markup(m) => markup::add_markup_annotation(&mut inc.new_document, page_id, m)?,
+            Annotation::Ink(d) => ink::add_ink_annotation(&mut inc.new_document, page_id, d)?,
+            _ => unreachable!(),
+        };
         annot_ids.push([id.0, id.1 as u32]);
     }
 
@@ -489,7 +496,7 @@ fn clone_acroform_tree(inc: &mut IncrementalDocument, cat_id: ObjectId) -> lopdf
 }
 
 /// Creates a copy of the PDF with annotation content streams emptied and
-/// PDF Rider's text markup annotations taken off the pages (the CCAnnot
+/// PDF Rider's text markup and ink annotations taken off the pages (the CCAnnot
 /// metadata is preserved). Returns true if any streams were cleared.
 /// Used to produce a "display" PDF that pdf.js can render without showing
 /// burned annotation content — the overlay draws all annotations from memory.
@@ -521,7 +528,8 @@ pub fn strip_annotation_streams(
             s.set_plain_content(vec![]);
         }
     }
-    // Text markup: drawn by the overlay too (other readers' stay for pdf.js).
+    // Text markup and drawings: drawn by the overlay too (other readers'
+    // stay for pdf.js).
     let ids = meta.markup_ids();
     if !ids.is_empty() {
         let pages: Vec<ObjectId> = inc.get_prev_documents().get_pages().values().copied().collect();
@@ -1139,6 +1147,94 @@ h2 { font-size: 18px; }</style>
         let src = dir.join("markup-source.pdf").to_string_lossy().into_owned();
         let saved = dir.join("markup-saved.pdf").to_string_lossy().into_owned();
         let flat = dir.join("markup-flat.pdf").to_string_lossy().into_owned();
+        save_annotated_pdf_plain(src, saved.clone(), anns.clone(), 0, vec![]).unwrap();
+        flatten_pdf_plain(saved, flat, anns, 0, vec![]).unwrap();
+    }
+
+    fn drawing_on(page: u32, g: u8) -> Annotation {
+        use crate::pdf::models::{InkAnnotation, RgbColor};
+        Annotation::Ink(InkAnnotation {
+            page, x: 100.0, y: 650.0, width: 100.0, height: 50.0,
+            color: RgbColor { r: 0, g, b: 200 }, stroke_width: 2.0,
+            strokes: vec![vec![100.0, 700.0, 200.0, 650.0]],
+            pressures: None,
+            nib: None,
+        })
+    }
+
+    #[test]
+    fn a_drawing_is_saved_as_a_standard_ink_annotation_and_reopens_editable() {
+        let input = with_foreign_highlight("ink-save");
+        let (out, out_s) = tmp("ink-save-out");
+        let anns = vec![drawing_on(1, 10), highlight_on(1, crate::pdf::models::MarkupStyle::Highlight)];
+        save_annotated_pdf_plain(input.to_string_lossy().into_owned(), out_s.clone(), anns, 0, vec![]).unwrap();
+
+        assert_eq!(annot_subtypes(&out, 1), ["Highlight", "Ink", "Highlight"], "another reader's highlight, then ours");
+        let saved = Document::load(&out).unwrap();
+        assert_eq!(writer::load_meta(&saved).annot_ids.len(), 2);
+        let back = read_annotations(out_s).unwrap();
+        assert!(matches!(&back[..], [Annotation::Ink(a), Annotation::Markup(_)] if a.strokes.len() == 1 && a.color.g == 10),
+            "editable again on reopening: {back:?}");
+        let _ = std::fs::remove_file(&input);
+        let _ = std::fs::remove_file(&out);
+    }
+
+    #[test]
+    fn saving_again_replaces_drawings_and_keeps_other_readers_annotations() {
+        let input = with_foreign_highlight("ink-resave");
+        let (first, first_s) = tmp("ink-resave-1");
+        let (second, second_s) = tmp("ink-resave-2");
+        let (third, third_s) = tmp("ink-resave-3");
+        save_annotated_pdf_plain(input.to_string_lossy().into_owned(), first_s.clone(), vec![drawing_on(1, 10)], 0, vec![]).unwrap();
+        save_annotated_pdf_plain(first_s, second_s.clone(), vec![drawing_on(1, 20)], 0, vec![]).unwrap();
+        assert_eq!(annot_subtypes(&second, 1), ["Highlight", "Ink"], "replaced, not added");
+        save_annotated_pdf_plain(second_s, third_s, vec![], 0, vec![]).unwrap();
+        assert_eq!(annot_subtypes(&third, 1), ["Highlight"], "only the other reader's highlight stays");
+        for p in [input, first, second, third] { let _ = std::fs::remove_file(p); }
+    }
+
+    #[test]
+    fn the_display_copy_hides_pdf_riders_drawings() {
+        let input = with_foreign_highlight("ink-display");
+        let (saved, saved_s) = tmp("ink-display-saved");
+        let (display, display_s) = tmp("ink-display-copy");
+        save_annotated_pdf_plain(input.to_string_lossy().into_owned(), saved_s.clone(), vec![drawing_on(1, 10)], 0, vec![]).unwrap();
+        assert!(strip_annotation_streams(saved_s, display_s).unwrap());
+        assert_eq!(annot_subtypes(&display, 1), ["Highlight"], "the overlay draws ours; the other one is pdf.js's");
+        for p in [input, saved, display] { let _ = std::fs::remove_file(p); }
+    }
+
+    #[test]
+    fn flattening_draws_the_current_drawings_once() {
+        let input = with_foreign_highlight("ink-flatten");
+        let (saved, saved_s) = tmp("ink-flatten-saved");
+        let (flat, flat_s) = tmp("ink-flatten-out");
+        save_annotated_pdf_plain(input.to_string_lossy().into_owned(), saved_s.clone(), vec![drawing_on(1, 10)], 0, vec![]).unwrap();
+        // Since the save, the drawing was recoloured.
+        flatten_pdf_plain(saved_s, flat_s, vec![drawing_on(1, 20)], 0, vec![]).unwrap();
+
+        assert!(annot_subtypes(&flat, 1).is_empty(), "nothing left as an annotation");
+        let d = Document::load(&flat).unwrap();
+        let content = String::from_utf8_lossy(&d.get_page_content(*d.get_pages().get(&1).unwrap()).unwrap()).into_owned();
+        assert!(content.contains("100.0000 700.0000 m 200.0000 650.0000 l S"), "the drawing is drawn: {content}");
+        assert!(content.contains("0.0784 0.7843 RG"), "in its current colour: {content}");
+        assert!(!content.contains("0.0392 0.7843 RG"), "not in the saved one: {content}");
+        for p in [input, saved, flat] { let _ = std::fs::remove_file(p); }
+    }
+
+    /// e2e/ink.sh: saves and flattens the document drawn on screen
+    /// (INK_DIR: ink-source.pdf, ink.json) with the writer the app uses, for
+    /// the browser to check. Ignored: it only runs when asked for.
+    #[test]
+    #[ignore]
+    fn write_ink_fixtures() {
+        let Ok(dir) = std::env::var("INK_DIR") else { return };
+        let dir = std::path::PathBuf::from(dir);
+        let anns: Vec<Annotation> = serde_json::from_str(&std::fs::read_to_string(dir.join("ink.json")).unwrap()).unwrap();
+        assert!(anns.iter().all(|a| matches!(a, Annotation::Ink(_))) && !anns.is_empty());
+        let src = dir.join("ink-source.pdf").to_string_lossy().into_owned();
+        let saved = dir.join("ink-saved.pdf").to_string_lossy().into_owned();
+        let flat = dir.join("ink-flat.pdf").to_string_lossy().into_owned();
         save_annotated_pdf_plain(src, saved.clone(), anns.clone(), 0, vec![]).unwrap();
         flatten_pdf_plain(saved, flat, anns, 0, vec![]).unwrap();
     }

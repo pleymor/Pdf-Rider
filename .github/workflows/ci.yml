@@ -116,6 +116,10 @@ jobs:
       - name: Highlight, underline and strike through text
         run: npm run e2e:markup
 
+      # On screen only: the saved-file stage needs the Rust writer (e2e/ink.sh)
+      - name: Draw freehand on pages
+        run: npm run e2e:ink
+
       - name: Minimum window size
         run: npm run e2e:small-window
 

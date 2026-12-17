@@ -144,6 +144,41 @@ pub struct MarkupAnnotation {
     pub quads: Vec<[f64; 8]>,
 }
 
+/// A freehand drawing: strokes of a pen, mouse or finger. Saved as a
+/// standard PDF /Ink annotation with its /InkList, so other readers show it
+/// (see `pdf::ink`).
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct InkAnnotation {
+    pub page: u32,
+    /// x, y, width, height: the box around all its points, in PDF user space.
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub color: RgbColor,
+    /// Line width in points (at medium pressure, when the pen gave some).
+    pub stroke_width: f64,
+    /// One array per stroke: x0, y0, x1, y1… in PDF user space, as in /InkList.
+    pub strokes: Vec<Vec<f64>>,
+    /// The pen's pressure (0–1) at each point, one array per stroke; absent
+    /// when the device gave none (mouse, finger).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressures: Option<Vec<Vec<f64>>>,
+    /// The pen's tip: absent for the round one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nib: Option<InkNib>,
+}
+
+/// A drawing's pen tip other than the round one.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum InkNib {
+    /// The signature's broad nib (see src/signature-ink.ts): thick across
+    /// its edge, a hairline along it.
+    Calligraphy,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Annotation {
@@ -152,6 +187,7 @@ pub enum Annotation {
     Text(TextAnnotation),
     Signature(SignatureAnnotation),
     Markup(MarkupAnnotation),
+    Ink(InkAnnotation),
 }
 
 impl Annotation {
@@ -162,6 +198,7 @@ impl Annotation {
             Annotation::Text(a) => a.page,
             Annotation::Signature(a) => a.page,
             Annotation::Markup(a) => a.page,
+            Annotation::Ink(a) => a.page,
         }
     }
 
@@ -172,6 +209,7 @@ impl Annotation {
             Annotation::Text(a) => a.page = p,
             Annotation::Signature(a) => a.page = p,
             Annotation::Markup(a) => a.page = p,
+            Annotation::Ink(a) => a.page = p,
         }
     }
 }

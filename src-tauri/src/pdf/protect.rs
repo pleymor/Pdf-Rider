@@ -501,6 +501,40 @@ mod tests {
     }
 
     #[test]
+    fn a_drawing_saved_into_a_protected_file_keeps_its_protection() {
+        use crate::pdf::models::{Annotation, InkAnnotation, RgbColor};
+        let dir = TempDir::new("ink");
+        let (name, user) = ("user-aes-256", "rider-aes256 é");
+        let plain = dir.path("plain.pdf");
+        unlock(&fixture(name), user, &plain).unwrap();
+        let out = dir.path("saved.pdf");
+        let lock = Lock { source: fixture(name).to_string_lossy().into_owned(), password: user.into() };
+        let ann = Annotation::Ink(InkAnnotation {
+            page: 1, x: 72.0, y: 700.0, width: 200.0, height: 24.0,
+            color: RgbColor { r: 30, g: 58, b: 138 }, stroke_width: 2.0,
+            strokes: vec![vec![72.0, 700.0, 272.0, 724.0]], pressures: None, nib: None,
+        });
+        with_lock(&out, Some(&lock), |dest| {
+            crate::commands::pdf::save_annotated_pdf_plain(
+                plain.to_string_lossy().into_owned(), dest.to_string_lossy().into_owned(), vec![ann], 0, vec![])
+        }).unwrap();
+
+        assert!(needs_password(&out), "still needs its password");
+        let doc = Document::load_with_password(&out, user).unwrap();
+        let page = doc.get_dictionary(*doc.get_pages().get(&1).unwrap()).unwrap();
+        let annot = page.get(b"Annots").unwrap().as_array().unwrap()[0].as_reference().unwrap();
+        let d = doc.get_dictionary(annot).unwrap();
+        assert_eq!(d.get(b"Subtype").unwrap().as_name().unwrap(), b"Ink");
+        let ap = d.get(b"AP").unwrap().as_dict().unwrap().get(b"N").unwrap().as_reference().unwrap();
+        let s = doc.get_object(ap).unwrap().as_stream().unwrap();
+        // Short enough to stay uncompressed.
+        let ops = s.decompressed_content().unwrap_or_else(|_| s.content.clone());
+        assert!(String::from_utf8_lossy(&ops).contains("72.0000 700.0000 m 272.0000 724.0000 l S"), "its appearance reads back decrypted");
+        let meta = crate::pdf::writer::load_meta(&doc);
+        assert!(matches!(&meta.annotations[..], [Annotation::Ink(_)]), "editable again with the password");
+    }
+
+    #[test]
     fn saving_over_the_protected_file_itself_works() {
         let dir = TempDir::new("over");
         let file = dir.path("doc.pdf");
