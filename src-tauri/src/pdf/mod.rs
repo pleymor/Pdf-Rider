@@ -1,5 +1,6 @@
 pub mod compress;
 pub mod flatten;
+pub mod insert;
 pub mod load;
 pub mod merge;
 pub mod models;

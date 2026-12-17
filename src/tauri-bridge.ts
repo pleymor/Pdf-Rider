@@ -305,6 +305,33 @@ export async function modifyPages(
   return invoke<void>("modify_pages", { inputPath, outputPath, operations });
 }
 
+/** One page of a document whose pages are put together anew (`assemblePages`). */
+export interface PagePlacement {
+  /** Its number in its file; 0 for a blank page. */
+  page: number;
+  /** Degrees added to its rotation (a multiple of 90). */
+  rotation: number;
+  /** Taken from `sources[source]`; from the document itself when absent. */
+  source?: number;
+  /** A new blank page of this size, in points. */
+  blank?: { width: number; height: number };
+}
+
+/**
+ * Writes `pages`, in that order, to `outputPath`: pages of `inputPath`, of
+ * the files `sources` (pages inserted from them; unlocked copies when
+ * protected), or new blank pages. Pages of `inputPath` not listed are
+ * dropped. Returns the page count. Content is kept as Merge keeps it.
+ */
+export async function assemblePages(
+  inputPath: string,
+  outputPath: string,
+  pages: PagePlacement[],
+  sources: string[],
+): Promise<number> {
+  return invoke<number>("assemble_pages", { inputPath, outputPath, pages, sources });
+}
+
 export interface CompressResult {
   originalBytes: number;
   compressedBytes: number;

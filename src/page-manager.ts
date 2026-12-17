@@ -1,20 +1,50 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { fill, plural, type Translations } from "./i18n";
-import type { PageOperation } from "./tauri-bridge";
-import { ICON_DELETE, ICON_ROTATE_CW, ICON_C_CHECK, ICON_C_UNDO } from "./icons";
+import type { PageOperation, PagePlacement } from "./tauri-bridge";
+import { ICON_DELETE, ICON_ROTATE_CW, ICON_C_CHECK, ICON_C_UNDO, ICON_C_FILE_PDF, ICON_C_PLUS } from "./icons";
 import { RIDER_EN } from "./i18n-rider";
 import { REORDER_EN } from "./i18n-reorder";
+import { INSERT_EN } from "./i18n-insert";
 import { moveBlock, dropStart, movedItems } from "./page-order";
+import { parseRanges } from "./split-modal";
+import { Sheet } from "./sheet";
 
 interface PageState {
+  /** Names its thumbnail (page numbers repeat once pages of other files come in). */
+  id: number;
+  /** Its number in its file; 0 for a blank page. */
   page: number;
   rotation: number;
   deleted: boolean;
   /** Moved by the user (names it, rather than its neighbour, in the pending changes). */
   moved?: boolean;
+  /** Inserted from `sources[source]`. */
+  source?: number;
+  /** Inserted blank, of this size in points. */
+  blank?: { width: number; height: number };
 }
 
-type ConfirmHandler = (operations: PageOperation[]) => void;
+/** A PDF whose pages may be inserted: read by the app (its unlocked copy when protected). */
+export interface InsertSource {
+  /** The file to read the pages from. */
+  path: string;
+  /** Its name, as the user knows it. */
+  name: string;
+  pageCount: number;
+  /** For its thumbnails and page sizes. */
+  doc: PDFDocumentProxy;
+  /** Lets go of `doc` (and anything the app opened for it). */
+  close?: () => void;
+}
+
+/** The pages to write when some were inserted: in order, from the document, `sources`, or blank. */
+export interface PagePlacements {
+  pages: PagePlacement[];
+  sources: string[];
+}
+
+/** `operations`: the document's own pages; `placement`, when pages were inserted, the whole result. */
+type ConfirmHandler = (operations: PageOperation[], placement?: PagePlacements) => void;
 
 /** A press on a thumbnail, which becomes a drag once the mouse travels. */
 interface Press {
@@ -50,6 +80,18 @@ export class PageManagerModal {
   private barRotate!: HTMLButtonElement;
   private barDelete!: HTMLButtonElement;
   private barUndo!: HTMLButtonElement;
+  private barInsert!: HTMLButtonElement;
+  private barBlank!: HTMLButtonElement;
+  private pdfDoc: PDFDocumentProxy | null = null;
+  /** Files pages were taken from (until Manage pages closes). */
+  private sources: InsertSource[] = [];
+  /** Every thumbnail made since Manage pages opened, so that Undo and Redo find them again. */
+  private cardById = new Map<number, HTMLElement>();
+  private nextId = 1;
+  private insertRequestHandlers: (() => void)[] = [];
+  private insertSheet!: Sheet;
+  /** The file the insert sheet asks about, and how to answer. */
+  private choice: { source: InsertSource; resolve: (inserted: boolean) => void } | null = null;
   private live!: HTMLElement;
   private undoStack: PageState[][] = [];
   private redoStack: PageState[][] = [];
@@ -74,6 +116,7 @@ export class PageManagerModal {
   private confirmHandlers: ConfirmHandler[] = [];
   private _i18nText = new Map<HTMLElement, keyof Translations>();
   private _i18nTitle = new Map<HTMLElement, keyof Translations>();
+  private _i18nAttr: [HTMLElement, string, keyof Translations][] = [];
   private _translations: Translations | null = null;
   private _keydownHandler = (e: KeyboardEvent) => this.handleKeydown(e);
 
@@ -88,7 +131,13 @@ export class PageManagerModal {
     this.zoomSlider = built.zoomSlider;
     this.zoomLabel = built.zoomLabel;
     this.deletedCounter = built.deletedCounter;
-    (document.getElementById("work") ?? document.body).appendChild(this.backdrop);
+    const work = document.getElementById("work") ?? document.body;
+    work.appendChild(this.backdrop);
+    const sheetEl = this.buildInsertSheet();
+    work.appendChild(sheetEl);
+    this.insertSheet = new Sheet(sheetEl);
+    // Esc, Cancel, or another sheet opened over it: nothing inserted.
+    this.insertSheet.onClose(() => this.cancelChoice());
 
     const initialWidth = this.readStoredWidth();
     this.applyThumbnailWidth(initialWidth);
@@ -107,9 +156,14 @@ export class PageManagerModal {
     return !this.backdrop.classList.contains("hidden");
   }
 
-  /** Pages rotated, marked for deletion or moved, and not applied yet. */
+  /** "Insert pages…" was pressed: the app picks a file and calls `chooseInsertion`. */
+  onInsertRequest(cb: () => void): void {
+    this.insertRequestHandlers.push(cb);
+  }
+
+  /** Pages rotated, marked for deletion, moved or inserted, and not applied yet. */
   hasChanges(): boolean {
-    return this.pageStates.some(s => s.deleted || s.rotation !== 0) || this.movedPages().size > 0;
+    return this.pageStates.some(s => isInserted(s) ? !s.deleted : s.deleted || s.rotation !== 0) || this.movedPages().size > 0;
   }
 
   applyTranslations(t: Translations): void {
@@ -122,6 +176,11 @@ export class PageManagerModal {
       const v = t[key];
       if (v !== undefined) el.title = v;
     });
+    for (const [el, attr, key] of this._i18nAttr) {
+      const v = t[key];
+      if (v !== undefined) el.setAttribute(attr, String(v));
+    }
+    this.pageStates.forEach((s, i) => this.refreshCardLabel(s, this.cards[i]));
     this.updateDeletedCounter();
     this.refreshSelectionBar();
   }
@@ -136,9 +195,11 @@ export class PageManagerModal {
     this.redoStack = [];
     this.live.textContent = "";
     this.grid.innerHTML = "";
+    this.pdfDoc = pdfDoc;
+    this.cardById.clear();
 
     for (let i = 1; i <= pageCount; i++) {
-      this.pageStates.push({ page: i, rotation: 0, deleted: false });
+      this.pageStates.push({ id: this.nextId++, page: i, rotation: 0, deleted: false });
     }
 
     this.backdrop.classList.remove("hidden");
@@ -147,7 +208,7 @@ export class PageManagerModal {
 
     for (let i = 0; i < pageCount; i++) {
       const state = this.pageStates[i];
-      const card = this.createCard(state, pdfDoc);
+      const card = this.createCard(state);
       this.cards.push(card);
       this.grid.appendChild(card);
     }
@@ -162,6 +223,12 @@ export class PageManagerModal {
   close(): void {
     if (!this.isOpen()) return;
     this.endPress();
+    this.cancelChoice();
+    this.insertSheet.close(false);
+    for (const s of this.sources) s.close?.();
+    this.sources = [];
+    this.cardById.clear();
+    this.pdfDoc = null;
     this.undoStack = [];
     this.redoStack = [];
     this.backdrop.classList.add("hidden");
@@ -216,6 +283,12 @@ export class PageManagerModal {
     this.barUndo.classList.add("pm-undo");
     this.barUndo.setAttribute("aria-keyshortcuts", "Control+Z");
     this.barUndo.disabled = true;
+    this.barInsert = barButton(ICON_C_FILE_PDF, INSERT_EN.pmInsertFile, "pmInsertFile", () => this.insertRequestHandlers.forEach(h => h()));
+    this.barInsert.classList.add("pm-insert");
+    this.barBlank = barButton(ICON_C_PLUS, INSERT_EN.pmInsertBlank, "pmInsertBlank", () => void this.insertBlank());
+    this.barBlank.classList.add("pm-blank-btn");
+    this.barBlank.title = INSERT_EN.pmInsertBlankTitle;
+    this._i18nTitle.set(this.barBlank, "pmInsertBlankTitle");
 
     // Said to screen readers after a move ("Page 3 moved to position 1.").
     this.live = document.createElement("span");
@@ -253,7 +326,9 @@ export class PageManagerModal {
     });
 
     zoomGroup.append(zoomLabel, zoomSlider);
-    header.append(titleEl, this.selCount, sep, this.barRotate, this.barDelete, this.barUndo, spacer, zoomGroup);
+    const sep2 = document.createElement("div");
+    sep2.className = "vsep";
+    header.append(titleEl, this.selCount, sep, this.barRotate, this.barDelete, this.barUndo, sep2, this.barInsert, this.barBlank, spacer, zoomGroup);
 
     // How to move pages, for screen readers.
     const hint = document.createElement("p");
@@ -328,10 +403,7 @@ export class PageManagerModal {
     };
   }
 
-  private createCard(
-    state: PageState,
-    pdfDoc: PDFDocumentProxy,
-  ): HTMLElement {
+  private createCard(state: PageState): HTMLElement {
     const card = document.createElement("div");
     // Thumbnails move: actions look up where the card is now.
     const index = () => this.cards.indexOf(card);
@@ -357,7 +429,8 @@ export class PageManagerModal {
     frame.append(canvasWrapper, badge, tag);
 
     // Render thumbnail async at high resolution; CSS controls displayed size
-    void this.renderThumbnail(state.page, canvas, pdfDoc);
+    if (state.blank) drawBlank(canvas, state.blank);
+    else void this.renderThumbnail(state.page, canvas, this.docOf(state));
 
     // Selection: clicking on the canvas area selects the card; pressing and
     // moving drags it (with the rest of the selection when it is part of it).
@@ -385,7 +458,7 @@ export class PageManagerModal {
 
     const pageNum = document.createElement("span");
     pageNum.className = "page-number";
-    pageNum.textContent = String(state.page);
+    pageNum.textContent = state.blank ? "" : String(state.page);
 
     // Mouse shortcuts on hover, not controls: an option must not contain
     // interactive elements. Keyboard users act on the selection (R, Delete,
@@ -415,11 +488,45 @@ export class PageManagerModal {
     actions.className = "pm-card-actions";
     actions.setAttribute("aria-hidden", "true");
     actions.append(rotateBtn, deleteBtn);
-    controls.append(pageNum, actions);
+    if (isInserted(state)) {
+      // Where the page comes from, in words (not only the thumbnail's look).
+      const origin = document.createElement("span");
+      origin.className = "pm-origin";
+      card.classList.add("inserted");
+      controls.append(pageNum, origin, actions);
+    } else {
+      controls.append(pageNum, actions);
+    }
     card.append(frame, controls);
-    card.setAttribute("aria-label", String(state.page));
+    this.cardById.set(state.id, card);
+    this.refreshCardLabel(state, card);
 
     return card;
+  }
+
+  /** The document a page is drawn from. */
+  private docOf(state: PageState): PDFDocumentProxy {
+    return state.source !== undefined ? this.sources[state.source].doc : this.pdfDoc!;
+  }
+
+  /** What screen readers call a thumbnail: "3", "annex.pdf, page 2", "Blank page". */
+  private cardName(state: PageState): string {
+    const t: Partial<Translations> = this._translations ?? {};
+    if (state.blank) return t.pmBlankPage ?? INSERT_EN.pmBlankPage;
+    if (state.source !== undefined) {
+      return fill(t.pmInsertedOption ?? INSERT_EN.pmInsertedOption, { name: this.sources[state.source].name, n: state.page });
+    }
+    return String(state.page);
+  }
+
+  private refreshCardLabel(state: PageState, card: HTMLElement): void {
+    card.setAttribute("aria-label", this.cardName(state));
+    const origin = card.querySelector<HTMLElement>(".pm-origin");
+    if (origin) {
+      const t: Partial<Translations> = this._translations ?? {};
+      origin.textContent = state.blank ? (t.pmBlankPage ?? INSERT_EN.pmBlankPage) : this.sources[state.source!].name;
+      origin.title = origin.textContent;
+    }
   }
 
   private async renderThumbnail(
@@ -640,7 +747,8 @@ export class PageManagerModal {
 
   /** Pages of the result that were moved (deleted pages left out). */
   private movedPages(): Set<number> {
-    const kept = this.pageStates.filter(s => !s.deleted);
+    // The document's own pages: inserted ones are listed as inserted, not moved.
+    const kept = this.pageStates.filter(s => !s.deleted && !isInserted(s));
     return movedItems(kept.map(s => s.page), new Set(kept.filter(s => s.moved).map(s => s.page)));
   }
 
@@ -668,7 +776,7 @@ export class PageManagerModal {
     this.record();
     const focusedCard = this.focusedIndex !== null ? this.cards[this.focusedIndex] : null;
     for (const i of targets) this.pageStates[i].moved = true;
-    const pages = targets.map(i => this.pageStates[i].page);
+    const pages = targets.map(i => this.cardName(this.pageStates[i]));
     this.pageStates = moveBlock(this.pageStates, targets, at);
     this.cards = moveBlock(this.cards, targets, at);
     this.grid.append(...this.cards);
@@ -731,19 +839,20 @@ export class PageManagerModal {
 
   /** Puts the pages (order, rotation, deletion) as in `states`; the selection follows its pages. */
   private restore(states: PageState[]): void {
-    const cardOf = new Map(this.pageStates.map((s, i) => [s.page, this.cards[i]]));
     const selected = new Set([...this.selectedIndices].map(i => this.cards[i]));
     const focusedCard = this.focusedIndex !== null ? this.cards[this.focusedIndex] : null;
     this.pageStates = states.map(s => ({ ...s }));
-    this.cards = this.pageStates.map(s => cardOf.get(s.page)!);
-    this.grid.append(...this.cards);
+    // Inserted pages come and go with Undo and Redo.
+    this.cards = this.pageStates.map(s => this.cardById.get(s.id)!);
+    this.grid.replaceChildren(...this.cards);
     this.cards.forEach((card, i) => {
       card.classList.toggle("deleted", this.pageStates[i].deleted);
       this.showRotation(i);
       this.refreshCardState(i);
     });
     this.setSelection(this.cards.flatMap((c, i) => selected.has(c) ? [i] : []));
-    if (focusedCard) this.restoreFocus(focusedCard);
+    if (focusedCard && this.cards.includes(focusedCard)) this.restoreFocus(focusedCard);
+    else if (focusedCard) { this.focusedIndex = null; this.grid.focus(); }
     this.updateDeleteButtons();
     this.updateDeletedCounter();
     this.refreshUndo();
@@ -852,6 +961,8 @@ export class PageManagerModal {
 
   private handleKeydown(e: KeyboardEvent): void {
     if (this.backdrop.classList.contains("hidden")) return;
+    // A sheet over Manage pages (Insert pages, a password) keeps its keys.
+    if ((e.target as HTMLElement | null)?.closest?.(".sheet")) return;
 
     // Don't intercept while editing form fields (we don't have any here, but be safe)
     const tag = (e.target as HTMLElement | null)?.tagName;
@@ -1037,16 +1148,19 @@ export class PageManagerModal {
     const changes: string[] = [];
     // Moves first, at their place in the saved document.
     const moved = this.movedPages();
-    this.pageStates.filter(s => !s.deleted).forEach((s, i) => {
-      if (moved.has(s.page)) changes.push(fill(t.pmMovedPage ?? REORDER_EN.pmMovedPage, { n: s.page, pos: i + 1 }));
+    const kept = this.pageStates.filter(s => !s.deleted);
+    kept.forEach((s, i) => {
+      if (!isInserted(s) && moved.has(s.page)) changes.push(fill(t.pmMovedPage ?? REORDER_EN.pmMovedPage, { n: s.page, pos: i + 1 }));
     });
+    changes.push(...this.insertedChanges(kept));
     for (const s of this.pageStates) {
+      if (isInserted(s)) continue;
       if (s.deleted) changes.push(fill(t.pmDeletedPage ?? RIDER_EN.pmDeletedPage, { n: s.page }));
       else if (s.rotation) changes.push(fill(t.pmRotatedPage ?? RIDER_EN.pmRotatedPage, { n: s.page }));
     }
     this.deletedCounter.replaceChildren();
     if (changes.length === 0) {
-      this.deletedCounter.textContent = t.pmNoChangesMove ?? REORDER_EN.pmNoChangesMove;
+      this.deletedCounter.textContent = t.pmNoChangesInsert ?? INSERT_EN.pmNoChangesInsert;
       return;
     }
     const lead = document.createElement("b");
@@ -1063,17 +1177,298 @@ export class PageManagerModal {
     }
   }
 
-  /** Sends every page, in its new order (the page numbers ascending when none moved). */
+  /** "pages 1 to 3 of annex.pdf inserted at positions 5 to 7": runs of pages that follow each other. */
+  private insertedChanges(kept: PageState[]): string[] {
+    const t: Partial<Translations> = this._translations ?? {};
+    const out: string[] = [];
+    for (let i = 0; i < kept.length; i++) {
+      const s = kept[i];
+      if (s.blank) {
+        out.push(fill(t.pmInsertedBlank ?? INSERT_EN.pmInsertedBlank, { pos: i + 1 }));
+        continue;
+      }
+      if (s.source === undefined) continue;
+      let j = i;
+      while (j + 1 < kept.length && kept[j + 1].source === s.source && kept[j + 1].page === kept[j].page + 1) j++;
+      const name = this.sources[s.source].name;
+      out.push(j === i
+        ? fill(t.pmInsertedOne ?? INSERT_EN.pmInsertedOne, { n: s.page, name, pos: i + 1 })
+        : fill(t.pmInsertedMany ?? INSERT_EN.pmInsertedMany, { first: s.page, last: kept[j].page, name, from: i + 1, to: j + 1 }));
+      i = j;
+    }
+    return out;
+  }
+
+  /**
+   * Sends the document's pages, in their new order (the page numbers
+   * ascending when none moved), and, when pages were inserted, every page
+   * of the result in order.
+   */
   private handleApply(): void {
-    const states = this.movedPages().size > 0
-      ? this.pageStates
-      : [...this.pageStates].sort((a, b) => a.page - b.page);
+    const own = this.pageStates.filter(s => !isInserted(s));
+    const states = this.movedPages().size > 0 ? own : [...own].sort((a, b) => a.page - b.page);
     const operations: PageOperation[] = states.map((s) => ({
       page: s.page,
       rotation: s.rotation,
       delete: s.deleted,
     }));
-    for (const cb of this.confirmHandlers) cb(operations);
+    const kept = this.pageStates.filter(s => !s.deleted);
+    const placement = kept.some(isInserted) ? this.placements(kept) : undefined;
+    for (const cb of this.confirmHandlers) cb(operations, placement);
     this.close();
   }
+
+  private placements(kept: PageState[]): PagePlacements {
+    const used = [...new Set(kept.flatMap(s => s.source !== undefined && !s.blank ? [s.source] : []))].sort((a, b) => a - b);
+    const pages = kept.map((s): PagePlacement => {
+      if (s.blank) return { page: 0, rotation: s.rotation, blank: { ...s.blank } };
+      if (s.source !== undefined) return { page: s.page, rotation: s.rotation, source: used.indexOf(s.source) };
+      return { page: s.page, rotation: s.rotation };
+    });
+    return { pages, sources: used.map(i => this.sources[i].path) };
+  }
+
+  // ── Insert ──────────────────────────────────────────────────────────────
+
+  /**
+   * Asks which pages of `source` to insert, and where: before or after a
+   * page, by default after the selected (or focused) page, or the last one;
+   * `slot` (from a drop, see `slotAtPoint`) puts them in front of that
+   * thumbnail instead. Resolves true once inserted, false when cancelled;
+   * either way Manage pages looks after `source` from then on.
+   */
+  chooseInsertion(source: InsertSource, slot?: number | null): Promise<boolean> {
+    this.cancelChoice();
+    const t: Partial<Translations> = this._translations ?? {};
+    const q = <T extends HTMLElement>(sel: string) => this.insertSheet.el.querySelector<T>(sel)!;
+    q("#pm-insert-lede").textContent = plural(t, "pmInsertLedeOne", "pmInsertLedeOther", source.pageCount, { name: source.name });
+    q<HTMLInputElement>('input[value="all"]').checked = true;
+    const range = q<HTMLInputElement>("#pm-insert-range");
+    range.value = "";
+    range.disabled = true;
+    this.setInsertError("");
+    const target = q<HTMLSelectElement>("#pm-insert-target");
+    target.replaceChildren(...this.pageStates.map((s, i) => {
+      const o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = isInserted(s) ? this.cardName(s) : fill(t.pmPageOption ?? INSERT_EN.pmPageOption, { n: s.page });
+      return o;
+    }));
+    const n = this.cards.length;
+    let side = "after";
+    let at = n - 1;
+    if (slot !== undefined && slot !== null) {
+      if (slot < n) { side = "before"; at = Math.max(0, slot); }
+    } else {
+      const targets = this.targetsFromKeyboard();
+      if (targets.length) at = targets[targets.length - 1];
+    }
+    q<HTMLSelectElement>("#pm-insert-side").value = side;
+    target.value = String(at);
+    return new Promise((resolve) => {
+      this.choice = { source, resolve };
+      this.insertSheet.open(q('input[value="all"]'));
+    });
+  }
+
+  /** The thumbnail slot under a point of the window (a drop): null when not over the thumbnails. */
+  slotAtPoint(x: number, y: number): number | null {
+    const g = this.grid.getBoundingClientRect();
+    if (!this.isOpen() || x < g.left || x > g.right || y < g.top || y > g.bottom) return null;
+    return this.slotAt(x, y);
+  }
+
+  /** Inserts a blank page after the selected (or focused) page, or at the end, of that page's size as it will be. */
+  async insertBlank(): Promise<void> {
+    if (!this.isOpen() || this.cards.length === 0) return;
+    const targets = this.targetsFromKeyboard();
+    const after = targets.length ? targets[targets.length - 1] : this.cards.length - 1;
+    const size = await this.pageSize(this.pageStates[after]);
+    if (!this.isOpen()) return;
+    this.insertStates([{ id: this.nextId++, page: 0, rotation: 0, deleted: false, blank: size }], after + 1);
+  }
+
+  /** A page's size in points as it shows, its pending rotation included. */
+  private async pageSize(state: PageState): Promise<{ width: number; height: number }> {
+    let size = state.blank ? { ...state.blank } : { width: 612, height: 792 };
+    if (!state.blank) {
+      const vp = (await this.docOf(state).getPage(state.page)).getViewport({ scale: 1 });
+      size = { width: round2(vp.width), height: round2(vp.height) };
+    }
+    return state.rotation % 180 !== 0 ? { width: size.height, height: size.width } : size;
+  }
+
+  /** The insert sheet's answer: checks the pages asked for, then inserts them. */
+  private confirmChoice(): void {
+    const c = this.choice;
+    if (!c) return;
+    const t: Partial<Translations> = this._translations ?? {};
+    const q = <T extends HTMLElement>(sel: string) => this.insertSheet.el.querySelector<T>(sel)!;
+    const count = c.source.pageCount;
+    let pages: number[] = Array.from({ length: count }, (_, i) => i + 1);
+    if (q<HTMLInputElement>('input[value="some"]').checked) {
+      const range = q<HTMLInputElement>("#pm-insert-range");
+      const ranges = parseRanges(range.value, count);
+      if (!ranges || ranges.length === 0) {
+        this.setInsertError(fill(t.pmInsertRangeInvalid ?? INSERT_EN.pmInsertRangeInvalid, { n: count }));
+        range.focus();
+        return;
+      }
+      const seen = new Set<number>();
+      pages = [];
+      for (const r of ranges) for (let p = r.start; p <= r.end; p++) if (!seen.has(p)) { seen.add(p); pages.push(p); }
+    }
+    const target = Number(q<HTMLSelectElement>("#pm-insert-target").value);
+    const at = q<HTMLSelectElement>("#pm-insert-side").value === "before" ? target : target + 1;
+    this.choice = null;
+    this.insertSheet.close(false);
+    const source = this.sources.push(c.source) - 1;
+    this.insertStates(pages.map(page => ({ id: this.nextId++, page, rotation: 0, deleted: false, source })), at);
+    c.resolve(true);
+  }
+
+  /** The insert sheet closed without inserting: lets go of the file. */
+  private cancelChoice(): void {
+    const c = this.choice;
+    if (!c) return;
+    this.choice = null;
+    c.source.close?.();
+    c.resolve(false);
+  }
+
+  private setInsertError(message: string): void {
+    const error = this.insertSheet.el.querySelector<HTMLElement>("#pm-insert-error")!;
+    error.textContent = message;
+    error.hidden = !message;
+    this.insertSheet.el.querySelector("#pm-insert-range")!.setAttribute("aria-invalid", message ? "true" : "false");
+  }
+
+  /** Puts `states` (new pages) at position `at`, selected, and says so. */
+  private insertStates(states: PageState[], at: number): void {
+    this.record();
+    const cards = states.map(s => this.createCard(s));
+    this.pageStates.splice(at, 0, ...states);
+    this.cards.splice(at, 0, ...cards);
+    this.grid.replaceChildren(...this.cards);
+    this.setSelection(states.map((_, k) => at + k));
+    this.anchorIndex = at;
+    this.restoreFocus(cards[0]);
+    this.updateDeleteButtons();
+    this.updateDeletedCounter();
+    const t: Partial<Translations> = this._translations ?? {};
+    const from = this.pageStates.slice(0, at).filter(s => !s.deleted).length + 1;
+    const first = states[0];
+    if (first.blank) {
+      this.announce(fill(t.pmBlankSaid ?? INSERT_EN.pmBlankSaid, { pos: from }));
+    } else {
+      const name = this.sources[first.source!].name;
+      this.announce(states.length === 1
+        ? fill(t.pmInsertedSaidOne ?? INSERT_EN.pmInsertedSaidOne, { n: first.page, name, pos: from })
+        : fill(t.pmInsertedSaidMany ?? INSERT_EN.pmInsertedSaidMany, { count: states.length, name, from, to: from + states.length - 1 }));
+    }
+  }
+
+  private buildInsertSheet(): HTMLElement {
+    const root = document.createElement("div");
+    root.id = "pm-insert-sheet";
+    root.className = "sheet hidden";
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
+    root.setAttribute("aria-labelledby", "pm-insert-title");
+    root.setAttribute("aria-describedby", "pm-insert-lede");
+    root.innerHTML = `
+      <header class="sheet-head">
+        <h2 id="pm-insert-title"></h2>
+        <button type="button" id="pm-insert-close" class="ib sheet-close"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </header>
+      <p id="pm-insert-lede" class="sheet-lede"></p>
+      <form id="pm-insert-form" class="sheet-body" novalidate>
+        <fieldset class="group">
+          <legend class="field-label" id="pm-insert-pages-legend"></legend>
+          <label class="radio"><input type="radio" name="pm-insert-pages" value="all" checked /><span id="pm-insert-all-label"></span></label>
+          <label class="radio"><input type="radio" name="pm-insert-pages" value="some" /><span id="pm-insert-some-label"></span></label>
+          <input type="text" id="pm-insert-range" class="field-input wide-input indent" autocomplete="off" spellcheck="false" aria-labelledby="pm-insert-some-label" aria-describedby="pm-insert-error" aria-invalid="false" disabled />
+        </fieldset>
+        <fieldset class="group">
+          <legend class="field-label" id="pm-insert-where-legend"></legend>
+          <div class="pm-insert-where">
+            <select id="pm-insert-side" class="field-input"><option value="before"></option><option value="after"></option></select>
+            <select id="pm-insert-target" class="field-input"></select>
+          </div>
+        </fieldset>
+        <p id="pm-insert-error" class="note error" role="alert" hidden></p>
+      </form>
+      <footer class="sheet-foot">
+        <button type="button" id="pm-insert-cancel" class="btn"></button>
+        <button type="button" id="pm-insert-ok" class="btn brand">${ICON_C_CHECK}<span></span></button>
+      </footer>`;
+    const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const text: [string, keyof Translations][] = [
+      ["#pm-insert-title", "pmInsertTitle"],
+      ["#pm-insert-pages-legend", "pmInsertPages"],
+      ["#pm-insert-all-label", "pmInsertAll"],
+      ["#pm-insert-some-label", "pmInsertSome"],
+      ["#pm-insert-where-legend", "pmInsertWhere"],
+      ['#pm-insert-side option[value="before"]', "pmInsertBefore"],
+      ['#pm-insert-side option[value="after"]', "pmInsertAfter"],
+      ["#pm-insert-cancel", "pmInsertCancel"],
+      ["#pm-insert-ok span", "pmInsertConfirm"],
+    ];
+    for (const [sel, k] of text) {
+      const el = q(sel);
+      el.textContent = String(INSERT_EN[k as keyof typeof INSERT_EN]);
+      this._i18nText.set(el, k);
+    }
+    const attrs: [string, string, keyof Translations][] = [
+      ["#pm-insert-range", "placeholder", "pmInsertRangeExample"],
+      ["#pm-insert-side", "aria-label", "pmInsertSide"],
+      ["#pm-insert-target", "aria-label", "pmInsertTarget"],
+      ["#pm-insert-close", "aria-label", "pmInsertCancel"],
+      ["#pm-insert-close", "title", "pmInsertCancel"],
+    ];
+    for (const [sel, attr, k] of attrs) {
+      const el = q(sel);
+      el.setAttribute(attr, String(INSERT_EN[k as keyof typeof INSERT_EN]));
+      this._i18nAttr.push([el, attr, k]);
+    }
+
+    const range = q<HTMLInputElement>("#pm-insert-range");
+    root.querySelectorAll<HTMLInputElement>('input[name="pm-insert-pages"]').forEach(r => r.addEventListener("change", () => {
+      range.disabled = !q<HTMLInputElement>('input[value="some"]').checked;
+      this.setInsertError("");
+      if (!range.disabled) range.focus();
+    }));
+    range.addEventListener("input", () => this.setInsertError(""));
+    range.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      this.confirmChoice();
+    });
+    q("#pm-insert-form").addEventListener("submit", (e) => { e.preventDefault(); this.confirmChoice(); });
+    q("#pm-insert-ok").addEventListener("click", () => this.confirmChoice());
+    q("#pm-insert-cancel").addEventListener("click", () => this.insertSheet.close());
+    q("#pm-insert-close").addEventListener("click", () => this.insertSheet.close());
+    return root;
+  }
+}
+
+/** A page that comes from another file, or a blank one. */
+function isInserted(state: PageState): boolean {
+  return state.source !== undefined || state.blank !== undefined;
+}
+
+/** A blank page's thumbnail: white, in the page's proportions. */
+function drawBlank(canvas: HTMLCanvasElement, size: { width: number; height: number }): void {
+  canvas.width = 200;
+  canvas.height = Math.max(1, Math.round((200 * size.height) / size.width));
+  canvas.style.aspectRatio = `${size.width} / ${size.height}`;
+  canvas.classList.add("pm-blank");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+function round2(v: number): number {
+  return Math.round(v * 100) / 100;
 }

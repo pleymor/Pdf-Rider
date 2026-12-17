@@ -131,6 +131,9 @@ jobs:
       - name: Manage pages › reorder (drag, keyboard, undo)
         run: npm run e2e:reorder
 
+      - name: Manage pages › insert (another PDF, blank page, password, drop)
+        run: npm run e2e:insert
+
       - name: Text recognition (OCR) of scanned documents
         run: npm run e2e:ocr
 
