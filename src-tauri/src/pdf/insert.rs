@@ -161,6 +161,17 @@ pub fn assemble(input_path: &str, sources: &[String], pages: &[PagePlacement], o
     // PDF Rider's annotation streams are named in its metadata by number, not by reference.
     let keep: Vec<ObjectId> = meta.stream_ids.values().map(|&[id, gen]| (id, gen as u16)).collect();
     drop_unreachable(&mut doc, &keep);
+    // Its highlights and drawings are listed by id too: those of the pages left out are gone.
+    let listed = meta.annot_ids.len();
+    meta.annot_ids.retain(|&[id, gen]| doc.objects.contains_key(&(id, gen as u16)));
+    if meta.annot_ids.len() < listed {
+        // save_meta adds a new object: the one it replaces goes.
+        let old = doc.catalog().ok().and_then(|c| c.get(b"CCAnnot").ok()).and_then(|m| m.as_reference().ok());
+        writer::save_meta(&mut doc, &meta)?;
+        if let Some(old) = old {
+            doc.objects.remove(&old);
+        }
+    }
     merge::write_document(&mut doc, output_path)?;
     Ok(count)
 }
@@ -367,6 +378,36 @@ mod tests {
         let b1 = content_for("B1");
         let leftover = doc.objects.values().any(|o| o.as_stream().map(|s| s.content == b1).unwrap_or(false));
         assert!(!leftover, "the pages not inserted are dropped from the file");
+    }
+
+    /// PDF Rider's highlights and drawings (standard annotations, listed by id in
+    /// its metadata) stay with the pages kept; the ids of those on a page left
+    /// out leave the list along with the objects.
+    #[test]
+    fn keeps_the_highlights_of_the_pages_kept_only() {
+        let dir = TempDir::new("insert-markup");
+        let (mut a, la) = simple(A4, 0, &["A1", "A2"]);
+        let mut ids = Vec::new();
+        for &page in &la {
+            let annot = a.add_object(dictionary! { "Type" => "Annot", "Subtype" => "Highlight", "P" => page });
+            a.get_object_mut(page).unwrap().as_dict_mut().unwrap().set("Annots", vec![Object::Reference(annot)]);
+            ids.push([annot.0, annot.1 as u32]);
+        }
+        writer::save_meta(&mut a, &writer::AnnotationMeta { annot_ids: ids, ..Default::default() }).unwrap();
+        let pa = dir.path("a.pdf");
+        save(&mut a, &pa);
+        let out = dir.path("out.pdf");
+
+        assemble(&pa, &[], &[doc_page(1), blank(595.0, 842.0)], &out).unwrap();
+        let doc = Document::load(&out).unwrap();
+        let ids = writer::load_meta(&doc).annot_ids;
+        assert_eq!(ids.len(), 1, "only the highlight of page A1 is listed");
+        let d = doc.get_dictionary((ids[0][0], ids[0][1] as u16)).unwrap();
+        assert_eq!(d.get(b"Subtype").unwrap().as_name().unwrap(), b"Highlight");
+        let first = doc.get_pages()[&1];
+        assert_eq!(d.get(b"P").unwrap().as_reference().unwrap(), first, "it is the highlight of the page kept");
+        let metas = doc.objects.values().filter(|o| o.as_stream().map(|s| s.content.starts_with(b"{")).unwrap_or(false)).count();
+        assert_eq!(metas, 1, "one copy of PDF Rider's metadata in the file");
     }
 
     /// A document that opens on a page deleted along with an insertion opens on
