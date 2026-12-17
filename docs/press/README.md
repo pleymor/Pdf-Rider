@@ -53,6 +53,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 - Tabs in one window; a file is never opened twice; drag a tab out to give it its own window
 - Two documents side by side, each with its own zoom, page and scroll
 - Full-screen slideshow, advancing by hand or by itself
+- Images (JPEG, PNG, GIF, BMP, WebP, TIFF) and CBZ comics open in a tab too, read-only, one page per image in reading order; save one as a PDF to annotate or sign it
 
 **Annotate, sign, fill**
 - Text annotations (bold, italic, underline, size, colour, alignment), rectangles and circles, still editable when the file is reopened
@@ -88,6 +89,7 @@ What it is not: PDF Rider runs on Windows only, it does not edit the text alread
 - **No editing of existing text or images.** PDF Rider adds text, shapes, signatures and form values; it does not change what is already in the PDF.
 - **Signatures are not eIDAS-qualified by themselves.** A drawn signature is a drawing or an image placed on the page. *Sign with a certificate* makes a digital signature (PAdES B-B) with your own certificate; it is a qualified electronic signature under the EU eIDAS regulation only when the certificate and the card holding it are qualified ones. It adds no timestamp (no timestamp server is called), so the signing time is the PC's clock.
 - **OCR outside Western European scripts is not saved yet.** Recognized text in other scripts (Cyrillic, Arabic, Asian and Indic scripts, letters such as Turkish ğ or Vietnamese ư) can be selected and copied after recognition, but is not yet kept when the file is saved. Recognition only offers the OCR languages installed in Windows, and a page scanned sideways must be rotated first.
+- **Few formats besides PDF.** Images and CBZ comics open; EPUB, MOBI, CBR, DjVu, XPS and CHM do not.
 - **Not code-signed yet.** The installer and the portable executable are not code-signed, so Windows SmartScreen may warn before running them. The Microsoft Store package is signed by the Store, which is why it is the recommended download.
 - **Not yet in winget or Scoop.**
 - **Not a full PDF suite.** No PDF creation or conversion from other formats, redaction or document comparison.

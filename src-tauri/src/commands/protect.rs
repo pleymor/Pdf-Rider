@@ -60,8 +60,9 @@ pub fn remove_unlocked(path: String) -> Result<(), String> {
     }
 }
 
-/// Unlocked copies are only written to the temp folder, under their own names.
-fn unlocked_path(path: &str) -> Result<PathBuf, String> {
+/// Unlocked (and converted, commands/formats.rs) copies are only written to
+/// the temp folder, under their own names.
+pub(crate) fn unlocked_path(path: &str) -> Result<PathBuf, String> {
     let p = PathBuf::from(path);
     let named = p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(UNLOCKED_PREFIX));
     let temp = std::env::temp_dir();

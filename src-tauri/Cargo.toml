@@ -31,7 +31,10 @@ md5 = { package = "md-5", version = "0.10" }
 # Certificate signatures (pdf/certsign.rs): the SHA-256 of the signer's certificate in
 # the signing-certificate-v2 attribute. Already in the build through lopdf.
 sha2 = "0.10"
-image = { version = "0.25", features = ["png", "jpeg"] }
+# Images opened as pages (formats/images.rs): gif, webp, tiff and bmp decoders, MIT/Apache-2.0.
+image = { version = "0.25", features = ["png", "jpeg", "gif", "bmp", "webp", "tiff"] }
+# Comic archives (formats/zip.rs): already built for lopdf.
+flate2 = "1"
 fax = "0.2"
 base64 = "0.22"
 winreg = "0.52"
