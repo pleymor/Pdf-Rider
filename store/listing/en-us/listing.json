@@ -36,6 +36,8 @@
     "",
     "Redact: mark what must go (drag a box, select text, or find a word and mark every occurrence), check the list of marks, then Apply redactions… saves a new file without the text, images and drawings under the marks, with black boxes in their place, and without that text in the document's properties. The rest of the page stays text; a page that can only be redacted as a picture is named before anything is saved. Works on password-protected PDFs, which stay protected.",
     "",
+    "Images and PDFs: File › Create PDF from images… puts JPEG, PNG, TIFF (every page of a multi-page TIFF), BMP, GIF and WebP pictures into one new PDF, in the order you choose, at each image's size or on A4 or Letter pages, then opens it; it can recognize the text afterwards. File › Export pages as images… saves every page, the current page or a range as PNG or JPEG files at 96 to 600 dpi, one file per page named after the document, with annotations and filled fields drawn or left out.",
+    "",
     "Print: the preview shows each sheet as it will come out, with the printer's real margins, one sheet at a time (Sheet 1 of 5). Annotations, signatures and filled form fields print too. Each sheet takes its page's orientation automatically; Fit to page or Actual size. From File Explorer, select one PDF or several, right-click, Print (when PDF Rider is the default PDF app).",
     "",
     "Present: show the PDF as a full-screen slideshow, from the first or the current page, on a black or white background, advancing by hand or by itself.",

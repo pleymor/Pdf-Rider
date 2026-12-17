@@ -1212,6 +1212,21 @@ export class PdfViewer {
    * The print preview and the printout both come from here.
    */
   private async renderPageAsPrinted(n: number, scale: number): Promise<HTMLCanvasElement | null> {
+    return this.renderPageOnWhite(n, scale, "print", true);
+  }
+
+  /**
+   * Page `n` for File › Export pages as images, `scale` canvas pixels per
+   * point, on white: as the viewer shows it (its annotations, the form values
+   * filled in the app, PDF Rider's annotations) or, without `annotations`,
+   * the page's content alone.
+   */
+  async renderPageImage(n: number, scale: number, annotations: boolean): Promise<HTMLCanvasElement | null> {
+    if (!this.pdfDoc || n < 1 || n > this._pageCount) return null;
+    return this.renderPageOnWhite(n, scale, "display", annotations);
+  }
+
+  private async renderPageOnWhite(n: number, scale: number, intent: "print" | "display", annotations: boolean): Promise<HTMLCanvasElement | null> {
     const doc = this.pdfDoc;
     if (!doc) return null;
     const page = await doc.getPage(n);
@@ -1223,18 +1238,19 @@ export class PdfViewer {
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    if (this._formValues.size > 0) {
-      const widgets = await page.getAnnotations({ intent: "print" }) as WidgetData[];
+    if (annotations && this._formValues.size > 0) {
+      const widgets = await page.getAnnotations({ intent }) as WidgetData[];
       for (const [id, entry] of formStorageEntries(widgets, this._formValues)) doc.annotationStorage.setValue(id, entry);
     }
     await page.render({
       canvasContext: ctx,
       viewport,
-      intent: "print",
-      annotationMode: AnnotationMode.ENABLE_STORAGE,
-      printAnnotationStorage: doc.annotationStorage.print,
+      intent,
+      annotationMode: annotations ? AnnotationMode.ENABLE_STORAGE : AnnotationMode.DISABLE,
+      ...(intent === "print" ? { printAnnotationStorage: doc.annotationStorage.print } : {}),
     }).promise;
 
+    if (!annotations) return canvas;
     await drawAnnotations(ctx, this._store.getForPage(n), {
       toCanvas: (x, y) => viewport.convertToViewportPoint(x, y) as [number, number],
       scale,

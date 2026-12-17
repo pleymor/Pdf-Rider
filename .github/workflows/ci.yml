@@ -148,6 +148,8 @@ jobs:
       - name: Clean up the scan
         run: npm run e2e:clean
 
+      - name: Create PDF from images, export pages as images
+        run: npm run e2e:convert
       - name: Sign with a certificate (sheet, signatures bar, signature box)
         run: npm run e2e:certsign
 

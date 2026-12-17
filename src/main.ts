@@ -34,6 +34,9 @@ import { PageManagerModal, type InsertSource } from "./page-manager";
 import { openPdf, takePdfWorker } from "./pdf-worker";
 import { SplitModal } from "./split-modal";
 import { MergeModal } from "./merge-modal";
+import { ImagesSheet } from "./images-sheet";
+import { ExportImagesSheet } from "./export-images-sheet";
+import { exportFileName, exportStem, exportScale, withDpi, isImagePath, defaultPdfNameForImages } from "./image-export";
 import { PasswordDialog, ProtectDialog, type PasswordCheckResult } from "./password-dialog";
 import { CertSignDialog, SignaturesBar, signEdits, drawAppearance, appearanceDate, appearanceSize, pdfDate, type CertChoice } from "./cert-sign";
 import { SlideshowModal } from "./slideshow-modal";
@@ -105,6 +108,11 @@ import {
   protectPdf,
   discardUnlocked,
   removeUnlocked,
+  openImagesDialog,
+  imageInfo,
+  imagesToPdf,
+  writeImageFile,
+  existingFiles,
   WRONG_PASSWORD,
   type LockInfo,
   type SignatureCheck,
@@ -198,6 +206,11 @@ const certSignDialog     = new CertSignDialog(document.getElementById("certsign-
 });
 const scanSheet          = new ScanSheet();
 const cleanSheet         = new CleanSheet();
+const imagesSheet        = new ImagesSheet(document.getElementById("images-modal")!, {
+  info: (path) => imageInfo(path),
+  pick: () => openImagesDialog(tr().imagesFilter ?? "Images"),
+});
+const exportSheet        = new ExportImagesSheet(document.getElementById("export-modal")!);
 const redactTool         = new RedactTool({
   tr: () => tr(),
   current: () => cur,
@@ -785,6 +798,8 @@ function wirePageOverlay(pv: PdfPageView, tab: DocTab): void {
   printModal.applyTranslations(t);
   splitModal.applyTranslations(t);
   mergeModal.applyTranslations(t);
+  imagesSheet.applyTranslations(t);
+  exportSheet.applyTranslations(t);
   slideshowModal.applyTranslations(t);
   slideshow.applyTranslations(t);
   sigModal.applyTranslations(t);
@@ -806,6 +821,8 @@ settingsModal.onChange(s => {
   printModal.applyTranslations(t);
   splitModal.applyTranslations(t);
   mergeModal.applyTranslations(t);
+  imagesSheet.applyTranslations(t);
+  exportSheet.applyTranslations(t);
   slideshowModal.applyTranslations(t);
   slideshow.applyTranslations(t);
   sigModal.applyTranslations(t);
@@ -2287,6 +2304,125 @@ slideshow.onExit(page => {
   if (tab && docs.has(tab.id) && tab.viewer.isLoaded()) tab.viewer.goToPage(page, "instant");
 });
 
+// ── Conversions ───────────────────────────────────────────────────────────────
+
+/** A conversion error in words: the file an image could not be read from, by name. */
+function convertErrorText(err: unknown): string {
+  const msg = errorText(err);
+  const m = /IMAGE_UNREADABLE:(.*?): /.exec(msg);
+  return m ? fill(tr().imagesUnreadableName ?? "{name} cannot be read as an image.", { name: m[1] }) : msg;
+}
+
+/** File › Create PDF from images…: a new PDF, saved where the user says, then opened in a tab. */
+imagesSheet.setConfirmHandler(async (req) => {
+  const t = tr();
+  const out = await savePdfDialog(defaultPdfNameForImages(req.paths), { inOriginalFolder: true });
+  if (!out) return false;
+  // Written over a file open in a tab, the tab would keep showing the old pages.
+  if ([...docs.values()].some(d => samePath(d.filePath, out) || samePath(d.loadPath, out))) {
+    showToast(t.cleanFileOpen ?? "This file is open in a tab: choose another name, or close it first.", true);
+    return false;
+  }
+  let pages: number;
+  try {
+    pages = await imagesToPdf(req.paths, out, req.pageSize, req.orientation);
+  } catch (err) {
+    showToast(convertErrorText(err), true, { lead: t.imagesFailed ?? "Could not create the PDF." });
+    return false;
+  }
+  showToast(plural(t, "imagesDoneOne", "imagesDoneOther", pages, { name: fileNameOf(out) }));
+  taskSucceeded();
+  void (async () => {
+    await openPath(out);
+    if (!req.ocr) return;
+    const tab = [...docs.values()].find(d => samePath(d.filePath, out));
+    if (tab) { await tab.loading; void recognizeText(tab); }
+  })();
+  return true;
+});
+
+function openImagesSheet(paths: string[] = []): void {
+  if (slideshow.isActive()) return;
+  imagesSheet.open(paths);
+}
+
+document.getElementById("welcome-images-btn")?.addEventListener("click", () => openImagesSheet());
+
+/** The export running, stopped by the sheet's Cancel. */
+let exportRun: AbortController | null = null;
+/** The document the sheet was opened for: its pages are the ones offered, whatever tab is shown later. */
+let exportTab: DocTab | null = null;
+
+function openExportSheet(): void {
+  if (!cur.viewer.isLoaded()) return;
+  if (exportRun && exportTab) { exportSheet.open(exportTab.viewer.pageCount, exportTab.viewer.currentPage); return; }
+  exportTab = cur;
+  exportSheet.open(cur.viewer.pageCount, cur.viewer.currentPage);
+}
+
+exportSheet.onCancel(() => exportRun?.abort());
+
+/**
+ * File › Export pages as images…: each page drawn as the viewer shows it (or
+ * without annotations) at the resolution chosen, in a folder the user picks,
+ * "<document>-<page>.png" (asking before replacing files already there).
+ */
+exportSheet.onConfirm(async (req) => {
+  const tab = exportTab;
+  if (!tab || tab.closed || !tab.viewer.isLoaded() || !tab.filePath) return false;
+  const t = tr();
+  let dir: string | null;
+  try { dir = await pickDirectoryDialog(); } catch { return false; }
+  if (!dir) return false;
+  const sep = dir.includes("\\") ? "\\" : "/";
+  const base = dir.endsWith(sep) ? dir : dir + sep;
+  const stem = exportStem(fileNameOf(tab.filePath));
+  const count = tab.viewer.pageCount;
+  const targets = req.pages.map(page => ({ page, path: base + exportFileName(stem, page, count, req.format) }));
+  let existing: string[] = [];
+  try { existing = await existingFiles(targets.map(x => x.path)); } catch { /* browser preview */ }
+  if (existing.length > 0) {
+    const replace = await ask(plural(t, "exportReplaceOne", "exportReplaceOther", existing.length, { dir }), {
+      title: t.exportTitle ?? "Export pages as images", kind: "warning",
+    }).catch(() => false);
+    if (!replace) return false;
+  }
+  const run = new AbortController();
+  exportRun = run;
+  let written = 0;
+  try {
+    for (const [i, x] of targets.entries()) {
+      if (run.signal.aborted || tab.closed) break;
+      exportSheet.setProgress(i, targets.length, fill(t.exportProgress ?? "Exporting page {done} of {total}…", { done: i + 1, total: targets.length }));
+      const size = await tab.viewer.pageSizeForPrint(x.page);
+      const scale = exportScale(size.w, size.h, req.dpi);
+      const canvas = await tab.viewer.renderPageImage(x.page, scale, req.annotations);
+      if (!canvas) continue;
+      const blob = await new Promise<Blob | null>(r => canvas.toBlob(r, req.format === "png" ? "image/png" : "image/jpeg", 0.92));
+      canvas.width = canvas.height = 0; // gives the memory back before the next page
+      if (!blob) throw new Error("The page could not be encoded.");
+      await writeImageFile(x.path, withDpi(new Uint8Array(await blob.arrayBuffer()), req.format, scale * 72));
+      written++;
+    }
+  } catch (err) {
+    if (!tab.closed) showToast(errorText(err), true, { lead: t.exportFailed ?? "Could not export the pages." });
+    return false;
+  } finally {
+    if (exportRun === run) exportRun = null;
+  }
+  const first = targets[0]?.path;
+  const showFolder = first && written > 0
+    ? { action: { label: t.toastShowInFolder ?? "Show in folder", run: () => void runOrReport(() => showInFolder(first), msg => showToast(msg, true)) } }
+    : {};
+  if (run.signal.aborted || tab.closed) {
+    if (!tab.closed) showToast(`${t.exportCancelled ?? "Export stopped."} ${plural(t, "exportDoneOne", "exportDoneOther", written, { dir })}`, false, showFolder);
+    return false;
+  }
+  showToast(plural(t, "exportDoneOne", "exportDoneOther", written, { dir }), false, showFolder);
+  taskSucceeded();
+  return true;
+});
+
 // ── Welcome screen ────────────────────────────────────────────────────────────
 
 document.getElementById("welcome-open-btn")?.addEventListener("click", async () => {
@@ -2351,6 +2487,14 @@ toolbar.on(async (e) => {
 
     case "clean-scan":
       void openCleanSheet(cur);
+      break;
+
+    case "export-images":
+      openExportSheet();
+      break;
+
+    case "images-to-pdf":
+      openImagesSheet();
       break;
 
     case "export-text":
@@ -2899,6 +3043,17 @@ panesEl.addEventListener("wheel", async (e: WheelEvent) => {
 /** Shows what dropping will do: open the file, or merge several. */
 function showDropOverlay(paths: string[]): void {
   const t = tr();
+  if (imagesSheet.isOpen()) {
+    // Images dropped while making a PDF are added to its list.
+    const images = paths.filter(isImagePath);
+    document.getElementById("drop-file")!.textContent = images.length >= 2
+      ? plural(t, "mergeFilesOne", "mergeFilesOther", images.length)
+      : splitPath(images[0] ?? paths[0] ?? "")[0];
+    document.getElementById("drop-title")!.textContent = t.imagesAddOrDrop ?? "";
+    document.getElementById("drop-sub")!.textContent = "";
+    document.getElementById("drop-overlay")!.classList.remove("hidden");
+    return;
+  }
   const pdfs = paths.filter(p => kindOf(p) !== null);
   const merging = mergeModal.isOpen();
   if (pageManagerModal.isOpen()) {
@@ -2936,6 +3091,13 @@ function hideDropOverlay(): void {
       } else if (event.payload.type === "drop") {
         hideDropOverlay();
         if (slideshow.isActive()) return; // the slideshow keeps showing its document
+        const images = event.payload.paths.filter((p: string) => isImagePath(p));
+        if (imagesSheet.isOpen()) {
+          // Images dropped while making a PDF are added to its list.
+          if (images.length > 0) imagesSheet.addFiles(images);
+          if (images.length < event.payload.paths.length) showToast(tr().imagesOnlyImages ?? "Only images can be added.", true);
+          return;
+        }
         if (pageManagerModal.isOpen()) {
           // Dropped on Manage pages: insert the pages where they were dropped.
           const pdfs = event.payload.paths.filter((p: string) => p.toLowerCase().endsWith(".pdf"));
@@ -2957,6 +3119,14 @@ function hideDropOverlay(): void {
         for (const p of docsDropped) await openPath(p);
         for (const p of event.payload.paths) {
           if (kindOf(p) === null) reportOpenFailure(p, /\.cbr$/i.test(p) ? "FORMAT_RAR" : "FORMAT_UNSUPPORTED");
+        }
+        // Images open as they are; one PDF made from them is a click away
+        // (not over a message saying some files could not be opened).
+        if (images.length > 0 && docsDropped.length === event.payload.paths.length) {
+          const t = tr();
+          showToast(t.imagesDroppedOffer ?? "Make one PDF from these images?", false, {
+            action: { label: t.menuImagesToPdf ?? "Create PDF from images…", run: () => openImagesSheet(images) },
+          });
         }
       }
     });
