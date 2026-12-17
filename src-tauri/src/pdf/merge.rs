@@ -146,9 +146,23 @@ struct MergeState {
     oc_off: Vec<Object>,
     first_catalog: Option<Dictionary>,
     info: Option<Object>,
+    /// Keep all of `first_catalog`, not only FIRST_CATALOG_KEYS (`merge_into_first`).
+    keep_first_catalog: bool,
 }
 
 pub(super) fn merge_documents(inputs: Vec<MergeInput>) -> Result<Document, String> {
+    merge_with(inputs, false)
+}
+
+/// `merge_documents`, keeping everything the first file's catalog holds
+/// (attachments, tags, language, layout…) except what the merge rebuilds and
+/// its page labels, which would number the pages as they were: for pages put
+/// into that file rather than a new one (pdf/insert.rs).
+pub(super) fn merge_into_first(inputs: Vec<MergeInput>) -> Result<Document, String> {
+    merge_with(inputs, true)
+}
+
+fn merge_with(inputs: Vec<MergeInput>, keep_first_catalog: bool) -> Result<Document, String> {
     let version = inputs
         .iter()
         .map(|i| i.doc.version.clone())
@@ -156,7 +170,7 @@ pub(super) fn merge_documents(inputs: Vec<MergeInput>) -> Result<Document, Strin
         .unwrap_or_else(|| "1.7".to_string());
     let mut out = Document::with_version(version);
     let pages_id = out.new_object_id();
-    let mut st = MergeState::default();
+    let mut st = MergeState { keep_first_catalog, ..MergeState::default() };
     for input in inputs {
         append(&mut out, &mut st, pages_id, input.doc)?;
     }
@@ -527,10 +541,25 @@ fn finish(out: &mut Document, st: MergeState, pages_id: ObjectId) -> Result<(), 
     );
 
     let mut catalog = dictionary! { "Type" => "Catalog", "Pages" => pages_id };
+    // The /Names entries besides /Dests (attachments, scripts…), kept with the first file's catalog.
+    let mut other_names = Dictionary::new();
     if let Some(first) = &st.first_catalog {
-        for key in FIRST_CATALOG_KEYS {
-            if let Ok(value) = first.get(key) {
-                catalog.set(key, value.clone());
+        if st.keep_first_catalog {
+            const REBUILT: [&[u8]; 9] = [b"Type", b"Pages", b"Outlines", b"AcroForm", b"Names", b"Dests", b"OCProperties", b"CCAnnot", b"PageLabels"];
+            for (key, value) in first.iter() {
+                if !REBUILT.contains(&key.as_slice()) {
+                    catalog.set(key.clone(), value.clone());
+                }
+            }
+            if let Some(first_names) = deref_dict(out, first.get(b"Names").ok()) {
+                other_names = first_names.clone();
+                other_names.remove(b"Dests");
+            }
+        } else {
+            for key in FIRST_CATALOG_KEYS {
+                if let Ok(value) = first.get(key) {
+                    catalog.set(key, value.clone());
+                }
             }
         }
     }
@@ -572,6 +601,12 @@ fn finish(out: &mut Document, st: MergeState, pages_id: ObjectId) -> Result<(), 
             .collect();
         let tree = out.add_object(dictionary! { "Names" => names });
         catalog.set("Names", dictionary! { "Dests" => tree });
+    }
+    if !other_names.is_empty() {
+        match catalog.get_mut(b"Names") {
+            Ok(Object::Dictionary(merged)) => other_names.iter().for_each(|(k, v)| merged.set(k.clone(), v.clone())),
+            _ => catalog.set("Names", other_names),
+        }
     }
     if !st.dict_dests.is_empty() {
         let mut dests = Dictionary::new();

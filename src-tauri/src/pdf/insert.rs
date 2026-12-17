@@ -104,7 +104,7 @@ pub fn assemble(input_path: &str, sources: &[String], pages: &[PagePlacement], o
     }
 
     // Merge lays every page out, file after file, under one /Pages node.
-    let mut doc = merge::merge_documents(inputs)?;
+    let mut doc = merge::merge_into_first(inputs)?;
     let offsets: Vec<u32> = counts.iter().scan(0, |sum, &n| { let at = *sum; *sum += n; Some(at) }).collect();
     let merged = doc.get_pages();
     let pages_id = doc
@@ -464,6 +464,42 @@ mod tests {
         let doc = Document::load(&out).unwrap();
         assert_eq!(markers(&doc), ["A2", "", "A1"]);
         assert_eq!(doc.get_page_content(doc.get_pages()[&3]).unwrap(), content_for("A1"));
+    }
+
+    /// Inserting a page edits the document: what its catalog holds besides the
+    /// page tree (attachments, tags, language, page layout) stays.
+    #[test]
+    fn keeps_what_the_document_holds_besides_its_pages() {
+        let dir = TempDir::new("insert-catalog");
+        let (mut a, la) = simple(A4, 0, &["A1"]);
+        let attachment = a.add_object(lopdf::Stream::new(dictionary! { "Type" => "EmbeddedFile" }, b"invoice data".to_vec()));
+        let spec = a.add_object(dictionary! { "Type" => "Filespec", "F" => Object::string_literal("invoice.xml"), "EF" => dictionary! { "F" => attachment } });
+        let struct_root = a.add_object(dictionary! { "Type" => "StructTreeRoot", "K" => dictionary! { "S" => "Document", "Pg" => la[0] } });
+        add_outline(&mut a, "Report", la[0]);
+        let cat = catalog_mut(&mut a);
+        cat.set("Names", dictionary! { "EmbeddedFiles" => dictionary! { "Names" => vec![Object::string_literal("invoice.xml"), Object::Reference(spec)] } });
+        cat.set("StructTreeRoot", struct_root);
+        cat.set("MarkInfo", dictionary! { "Marked" => true });
+        cat.set("Lang", Object::string_literal("fr-FR"));
+        cat.set("PageLayout", "TwoColumnLeft");
+        let pa = dir.path("a.pdf");
+        save(&mut a, &pa);
+        let (_, pb) = files(&dir);
+        let out = dir.path("out.pdf");
+
+        assemble(&pa, &[pb], &[doc_page(1), src_page(0, 1), blank(595.0, 842.0)], &out).unwrap();
+        let doc = Document::load(&out).unwrap();
+        let cat = doc.catalog().unwrap();
+        let names = cat.get(b"Names").and_then(|n| match n { Object::Reference(id) => doc.get_dictionary(*id), o => o.as_dict() }).unwrap();
+        let files = names.get(b"EmbeddedFiles").unwrap().as_dict().unwrap().get(b"Names").unwrap().as_array().unwrap();
+        let spec = doc.get_dictionary(files[1].as_reference().unwrap()).unwrap();
+        let ef = spec.get(b"EF").unwrap().as_dict().unwrap().get(b"F").unwrap().as_reference().unwrap();
+        assert_eq!(doc.get_object(ef).unwrap().as_stream().unwrap().content, b"invoice data", "the attachment stays");
+        assert!(cat.get(b"StructTreeRoot").is_ok() && cat.get(b"MarkInfo").is_ok(), "the tags stay");
+        assert_eq!(cat.get(b"Lang").unwrap().as_str().unwrap(), b"fr-FR");
+        assert_eq!(cat.get(b"PageLayout").unwrap().as_name().unwrap(), b"TwoColumnLeft");
+        assert!(cat.get(b"Outlines").is_ok(), "the bookmarks stay");
+        // Page labels would number the pages as they were: dropped, as Merge drops them.
     }
 
     #[test]
