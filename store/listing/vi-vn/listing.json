@@ -38,6 +38,8 @@
     "",
     "Bôi đen: đánh dấu nội dung cần xóa (kéo một khung, chọn văn bản, hoặc tìm một từ và đánh dấu mọi chỗ xuất hiện), xem lại danh sách dấu, rồi Áp dụng bôi đen… lưu một tệp mới không còn văn bản, hình ảnh và nét vẽ dưới các dấu, thay bằng ô đen, và không còn văn bản đó trong thuộc tính tài liệu. Phần còn lại của trang vẫn là văn bản; trang chỉ có thể bôi đen dưới dạng ảnh sẽ được báo trước khi lưu. Dùng được với PDF có mật khẩu, và tệp vẫn được bảo vệ.",
     "",
+    "Hình ảnh và PDF: Tệp › Tạo PDF từ hình ảnh… gộp ảnh JPEG, PNG, TIFF (mọi trang của TIFF nhiều trang), BMP, GIF và WebP thành một PDF mới theo thứ tự bạn chọn, theo kích thước từng ảnh hoặc trên trang A4 hay Letter, rồi mở nó; sau đó có thể nhận dạng văn bản. Tệp › Xuất trang thành hình ảnh… lưu mọi trang, trang hiện tại hoặc một khoảng trang thành tệp PNG hoặc JPEG từ 96 đến 600 dpi, mỗi trang một tệp đặt tên theo tài liệu, có hoặc không có chú thích và trường đã điền.",
+    "",
     "In: bản xem trước hiển thị từng tờ đúng như khi in ra, với lề thực của máy in, lần lượt từng tờ (Tờ 1 / 5). Chú thích, chữ ký và các trường biểu mẫu đã điền cũng được in ra. Mỗi tờ tự động theo hướng của trang tương ứng; chọn Vừa trang hoặc Kích thước thực. Trong File Explorer, chọn một hoặc nhiều PDF, nhấp chuột phải, chọn In (khi PDF Rider là ứng dụng PDF mặc định).",
     "",
     "Trình chiếu: hiển thị PDF dưới dạng trình chiếu toàn màn hình, từ trang đầu hoặc trang hiện tại, trên nền đen hoặc trắng, chuyển trang thủ công hoặc tự động.",

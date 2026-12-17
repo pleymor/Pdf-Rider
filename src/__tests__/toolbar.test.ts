@@ -114,7 +114,7 @@ describe("title-bar menus", () => {
 
   it("keeps the shortcut hints next to the entries", () => {
     expect(visibleEntries("file").map(b => b.querySelector(".shortcut")?.textContent ?? "")).toEqual(
-      ["Ctrl+O", "Ctrl+W", "Ctrl+S", "Ctrl+Shift+S", "", "", "", "", "Ctrl+Shift+E", "", "", "", "", "Ctrl+P", ""]);
+      ["Ctrl+O", "Ctrl+W", "Ctrl+S", "Ctrl+Shift+S", "", "", "", "", "Ctrl+Shift+E", "", "", "", "", "", "", "Ctrl+P", ""]);
   });
 });
 
